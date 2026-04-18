@@ -5,14 +5,36 @@ import ManagedSettings
 import FamilyControls
 #endif
 
+/// Decision returned by `ShieldController.syncDecision(...)`. Pure enum so
+/// the behavior can be unit-tested without the Family Controls entitlement,
+/// which isn't available under XCTest on a simulator.
+public enum ShieldSyncAction: Equatable, Sendable {
+    /// Goal is met — clear any active shield.
+    case clear
+    /// Goal is not met and the user has a shielded-apps selection — apply it.
+    case apply
+    /// Goal is not met but the user hasn't picked any apps to shield yet.
+    case noopNoSelection
+}
+
 /// Thin wrapper around `ManagedSettingsStore.shared.shield.applications`.
-/// The whole API is guarded by `canImport` so the SharedKit tests (which run
-/// on the simulator but may not have Family Controls entitlement active)
-/// still compile against the module.
+/// The storefront API is guarded by `canImport` so the SharedKit tests
+/// (which run on the simulator but may not have Family Controls entitlement
+/// active) still compile against the module.
 public struct ShieldController: Sendable {
     public static let storeName = "me.isaacmoore.shipped.shield"
 
     public init() {}
+
+    /// Pure decision — testable without Family Controls.
+    public static func syncDecision(goal: Goal,
+                                    progress: DailyProgress,
+                                    hasSelection: Bool) -> ShieldSyncAction {
+        if GoalEvaluator.isMet(goal: goal, progress: progress) {
+            return .clear
+        }
+        return hasSelection ? .apply : .noopNoSelection
+    }
 
     #if canImport(ManagedSettings)
     /// Applies a `FamilyActivitySelection`'s application tokens as the
@@ -30,6 +52,30 @@ public struct ShieldController: Sendable {
         let store = ManagedSettingsStore(named: .init(Self.storeName))
         store.shield.applications = nil
         store.shield.applicationCategories = nil
+    }
+
+    /// Reconciles shield state with the current goal/progress. If the goal is
+    /// met, the shield is cleared; otherwise the user's persisted selection is
+    /// re-applied. Call this after any write to `DailyProgress` that could
+    /// flip the goal-met bit (reconcile, daily reset, push event, etc).
+    public func sync(storage: AppGroupStorage) {
+        let decision = Self.syncDecision(
+            goal: storage.goal,
+            progress: storage.dailyProgress,
+            hasSelection: storage.shieldedAppsSelection != nil
+        )
+        switch decision {
+        case .clear:
+            clear()
+        case .apply:
+            guard let data = storage.shieldedAppsSelection,
+                  let selection = try? JSONDecoder().decode(FamilyActivitySelection.self, from: data) else {
+                return
+            }
+            apply(selection: selection)
+        case .noopNoSelection:
+            return
+        }
     }
     #endif
 }

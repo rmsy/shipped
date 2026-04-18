@@ -77,9 +77,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
         storage.dailyProgress = progress
 
-        if GoalEvaluator.isMet(goal: storage.goal, progress: progress) {
-            shield.clear()
-        }
+        // Single source of truth for shield state — clears if goal met,
+        // re-applies if not.
+        shield.sync(storage: storage)
 
         Task { @MainActor in
             appState.refreshFromStorage()

@@ -81,6 +81,7 @@ struct DashboardView: View {
                 onUnauthorized: { try await tokenManager.forceRefresh() }
             )
             _ = try await Reconciler.reconcile(client: client, storage: appState.storage)
+            ShieldController().sync(storage: appState.storage)
             appState.refreshFromStorage()
         } catch {
             reconcileError = String(describing: error)

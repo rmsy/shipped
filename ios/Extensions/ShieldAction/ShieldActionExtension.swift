@@ -43,8 +43,8 @@ final class ShieldActionExtension: ShieldActionDelegate {
         Task { [storage, shield] in
             do {
                 let result = try await Reconciler.reconcile(client: client, storage: storage)
+                shield.sync(storage: storage)
                 if GoalEvaluator.isMet(goal: storage.goal, progress: result.progress) {
-                    shield.clear()
                     completion(.close)
                 } else {
                     completion(.defer)

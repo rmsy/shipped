@@ -25,7 +25,7 @@ final class ReconcilerTests: XCTestCase {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [MockURLProtocol.self]
         let session = URLSession(configuration: config)
-        return GitHubClient(session: session) { "token" }
+        return GitHubClient(session: session, tokenProvider: { "token" })
     }
 
     func testReconcileOverwritesProgress() async throws {
@@ -36,8 +36,8 @@ final class ReconcilerTests: XCTestCase {
 
         MockURLProtocol.handler = { request in
             let url = request.url!.absoluteString
-            if url.contains("/users/alice/events") {
-                return MockURLProtocol.json("[]")
+            if url.contains("/search/commits") {
+                return MockURLProtocol.json(#"{"items":[]}"#)
             }
             if url.contains("/search/issues") {
                 return MockURLProtocol.json(#"{"items":[]}"#)
@@ -64,13 +64,64 @@ final class ReconcilerTests: XCTestCase {
             if url.contains("type:issue") {
                 return MockURLProtocol.json(#"{"items":[]}"#)
             }
-            return MockURLProtocol.json("[]")
+            if url.contains("/search/commits") {
+                return MockURLProtocol.json(#"{"items":[]}"#)
+            }
+            return MockURLProtocol.json(#"{"items":[]}"#)
         }
 
         let outcome = try await Reconciler.reconcile(client: makeClient(), storage: storage)
         XCTAssertEqual(outcome.progress.prsClosed, 1)
         XCTAssertTrue(outcome.newlyUnlocked)
         XCTAssertNotNil(outcome.progress.unlockedAt)
+    }
+
+    func testReconcileUsesResetTimeBoundary() async throws {
+        let storage = AppGroupStorage(defaults: defaults)
+        storage.userLogin = "alice"
+        storage.goal = Goal(commits: 1, combiner: .all)
+        // 4:00 AM reset (240 minutes past midnight).
+        storage.resetTimeOfDayMinutes = 240
+        storage.dailyProgress = DailyProgress(date: Date())
+
+        // Current time = 2:00 AM UTC on 2026-04-18 → boundary must be
+        // 2026-04-17T04:00:00Z (yesterday's reset).
+        let tz = TimeZone(identifier: "UTC")!
+        let cal = {
+            var c = Calendar(identifier: .gregorian)
+            c.timeZone = tz
+            return c
+        }()
+        let now = cal.date(from: DateComponents(
+            year: 2026, month: 4, day: 18, hour: 2, minute: 0, second: 0
+        ))!
+
+        var seenCommitsQuery: String?
+        MockURLProtocol.handler = { request in
+            let url = request.url!.absoluteString
+            if url.contains("/search/commits") {
+                seenCommitsQuery = url
+                return MockURLProtocol.json(#"{"items":[]}"#)
+            }
+            if url.contains("/search/issues") {
+                return MockURLProtocol.json(#"{"items":[]}"#)
+            }
+            return MockURLProtocol.json(#"{"items":[]}"#)
+        }
+
+        _ = try await Reconciler.reconcile(client: makeClient(),
+                                           storage: storage,
+                                           timezone: tz,
+                                           now: now)
+
+        let q = try XCTUnwrap(seenCommitsQuery)
+        // URL-encoded "committer-date:>=2026-04-17T04:00:00Z" — the colon and
+        // `>=` are percent-encoded; the underlying date substring is the
+        // yesterday-reset boundary.
+        XCTAssertTrue(
+            q.contains("2026-04-17T04") || q.contains("2026-04-17T04%3A00"),
+            "expected the query to carry yesterday's 04:00 boundary, got \(q)"
+        )
     }
 
     func testReconcileFailsWhenNotSignedIn() async {

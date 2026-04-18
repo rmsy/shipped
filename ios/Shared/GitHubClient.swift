@@ -46,43 +46,62 @@ public actor GitHubClient {
         return response.installations.map(\.id)
     }
 
-    /// Returns counts derived from the user's public events + closed-issue
-    /// search endpoint, scoped to "today" in `timezone`.
+    /// Returns counts since `since` (the user's most-recent reset-time
+    /// boundary). Uses GitHub's search API — `search/commits` for commits
+    /// (works for both public and private repos the user can read) and
+    /// `search/issues` for PRs/issues.
     public func fetchTodayCounts(login: String,
                                  filter: Filter,
-                                 timezone: TimeZone = .current,
-                                 now: Date = Date()) async throws -> DailyProgress {
-        let dayStart = Self.startOfLocalDay(now, in: timezone)
-        async let events: [EventItem] = getJSON(path: "/users/\(login)/events?per_page=100")
+                                 since: Date,
+                                 timezone: TimeZone = .current) async throws -> DailyProgress {
+        let sinceISO = Self.iso8601(since)
+
+        async let commitItems: CommitSearchResponse = getJSON(
+            path: "/search/commits?per_page=100&q="
+                + Self.queryParameter("author:\(login) committer-date:>=\(sinceISO)")
+        )
         async let prItems: SearchResponse = getJSON(
-            path: "/search/issues?q=" + Self.queryParameter("type:pr+author:\(login)+closed:>=\(Self.yyyyMMdd(dayStart, timezone: timezone))")
+            path: "/search/issues?q="
+                + Self.queryParameter("type:pr author:\(login) closed:>=\(sinceISO)")
         )
         async let issueItems: SearchResponse = getJSON(
-            path: "/search/issues?q=" + Self.queryParameter("type:issue+author:\(login)+closed:>=\(Self.yyyyMMdd(dayStart, timezone: timezone))")
+            path: "/search/issues?q="
+                + Self.queryParameter("type:issue author:\(login) closed:>=\(sinceISO)")
         )
 
-        let eventList = try await events
+        let commitList = try await commitItems
         let prList = try await prItems
         let issueList = try await issueItems
 
-        var commits = 0
-        for e in eventList where e.type == "PushEvent" && e.createdAt >= dayStart {
-            guard let repo = e.repo?.name,
-                  let org = repo.split(separator: "/").first.map(String.init) else { continue }
-            guard FilterEvaluator.isAllowed(filter: filter, org: org, repo: repo) else { continue }
-            // Only count commits authored by this user.
-            let own = e.payload?.commits?.filter { ($0.author?.email ?? "").lowercased().contains(login.lowercased()) || ($0.author?.name ?? "").lowercased() == login.lowercased() } ?? []
-            commits += own.isEmpty ? (e.payload?.size ?? 0) : own.count
-        }
-
+        let commits = commitList.items
+            .filter { commitItemAllowed($0, filter: filter) }
+            .count
         let prsClosed = prList.items.filter { itemAllowed($0, filter: filter) }.count
         let issuesClosed = issueList.items.filter { itemAllowed($0, filter: filter) }.count
 
-        return DailyProgress(date: dayStart,
+        return DailyProgress(date: since,
                              commits: commits,
                              prsClosed: prsClosed,
                              issuesClosed: issuesClosed,
                              unlockedAt: nil)
+    }
+
+    /// Computes the most recent reset-time boundary at-or-before `now`. If
+    /// `now` is at or past today's reset instant, returns today's; otherwise
+    /// yesterday's.
+    public static func mostRecentResetBoundary(now: Date,
+                                               resetMinutesPastMidnight: Int,
+                                               timezone: TimeZone) -> Date {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timezone
+        let startOfToday = cal.startOfDay(for: now)
+        let todayReset = cal.date(byAdding: .minute,
+                                  value: resetMinutesPastMidnight,
+                                  to: startOfToday) ?? startOfToday
+        if now >= todayReset {
+            return todayReset
+        }
+        return cal.date(byAdding: .day, value: -1, to: todayReset) ?? todayReset
     }
 
     // MARK: - Internals
@@ -96,6 +115,13 @@ public actor GitHubClient {
         let name = String(parts[parts.index(after: parts.startIndex)])
         let repo = "\(org)/\(name)"
         return FilterEvaluator.isAllowed(filter: filter, org: org, repo: repo)
+    }
+
+    private func commitItemAllowed(_ item: CommitSearchResponse.Item, filter: Filter) -> Bool {
+        guard let full = item.repository?.fullName else { return false }
+        let parts = full.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: true)
+        guard parts.count == 2 else { return false }
+        return FilterEvaluator.isAllowed(filter: filter, org: String(parts[0]), repo: full)
     }
 
     private func getJSON<T: Decodable>(path: String) async throws -> T {
@@ -169,6 +195,15 @@ public actor GitHubClient {
         return f.string(from: date)
     }
 
+    /// ISO 8601 in the device's local timezone, e.g. `2026-04-18T04:00:00-07:00`.
+    /// GitHub's `search/commits` and `search/issues` accept this form in the
+    /// `committer-date:>=` / `closed:>=` qualifiers.
+    static func iso8601(_ date: Date) -> String {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        return f.string(from: date)
+    }
+
     static func queryParameter(_ raw: String) -> String {
         raw.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? raw
     }
@@ -194,6 +229,15 @@ public actor GitHubClient {
     private struct InstallationsResponse: Decodable {
         let installations: [Installation]
         struct Installation: Decodable { let id: Int }
+    }
+
+    /// Wire shape for `/search/commits` — we only need repo identity.
+    struct CommitSearchResponse: Decodable {
+        let items: [Item]
+        struct Item: Decodable {
+            let repository: Repo?
+            struct Repo: Decodable { let fullName: String? }
+        }
     }
 
     private struct SearchResponse: Decodable {

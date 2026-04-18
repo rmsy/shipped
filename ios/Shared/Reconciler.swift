@@ -22,10 +22,17 @@ public enum Reconciler {
         let filter = storage.filter
         let wasMet = GoalEvaluator.isMet(goal: goal, progress: storage.dailyProgress)
 
+        // The "day" boundary is the user's configured reset time, not midnight.
+        let since = GitHubClient.mostRecentResetBoundary(
+            now: now,
+            resetMinutesPastMidnight: storage.resetTimeOfDayMinutes,
+            timezone: timezone
+        )
+
         var fresh = try await client.fetchTodayCounts(login: login,
                                                      filter: filter,
-                                                     timezone: timezone,
-                                                     now: now)
+                                                     since: since,
+                                                     timezone: timezone)
 
         // Preserve unlockedAt across the overwrite if we were already unlocked
         // and the new counts still clear the goal.
