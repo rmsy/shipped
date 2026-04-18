@@ -51,9 +51,10 @@ struct AppPickerView: View {
     }
 
     private func persist(_ sel: FamilyActivitySelection) {
-        if let data = try? JSONEncoder().encode(sel) {
-            appState.storage.shieldedAppsSelection = data
-        }
-        ShieldController().apply(selection: sel)
+        guard let data = try? JSONEncoder().encode(sel) else { return }
+        // Single choke-point — mutator both persists the selection and calls
+        // ShieldController.sync, so if the goal is met the shield stays
+        // cleared even though the user just re-picked apps.
+        appState.mutator.setShieldedAppsSelection(data)
     }
 }

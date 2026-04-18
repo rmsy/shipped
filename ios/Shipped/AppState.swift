@@ -16,6 +16,7 @@ final class AppState: ObservableObject {
     let storage: AppGroupStorage
     let keychain: KeychainStore
     let tokenManager: TokenManager
+    let mutator: StateMutator
 
     @Published var userLogin: String?
     @Published var isSignedIn: Bool
@@ -25,13 +26,15 @@ final class AppState: ObservableObject {
 
     init(storage: AppGroupStorage = AppGroupStorage(),
          keychain: KeychainStore = KeychainStore(),
-         tokenManager: TokenManager? = nil) {
+         tokenManager: TokenManager? = nil,
+         shieldSyncer: ShieldSyncing = ShieldController()) {
         self.storage = storage
         self.keychain = keychain
         self.tokenManager = tokenManager ?? TokenManager(
             storage: keychain,
             workerBaseURL: BackendClient.baseURL
         )
+        self.mutator = StateMutator(storage: storage, shieldSyncer: shieldSyncer)
         self.userLogin = storage.userLogin
         // Synchronous signed-in probe: read the access-token entry directly
         // from the same keychain `TokenManager` writes to. The real refresh
@@ -56,12 +59,12 @@ final class AppState: ObservableObject {
     }
 
     func setGoal(_ newGoal: Goal) {
-        storage.goal = newGoal
+        mutator.setGoal(newGoal)
         goal = newGoal
     }
 
     func setFilter(_ newFilter: Filter) {
-        storage.filter = newFilter
+        mutator.setFilter(newFilter)
         filter = newFilter
     }
 

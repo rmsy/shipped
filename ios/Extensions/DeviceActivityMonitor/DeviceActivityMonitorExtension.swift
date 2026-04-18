@@ -14,11 +14,10 @@ final class DeviceActivityMonitorExtension: DeviceActivityMonitor {
         progress.reset(to: Date())
         storage.dailyProgress = progress
 
-        // Re-apply the shield from the persisted selection.
-        if let data = storage.shieldedAppsSelection,
-           let selection = try? JSONDecoder().decode(FamilyActivitySelection.self, from: data) {
-            shield.apply(selection: selection)
-        }
+        // Let ShieldController decide whether to clear (vacuous goal) or
+        // apply the persisted selection — same logic used on reconcile and
+        // push-event paths.
+        shield.sync(storage: storage)
     }
 
     override func intervalDidEnd(for activity: DeviceActivityName) {

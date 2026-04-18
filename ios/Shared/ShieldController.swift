@@ -17,6 +17,12 @@ public enum ShieldSyncAction: Equatable, Sendable {
     case noopNoSelection
 }
 
+/// Thin protocol on top of `ShieldController.sync(storage:)` so callers
+/// (e.g. `StateMutator`) can be unit-tested with a recording mock.
+public protocol ShieldSyncing: Sendable {
+    func sync(storage: AppGroupStorage)
+}
+
 /// Thin wrapper around `ManagedSettingsStore.shared.shield.applications`.
 /// The storefront API is guarded by `canImport` so the SharedKit tests
 /// (which run on the simulator but may not have Family Controls entitlement
@@ -79,3 +85,7 @@ public struct ShieldController: Sendable {
     }
     #endif
 }
+
+#if canImport(ManagedSettings)
+extension ShieldController: ShieldSyncing {}
+#endif
