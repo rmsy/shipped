@@ -25,6 +25,7 @@ import {
   verifyWebhookSignature,
 } from "./github";
 import { buildSilentPushPayload, sendSilentPush } from "./apns";
+import { handleExchange, handleRefresh } from "./oauth";
 
 interface HonoEnv {
   Bindings: Env;
@@ -117,6 +118,11 @@ app.post("/device/register", async (c) => {
     200,
   );
 });
+
+// POST /oauth/exchange, POST /oauth/refresh --------------------------------
+
+app.post("/oauth/exchange", handleExchange);
+app.post("/oauth/refresh", handleRefresh);
 
 // DELETE /device/:apns_token -----------------------------------------------
 

@@ -75,6 +75,7 @@ struct SignInView: View {
         components.path = "/login/oauth/authorize"
         components.queryItems = [
             URLQueryItem(name: "client_id", value: AppState.githubClientID),
+            URLQueryItem(name: "response_type", value: "code"),
             URLQueryItem(name: "redirect_uri", value: redirectURL),
             URLQueryItem(name: "state", value: state),
             URLQueryItem(name: "code_challenge", value: challenge),
@@ -83,6 +84,9 @@ struct SignInView: View {
         guard let authURL = components.url else {
             throw SignInError.invalidAuthorizeURL
         }
+        // Debug: log the exact URL passed to ASWebAuthenticationSession so we
+        // can verify every PKCE parameter made the hop to GitHub.
+        print("[SignIn] authorize URL: \(authURL.absoluteString)")
 
         return try await withCheckedThrowingContinuation { cont in
             let session = ASWebAuthenticationSession(
@@ -107,7 +111,10 @@ struct SignInView: View {
                 cont.resume(returning: code)
             }
             session.presentationContextProvider = AuthPresenter.shared
-            session.prefersEphemeralWebBrowserSession = true
+            // Share cookies with Safari so the user sees the iOS consent sheet
+            // ("Shipped would like to use 'github.com' to sign in") and reuses
+            // any existing github.com login on subsequent sign-ins.
+            session.prefersEphemeralWebBrowserSession = false
             if !session.start() {
                 cont.resume(throwing: SignInError.couldNotStartSession)
             }

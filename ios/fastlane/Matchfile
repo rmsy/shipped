@@ -1,4 +1,4 @@
-git_url "REPLACE_ME_PRIVATE_MATCH_REPO"
+git_url "git@github.com:rmsy/shipped-certificates.git"
 storage_mode "git"
 type "development"
 app_identifier [
@@ -8,4 +8,4 @@ app_identifier [
   "me.isaacmoore.shipped.deviceactivity",
   "me.isaacmoore.shipped.notificationservice"
 ]
-username "REPLACE_ME_APPLE_ID@example.com"
+username "rmsy@me.com"

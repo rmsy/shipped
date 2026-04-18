@@ -11,7 +11,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section("Daily reset") {
-                    Picker("Hour", selection: $resetHour) {
+                    Picker("Hour", selection: resetHour) {
                         ForEach(0..<24, id: \.self) { h in
                             Text(String(format: "%02d:00", h)).tag(h)
                         }
@@ -43,7 +43,7 @@ struct SettingsView: View {
             .onAppear {
                 resetMinutes = appState.storage.resetTimeOfDayMinutes
             }
-            .onChange(of: resetMinutes) { _, newValue in
+            .onChange(of: resetMinutes) { newValue in
                 appState.storage.resetTimeOfDayMinutes = newValue
                 DeviceActivityScheduler.rescheduleDailyInterval(minutesAfterLocalMidnight: newValue)
             }

@@ -6,7 +6,7 @@
   "description": "Shipped — Cloudflare Worker relay: GitHub webhooks → silent APNs push.",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
+    "deploy:prod": "wrangler deploy",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint .",
@@ -28,6 +28,6 @@
     "typescript": "^5.7.2",
     "typescript-eslint": "^8.19.0",
     "vitest": "2.1.9",
-    "wrangler": "^3.99.0"
+    "wrangler": "^4.83.0"
   }
 }

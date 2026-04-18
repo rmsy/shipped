@@ -358,6 +358,205 @@ describe("POST /github/webhook end-to-end", () => {
   });
 });
 
+describe("POST /oauth/exchange", () => {
+  const githubTokenURL = "https://github.com/login/oauth/access_token";
+
+  it("forwards code + code_verifier + client_secret to GitHub and proxies the token response", async () => {
+    handle = mockFetch((req) => {
+      if (req.url !== githubTokenURL) {
+        return new Response("unexpected url " + req.url, { status: 500 });
+      }
+      return new Response(
+        JSON.stringify({
+          access_token: "gho_mock_access",
+          refresh_token: "ghr_mock_refresh",
+          expires_in: 28800,
+          refresh_token_expires_in: 15724800,
+          token_type: "bearer",
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+
+    const res = await app.request(
+      "http://worker.test/oauth/exchange",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          code: "abc123code",
+          code_verifier: "v".repeat(64),
+          redirect_uri: "shipped://oauth-callback",
+        }),
+      },
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<{
+      access_token: string;
+      refresh_token: string;
+    }>();
+    expect(body.access_token).toBe("gho_mock_access");
+    expect(body.refresh_token).toBe("ghr_mock_refresh");
+
+    const call = handle?.calls.find((c) => c.url === githubTokenURL);
+    expect(call).toBeDefined();
+    if (!call) return;
+    expect(call.method).toBe("POST");
+    expect(call.headers["content-type"]).toBe(
+      "application/x-www-form-urlencoded",
+    );
+    expect(call.headers.accept).toBe("application/json");
+    const params = new URLSearchParams(call.body ?? "");
+    expect(params.get("client_id")).toBe(env.GITHUB_CLIENT_ID);
+    expect(params.get("client_secret")).toBe(env.GITHUB_CLIENT_SECRET);
+    expect(params.get("grant_type")).toBe("authorization_code");
+    expect(params.get("code")).toBe("abc123code");
+    expect(params.get("code_verifier")).toBe("v".repeat(64));
+    expect(params.get("redirect_uri")).toBe("shipped://oauth-callback");
+  });
+
+  it("proxies GitHub OAuth error bodies back to the device", async () => {
+    handle = mockFetch(
+      () =>
+        new Response(
+          JSON.stringify({
+            error: "bad_verification_code",
+            error_description: "The code passed is incorrect or expired.",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+    );
+
+    const res = await app.request(
+      "http://worker.test/oauth/exchange",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          code: "stale",
+          code_verifier: "v".repeat(64),
+          redirect_uri: "shipped://oauth-callback",
+        }),
+      },
+      env,
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json<{ error: string; error_description: string }>();
+    expect(body.error).toBe("bad_verification_code");
+    expect(body.error_description).toContain("expired");
+  });
+
+  it("rejects bodies missing required fields with 400", async () => {
+    const res = await app.request(
+      "http://worker.test/oauth/exchange",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ code: "only-code" }),
+      },
+      env,
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it("rejects a too-short code_verifier with 400", async () => {
+    const res = await app.request(
+      "http://worker.test/oauth/exchange",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          code: "abc",
+          code_verifier: "too-short",
+          redirect_uri: "shipped://oauth-callback",
+        }),
+      },
+      env,
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it("returns 502 if GitHub is unreachable", async () => {
+    handle = mockFetch(() => {
+      throw new TypeError("network down");
+    });
+    const res = await app.request(
+      "http://worker.test/oauth/exchange",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          code: "abc",
+          code_verifier: "v".repeat(64),
+          redirect_uri: "shipped://oauth-callback",
+        }),
+      },
+      env,
+    );
+    expect(res.status).toBe(502);
+  });
+});
+
+describe("POST /oauth/refresh", () => {
+  const githubTokenURL = "https://github.com/login/oauth/access_token";
+
+  it("forwards refresh_token + client_secret with grant_type=refresh_token", async () => {
+    handle = mockFetch(
+      () =>
+        new Response(
+          JSON.stringify({
+            access_token: "gho_rotated",
+            refresh_token: "ghr_rotated",
+            expires_in: 28800,
+            refresh_token_expires_in: 15724800,
+            token_type: "bearer",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+    );
+
+    const res = await app.request(
+      "http://worker.test/oauth/refresh",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ refresh_token: "ghr_old" }),
+      },
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<{ access_token: string }>();
+    expect(body.access_token).toBe("gho_rotated");
+
+    const call = handle?.calls.find((c) => c.url === githubTokenURL);
+    expect(call).toBeDefined();
+    if (!call) return;
+    const params = new URLSearchParams(call.body ?? "");
+    expect(params.get("client_id")).toBe(env.GITHUB_CLIENT_ID);
+    expect(params.get("client_secret")).toBe(env.GITHUB_CLIENT_SECRET);
+    expect(params.get("grant_type")).toBe("refresh_token");
+    expect(params.get("refresh_token")).toBe("ghr_old");
+    // Refresh must not carry code_verifier — PKCE only binds the initial code.
+    expect(params.get("code_verifier")).toBeNull();
+  });
+
+  it("rejects missing refresh_token with 400", async () => {
+    const res = await app.request(
+      "http://worker.test/oauth/refresh",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      },
+      env,
+    );
+    expect(res.status).toBe(400);
+  });
+});
+
 describe("404", () => {
   it("returns JSON 404 for unknown routes", async () => {
     const res = await app.request("http://worker.test/nope", undefined, env);

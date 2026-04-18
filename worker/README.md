@@ -38,18 +38,21 @@ pnpm --filter worker db:migrate:local       # wrangler d1 migrations apply (loca
 pnpm --filter worker dev                     # wrangler dev
 ```
 
-### Set secrets
+### Configuration
+
+Non-secret config (`APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID`, `APNS_HOST`)
+lives in `wrangler.toml` under `[vars]` and is committed. Edit it directly.
+
+Only true secrets go through `wrangler secret put`:
 
 ```bash
 pnpm --filter worker exec wrangler secret put GITHUB_WEBHOOK_SECRET
-pnpm --filter worker exec wrangler secret put APNS_KEY_ID
-pnpm --filter worker exec wrangler secret put APNS_TEAM_ID
-pnpm --filter worker exec wrangler secret put APNS_AUTH_KEY_P8   # paste the full .p8 PEM, newlines OK
-pnpm --filter worker exec wrangler secret put APNS_BUNDLE_ID     # e.g. me.isaacmoore.shipped
+pnpm --filter worker exec wrangler secret put APNS_AUTH_KEY_P8   # paste the full .p8 PEM, BEGIN/END lines included
 ```
 
-Optional: set `APNS_HOST` (defaults to `https://api.push.apple.com`; use
-`https://api.sandbox.push.apple.com` while testing with a development-signed app).
+For development against the sandbox APNs endpoint, change `APNS_HOST` in
+`wrangler.toml` to `https://api.sandbox.push.apple.com` (or add a `[env.dev]`
+override when we start using wrangler environments).
 
 ### Create the real D1 database
 
@@ -74,13 +77,13 @@ pnpm --filter worker exec wrangler tail
 
 ## Scripts
 
-| Script           | What it does                          |
-| ---------------- | ------------------------------------- |
-| `pnpm dev`       | `wrangler dev` (local Miniflare loop) |
-| `pnpm deploy`    | `wrangler deploy`                     |
-| `pnpm test`      | Vitest (Workers pool) with coverage   |
-| `pnpm lint`      | `eslint .` (root config)              |
-| `pnpm typecheck` | `tsc --noEmit`                        |
+| Script             | What it does                          |
+| ------------------ | ------------------------------------- |
+| `pnpm dev`         | `wrangler dev` (local Miniflare loop) |
+| `pnpm deploy:prod` | `wrangler deploy` to production       |
+| `pnpm test`        | Vitest (Workers pool) with coverage   |
+| `pnpm lint`        | `eslint .` (root config)              |
+| `pnpm typecheck`   | `tsc --noEmit`                        |
 
 > Note: `pnpm test` boots a local Miniflare/workerd process which binds to
 > `127.0.0.1`. Run from a shell that can open loopback ports (most sandboxed

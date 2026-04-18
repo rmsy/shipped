@@ -6,16 +6,21 @@ compatibility_flags = ["nodejs_compat"]
 [[d1_databases]]
 binding = "DB"
 database_name = "shipped-devices"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "f98f821f-bce9-4530-8810-1e3a9eb45b7e"
 migrations_dir = "migrations"
 
+# Non-secret configuration — committed and visible in the Cloudflare dashboard.
+# The Worker proxies GitHub's OAuth token-exchange with client_secret added
+# server-side (GitHub requires client_secret even with PKCE). It never calls
+# the GitHub App API itself, so no GITHUB_APP_ID / GITHUB_APP_PRIVATE_KEY.
 [vars]
-# Secrets are set via `wrangler secret put`. The Worker is a stateless relay:
-# OAuth runs on-device via PKCE (no GITHUB_CLIENT_SECRET), and the Worker never
-# calls the GitHub App API itself (no GITHUB_APP_ID / GITHUB_APP_PRIVATE_KEY).
-#   GITHUB_WEBHOOK_SECRET   — HMAC secret for verifying webhook signatures
-#   APNS_KEY_ID             — 10-char Key ID from App Store Connect
-#   APNS_TEAM_ID            — 10-char Apple Developer Team ID
-#   APNS_AUTH_KEY_P8        — full .p8 PEM contents (BEGIN/END lines included)
-#   APNS_BUNDLE_ID          — apns-topic = me.isaacmoore.shipped
-#   APNS_HOST               — optional; defaults to https://api.push.apple.com
+APNS_KEY_ID = "NFV939798U"                             # 10-char Key ID from App Store Connect
+APNS_TEAM_ID = "N6KVBQWA3D"                            # Apple Developer Team ID
+APNS_BUNDLE_ID = "me.isaacmoore.shipped"               # apns-topic
+APNS_HOST = "https://api.push.apple.com"               # prod; use api.sandbox.push.apple.com for dev builds
+GITHUB_CLIENT_ID = "Iv23liGtPWzDQTOgokpo"              # GitHub App OAuth client id (public)
+
+# Secrets set via `wrangler secret put` (values NOT committed):
+#   GITHUB_WEBHOOK_SECRET  — HMAC-SHA256 key for verifying webhook signatures
+#   GITHUB_CLIENT_SECRET   — GitHub App OAuth client secret; added server-side to /oauth/{exchange,refresh}
+#   APNS_AUTH_KEY_P8       — full .p8 PEM contents (BEGIN/END lines included)

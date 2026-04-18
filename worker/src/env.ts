@@ -9,6 +9,14 @@ export interface Env {
   /** Shared secret used to verify the `X-Hub-Signature-256` header. */
   readonly GITHUB_WEBHOOK_SECRET: string;
 
+  /** GitHub App OAuth client id (public; committed as a var). */
+  readonly GITHUB_CLIENT_ID: string;
+
+  /** GitHub App OAuth client secret — server-side only. The iOS app never
+   *  sees this; the Worker appends it to the /oauth/{exchange,refresh} body
+   *  before forwarding to GitHub. */
+  readonly GITHUB_CLIENT_SECRET: string;
+
   /** APNs auth-key identifier (10-char kid) from App Store Connect. */
   readonly APNS_KEY_ID: string;
 

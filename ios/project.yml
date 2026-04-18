@@ -1,6 +1,6 @@
 # project.yml — xcodegen spec for the Shipped iOS workspace.
 #
-# Replace REPLACE_ME_TEAM_ID with your Apple Developer Team ID before running
+# Replace N6KVBQWA3D with your Apple Developer Team ID before running
 # `xcodegen`. Provisioning profiles are sourced from fastlane match; adjust the
 # PROVISIONING_PROFILE_SPECIFIER values once `match development` has generated
 # profiles for each of the 5 bundle IDs.
@@ -21,7 +21,7 @@ configs:
 
 settings:
   base:
-    DEVELOPMENT_TEAM: REPLACE_ME_TEAM_ID
+    DEVELOPMENT_TEAM: N6KVBQWA3D
     SWIFT_VERSION: "5.9"
     IPHONEOS_DEPLOYMENT_TARGET: "16.0"
     CODE_SIGN_STYLE: Manual
@@ -58,7 +58,7 @@ targets:
         DEFINES_MODULE: YES
         SKIP_INSTALL: YES
         BUILD_LIBRARY_FOR_DISTRIBUTION: NO
-        MACH_O_TYPE: staticlib
+        GENERATE_INFOPLIST_FILE: YES
         CODE_SIGNING_ALLOWED: NO
 
   # -------------------------------------------------------------------------
@@ -273,6 +273,7 @@ schemes:
         SharedKit: all
     run:
       config: Debug
+      executable: Shipped
     test:
       config: Debug
       targets:

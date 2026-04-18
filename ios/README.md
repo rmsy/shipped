@@ -19,15 +19,8 @@ place, preserving the on-disk source layout.
 
 ## Placeholders you must fill in
 
-- `ios/project.yml` — `DEVELOPMENT_TEAM: REPLACE_ME_TEAM_ID` (Apple Developer
-  team ID). Also appears in every `keychain-access-groups` entitlement as
-  `$(AppIdentifierPrefix)` which Xcode resolves from this setting.
-- `ios/fastlane/Appfile` — Apple ID, team ID, and iTunes Connect team ID.
+- `ios/fastlane/Appfile` — `apple_id` and `itc_team_id` (team ID already set).
 - `ios/fastlane/Matchfile` — `git_url` of your private match repo.
-- `ios/Shipped/Views/SignInView.swift` — `REPLACE_ME_GITHUB_CLIENT_ID` with
-  your GitHub App's OAuth client ID once the App is created.
-- `ios/Shipped/Services/BackendClient.swift` — `baseURL` pointing at your
-  deployed Cloudflare Worker.
 
 ## Apple setup checklist
 

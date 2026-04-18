@@ -27,7 +27,7 @@ struct AppPickerView: View {
             .navigationTitle("Apps")
             .familyActivityPicker(isPresented: $showingPicker, selection: $selection)
             .onAppear(perform: loadSelection)
-            .onChange(of: selection) { _, newValue in
+            .onChange(of: selection) { newValue in
                 persist(newValue)
             }
         }

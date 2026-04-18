@@ -8,6 +8,9 @@ import SharedKit
 /// single object.
 @MainActor
 final class AppState: ObservableObject {
+    /// Public-ish GitHub App OAuth client id. Used only on the authorize leg
+    /// (embedded in the URL shown to the user in-browser). The Worker owns
+    /// the matching client_secret server-side; the iOS binary never does.
     static let githubClientID = "Iv23liGtPWzDQTOgokpo"
 
     let storage: AppGroupStorage
@@ -27,7 +30,7 @@ final class AppState: ObservableObject {
         self.keychain = keychain
         self.tokenManager = tokenManager ?? TokenManager(
             storage: keychain,
-            clientID: Self.githubClientID
+            workerBaseURL: BackendClient.baseURL
         )
         self.userLogin = storage.userLogin
         // Synchronous signed-in probe: read the access-token entry directly

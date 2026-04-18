@@ -23,6 +23,8 @@ export default defineWorkersConfig(async () => {
             d1Databases: ["DB"],
             bindings: {
               GITHUB_WEBHOOK_SECRET: "test-webhook-secret",
+              GITHUB_CLIENT_ID: "Iv23liTESTCLIENTID",
+              GITHUB_CLIENT_SECRET: "test-client-secret",
               APNS_KEY_ID: "TESTKEYID1",
               APNS_TEAM_ID: "TESTTEAMID",
               APNS_AUTH_KEY_P8: "", // set per-test via the test harness

@@ -28,13 +28,13 @@ struct GoalEditorView: View {
             }
             .navigationTitle("Goal")
             .onAppear(perform: load)
-            .onChange(of: commitsEnabled) { _, _ in persist() }
-            .onChange(of: commits) { _, _ in persist() }
-            .onChange(of: prsEnabled) { _, _ in persist() }
-            .onChange(of: prs) { _, _ in persist() }
-            .onChange(of: issuesEnabled) { _, _ in persist() }
-            .onChange(of: issues) { _, _ in persist() }
-            .onChange(of: combiner) { _, _ in persist() }
+            .onChange(of: commitsEnabled) { _ in persist() }
+            .onChange(of: commits) { _ in persist() }
+            .onChange(of: prsEnabled) { _ in persist() }
+            .onChange(of: prs) { _ in persist() }
+            .onChange(of: issuesEnabled) { _ in persist() }
+            .onChange(of: issues) { _ in persist() }
+            .onChange(of: combiner) { _ in persist() }
         }
     }
 

@@ -20,10 +20,24 @@ public struct Tokens: Sendable, Equatable, Codable {
     }
 }
 
-public enum TokenManagerError: Error, Equatable {
+public enum TokenManagerError: Error, Equatable, CustomStringConvertible {
     case notSignedIn
     case tokenRequestFailed(status: Int, body: String?)
-    case invalidResponse
+    case oauthError(code: String, description: String?)
+    case invalidResponse(body: String?)
+
+    public var description: String {
+        switch self {
+        case .notSignedIn:
+            return "not signed in"
+        case .tokenRequestFailed(let status, let body):
+            return "token request HTTP \(status): \(body ?? "<no body>")"
+        case .oauthError(let code, let description):
+            return "GitHub OAuth error: \(code)\(description.map { " — \($0)" } ?? "")"
+        case .invalidResponse(let body):
+            return "invalid response from GitHub: \(body ?? "<no body>")"
+        }
+    }
 }
 
 /// Actor that owns GitHub OAuth tokens. Handles the initial PKCE code
@@ -37,22 +51,21 @@ public actor TokenManager {
     public static let refreshExpiryAccount = "github.oauth.refresh-expiry"
 
     // MARK: - Config
-    public static let tokenEndpoint = URL(string: "https://github.com/login/oauth/access_token")!
     public static let defaultAccessLifetime: TimeInterval = 8 * 60 * 60  // 8h
 
     private let storage: TokenStorage
-    private let clientID: String
+    private let workerBaseURL: URL
     private let session: URLSession
     private let now: @Sendable () -> Date
     private let proactiveRefreshWindow: TimeInterval
 
     public init(storage: TokenStorage,
-                clientID: String,
+                workerBaseURL: URL,
                 session: URLSession = .shared,
                 now: @escaping @Sendable () -> Date = { Date() },
                 proactiveRefreshWindow: TimeInterval = 300) {
         self.storage = storage
-        self.clientID = clientID
+        self.workerBaseURL = workerBaseURL
         self.session = session
         self.now = now
         self.proactiveRefreshWindow = proactiveRefreshWindow
@@ -61,22 +74,19 @@ public actor TokenManager {
     // MARK: - Public API
 
     /// Exchanges a freshly received OAuth authorization `code` (plus the
-    /// original PKCE verifier) for an access + refresh token pair. Persists
-    /// the result before returning.
+    /// original PKCE verifier) for an access + refresh token pair via the
+    /// Worker's `/oauth/exchange` endpoint. The Worker adds `client_id` +
+    /// `client_secret` server-side before forwarding to GitHub; this device
+    /// never sees those values. Persists the result before returning.
     public func exchangeCode(code: String,
                              codeVerifier: String,
                              redirectURI: String) async throws -> Tokens {
-        struct Body: Encodable {
-            let client_id: String
-            let code: String
-            let redirect_uri: String
-            let code_verifier: String
-        }
-        let body = Body(client_id: clientID,
-                        code: code,
-                        redirect_uri: redirectURI,
-                        code_verifier: codeVerifier)
-        let tokens = try await post(body: body)
+        let payload: [String: String] = [
+            "code": code,
+            "code_verifier": codeVerifier,
+            "redirect_uri": redirectURI,
+        ]
+        let tokens = try await post(path: "oauth/exchange", json: payload)
         try persist(tokens)
         return tokens
     }
@@ -127,15 +137,10 @@ public actor TokenManager {
     // MARK: - Internals
 
     private func refresh(using existing: Tokens) async throws -> Tokens {
-        struct Body: Encodable {
-            let client_id: String
-            let grant_type: String
-            let refresh_token: String
-        }
-        let body = Body(client_id: clientID,
-                        grant_type: "refresh_token",
-                        refresh_token: existing.refreshToken)
-        let response = try await postDecoded(body: body)
+        let payload: [String: String] = [
+            "refresh_token": existing.refreshToken,
+        ]
+        let response = try await postDecoded(path: "oauth/refresh", json: payload)
         let accessExpiresAt = now().addingTimeInterval(
             TimeInterval(response.expires_in ?? Int(Self.defaultAccessLifetime))
         )
@@ -151,8 +156,8 @@ public actor TokenManager {
                       refreshExpiresAt: refreshExpiresAt)
     }
 
-    private func post<B: Encodable>(body: B) async throws -> Tokens {
-        let response = try await postDecoded(body: body)
+    private func post(path: String, json: [String: String]) async throws -> Tokens {
+        let response = try await postDecoded(path: path, json: json)
         let accessExpiresAt = now().addingTimeInterval(
             TimeInterval(response.expires_in ?? Int(Self.defaultAccessLifetime))
         )
@@ -162,7 +167,7 @@ public actor TokenManager {
         guard let refreshToken = response.refresh_token else {
             // GitHub's PKCE exchange always returns a refresh token when
             // "Expire user authorization tokens" is enabled for the App.
-            throw TokenManagerError.invalidResponse
+            throw TokenManagerError.invalidResponse(body: nil)
         }
         return Tokens(accessToken: response.access_token,
                       refreshToken: refreshToken,
@@ -170,16 +175,33 @@ public actor TokenManager {
                       refreshExpiresAt: refreshExpiresAt)
     }
 
-    private func postDecoded<B: Encodable>(body: B) async throws -> TokenResponse {
-        var req = URLRequest(url: Self.tokenEndpoint)
+    /// POSTs a JSON body to the Worker's OAuth proxy and returns the decoded
+    /// success response. The Worker forwards to GitHub with `client_id` +
+    /// `client_secret` added server-side. GitHub reports most OAuth-layer
+    /// failures (bad code, expired code, verifier mismatch) as HTTP 200 with
+    /// a JSON body like `{"error": "...", "error_description": "..."}`, and
+    /// the Worker proxies that verbatim — so we inspect the body before
+    /// attempting success decode.
+    private func postDecoded(path: String, json: [String: String]) async throws -> TokenResponse {
+        let url = workerBaseURL.appendingPathComponent(path)
+        var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("Shipped/0.1 (iOS)", forHTTPHeaderField: "User-Agent")
-        req.httpBody = try JSONEncoder().encode(body)
+        req.httpBody = try JSONEncoder().encode(json)
+        // Debug: one-time, safe to leave during bring-up. Redacts code &
+        // verifier lengths but keeps the full field list + response for diffing.
+        let redacted = json.keys.sorted().map { k -> String in
+            let v = json[k] ?? ""
+            let hidden: Set<String> = ["code", "code_verifier", "refresh_token"]
+            return hidden.contains(k) ? "\(k)=<\(v.count)ch>" : "\(k)=\(v)"
+        }.joined(separator: ",")
+        print("[TokenManager] POST \(url.absoluteString) body={\(redacted)}")
         let (data, response) = try await session.data(for: req)
+        print("[TokenManager] response body: \(String(data: data, encoding: .utf8) ?? "<binary>")")
         guard let http = response as? HTTPURLResponse else {
-            throw TokenManagerError.invalidResponse
+            throw TokenManagerError.invalidResponse(body: String(data: data, encoding: .utf8))
         }
         guard (200..<300).contains(http.statusCode) else {
             throw TokenManagerError.tokenRequestFailed(
@@ -187,10 +209,16 @@ public actor TokenManager {
                 body: String(data: data, encoding: .utf8)
             )
         }
+        // GitHub returns OAuth errors as 200 + JSON {error, error_description}.
+        // The Worker proxies those through, so we handle the same shape here.
+        if let err = try? JSONDecoder().decode(OAuthErrorResponse.self, from: data),
+           let code = err.error {
+            throw TokenManagerError.oauthError(code: code, description: err.error_description)
+        }
         do {
             return try JSONDecoder().decode(TokenResponse.self, from: data)
         } catch {
-            throw TokenManagerError.invalidResponse
+            throw TokenManagerError.invalidResponse(body: String(data: data, encoding: .utf8))
         }
     }
 
@@ -246,5 +274,10 @@ public actor TokenManager {
             case refresh_token_expires_in
             case token_type
         }
+    }
+
+    private struct OAuthErrorResponse: Decodable {
+        let error: String?
+        let error_description: String?
     }
 }

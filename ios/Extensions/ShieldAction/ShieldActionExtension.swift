@@ -4,14 +4,16 @@ import ManagedSettings
 import SharedKit
 
 final class ShieldActionExtension: ShieldActionDelegate {
-    private static let githubClientID = "Iv23liGtPWzDQTOgokpo"
+    /// Keep in sync with `BackendClient.baseURL` in the main-app target —
+    /// the extension doesn't link that file.
+    private static let workerBaseURL = URL(string: "https://shipped.rmsy.workers.dev")!
 
     private let storage = AppGroupStorage()
     private let keychain = KeychainStore()
     private let shield = ShieldController()
     private lazy var tokenManager = TokenManager(
         storage: keychain,
-        clientID: Self.githubClientID
+        workerBaseURL: Self.workerBaseURL
     )
 
     override func handle(action: ShieldAction,

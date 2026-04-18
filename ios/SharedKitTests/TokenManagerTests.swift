@@ -3,8 +3,9 @@ import XCTest
 @testable import SharedKit
 
 final class TokenManagerTests: XCTestCase {
-    private let clientID = "Iv23liGtPWzDQTOgokpo"
-    private let tokenEndpoint = "https://github.com/login/oauth/access_token"
+    private let workerBaseURL = URL(string: "https://shipped.rmsy.workers.dev")!
+    private var exchangeURL: String { "\(workerBaseURL.absoluteString)/oauth/exchange" }
+    private var refreshURL: String { "\(workerBaseURL.absoluteString)/oauth/refresh" }
 
     override func setUp() {
         super.setUp()
@@ -17,13 +18,13 @@ final class TokenManagerTests: XCTestCase {
     }
 
     private func makeManager(storage: TokenStorage,
-                             now: @escaping @Sendable () -> Date = Date.init,
+                             now: @escaping @Sendable () -> Date = { Date() },
                              proactiveRefreshWindow: TimeInterval = 300) -> TokenManager {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [TokenMockURLProtocol.self]
         let session = URLSession(configuration: config)
         return TokenManager(storage: storage,
-                            clientID: clientID,
+                            workerBaseURL: workerBaseURL,
                             session: session,
                             now: now,
                             proactiveRefreshWindow: proactiveRefreshWindow)
@@ -64,7 +65,9 @@ final class TokenManagerTests: XCTestCase {
         try await manager.store(seeded)
 
         var capturedBody: Data?
+        var capturedURL: URL?
         TokenMockURLProtocol.handler = { req in
+            capturedURL = req.url
             capturedBody = TokenMockURLProtocol.bodyData(from: req)
             return TokenMockURLProtocol.json(#"""
             {"access_token":"new-access","refresh_token":"new-refresh","expires_in":28800,"refresh_token_expires_in":15724800,"token_type":"bearer"}
@@ -80,15 +83,18 @@ final class TokenManagerTests: XCTestCase {
         XCTAssertEqual(persisted.accessToken, "new-access")
         XCTAssertEqual(persisted.refreshToken, "new-refresh")
 
-        // Body should be JSON with grant_type:"refresh_token" and NO client_secret.
+        // Worker refresh endpoint hit with JSON body carrying only refresh_token.
+        XCTAssertEqual(capturedURL?.absoluteString, refreshURL)
         let body = try XCTUnwrap(capturedBody)
         let json = try XCTUnwrap(
             try JSONSerialization.jsonObject(with: body) as? [String: Any]
         )
-        XCTAssertEqual(json["client_id"] as? String, clientID)
-        XCTAssertEqual(json["grant_type"] as? String, "refresh_token")
         XCTAssertEqual(json["refresh_token"] as? String, "old-refresh")
+        // Worker is responsible for adding client_id/client_secret/grant_type;
+        // the device-side body must NOT carry them.
+        XCTAssertNil(json["client_id"])
         XCTAssertNil(json["client_secret"])
+        XCTAssertNil(json["grant_type"])
     }
 
     // MARK: - No refresh when fresh
@@ -233,16 +239,19 @@ final class TokenManagerTests: XCTestCase {
         XCTAssertEqual(tokens.accessToken, "access-1")
         XCTAssertEqual(tokens.refreshToken, "refresh-1")
 
-        XCTAssertEqual(capturedURL?.absoluteString, tokenEndpoint)
+        XCTAssertEqual(capturedURL?.absoluteString, exchangeURL)
         let body = try XCTUnwrap(capturedBody)
         let json = try XCTUnwrap(
             try JSONSerialization.jsonObject(with: body) as? [String: Any]
         )
-        XCTAssertEqual(json["client_id"] as? String, clientID)
         XCTAssertEqual(json["code"] as? String, "c")
         XCTAssertEqual(json["code_verifier"] as? String, "v")
         XCTAssertEqual(json["redirect_uri"] as? String, "shipped://oauth-callback")
+        // Worker adds client_id/client_secret before forwarding to GitHub —
+        // the device never sends them.
+        XCTAssertNil(json["client_id"])
         XCTAssertNil(json["client_secret"])
+        XCTAssertNil(json["grant_type"])
 
         // Persisted.
         let loaded = try await manager.loadTokens()

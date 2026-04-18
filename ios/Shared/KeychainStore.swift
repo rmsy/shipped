@@ -9,9 +9,11 @@ import Security
 /// `keychain-access-groups` entitlement) so the main app, the ShieldAction
 /// extension, and the NotificationService extension can all read the token.
 public struct KeychainStore: Sendable {
-    /// Access group as written in entitlements, *without* the team prefix
-    /// Apple prepends at runtime. The Security framework accepts this form.
-    public static let defaultAccessGroup = "me.isaacmoore.shipped"
+    /// Fully-qualified keychain access group — must match the
+    /// `keychain-access-groups` entitlement value byte-for-byte. iOS does
+    /// *not* auto-prepend the team prefix for data-protection keychain items
+    /// on current iOS; the literal entitlement string wins.
+    public static let defaultAccessGroup = "N6KVBQWA3D.me.isaacmoore.shipped"
     public static let defaultService = "me.isaacmoore.shipped.github"
     public static let githubTokenAccount = "github.oauth.token"
 
