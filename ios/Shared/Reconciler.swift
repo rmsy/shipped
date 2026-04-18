@@ -12,6 +12,7 @@ public enum Reconciler {
 
     public static func reconcile(client: GitHubClient,
                                  storage: AppGroupStorage,
+                                 shieldSyncer: ShieldSyncing,
                                  timezone: TimeZone = .current,
                                  now: Date = Date()) async throws -> Outcome {
         guard let login = storage.userLogin else {
@@ -31,8 +32,7 @@ public enum Reconciler {
 
         var fresh = try await client.fetchTodayCounts(login: login,
                                                      filter: filter,
-                                                     since: since,
-                                                     timezone: timezone)
+                                                     since: since)
 
         // Preserve unlockedAt across the overwrite if we were already unlocked
         // and the new counts still clear the goal.
@@ -50,6 +50,7 @@ public enum Reconciler {
         }
 
         storage.dailyProgress = fresh
+        shieldSyncer.sync(storage: storage)
         return Outcome(progress: fresh, newlyUnlocked: isMet && !wasMet)
     }
 }

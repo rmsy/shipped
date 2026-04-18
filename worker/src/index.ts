@@ -99,15 +99,17 @@ app.post("/device/register", async (c) => {
   const githubLogin = userParsed.data.login;
 
   const bundleId = parsed.data.bundle_id ?? c.env.APNS_BUNDLE_ID;
-  for (const installationId of parsed.data.installation_ids) {
-    await registerDevice(c.env.DB, {
-      apnsToken: parsed.data.apns_token,
-      githubLogin,
-      installationId,
-      bundleId,
-      env: parsed.data.env,
-    });
-  }
+  await Promise.all(
+    parsed.data.installation_ids.map((installationId) =>
+      registerDevice(c.env.DB, {
+        apnsToken: parsed.data.apns_token,
+        githubLogin,
+        installationId,
+        bundleId,
+        env: parsed.data.env,
+      }),
+    ),
+  );
 
   return c.json(
     {

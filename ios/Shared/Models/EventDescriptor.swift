@@ -48,4 +48,21 @@ public struct EventDescriptor: Codable, Sendable, Equatable {
         self.delta = delta
         self.at = at
     }
+
+    /// Extracts an `EventDescriptor` from a silent-push `userInfo` payload's
+    /// `ev` key. Returns `nil` if the key is missing or the JSON doesn't match
+    /// the wire shape. Shared between `AppDelegate` and `NotificationService`.
+    public static func decode(fromUserInfo userInfo: [AnyHashable: Any]) -> EventDescriptor? {
+        guard let ev = userInfo["ev"],
+              let data = try? JSONSerialization.data(withJSONObject: ev) else {
+            return nil
+        }
+        return try? Self.pushDecoder.decode(EventDescriptor.self, from: data)
+    }
+
+    private static let pushDecoder: JSONDecoder = {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        return d
+    }()
 }

@@ -21,8 +21,7 @@ final class NotificationService: UNNotificationServiceExtension {
             return
         }
 
-        // Try to apply an event descriptor if the payload carries one.
-        if let ev = decodeEvent(from: request.content.userInfo) {
+        if let ev = EventDescriptor.decode(fromUserInfo: request.content.userInfo) {
             let storage = AppGroupStorage()
             let dedup = DedupRing(defaults: storage.underlyingDefaults)
             if dedup.remember(ev.id), let login = storage.userLogin {
@@ -38,9 +37,7 @@ final class NotificationService: UNNotificationServiceExtension {
                     userLogin: login
                 )
                 storage.dailyProgress = progress
-                if GoalEvaluator.isMet(goal: storage.goal, progress: progress) {
-                    ShieldController().clear()
-                }
+                ShieldController().sync(storage: storage)
             }
         }
 
@@ -50,18 +47,6 @@ final class NotificationService: UNNotificationServiceExtension {
     override func serviceExtensionTimeWillExpire() {
         if let contentHandler, let best = bestAttempt {
             contentHandler(best)
-        }
-    }
-
-    private func decodeEvent(from userInfo: [AnyHashable: Any]) -> EventDescriptor? {
-        guard let ev = userInfo["ev"] else { return nil }
-        do {
-            let data = try JSONSerialization.data(withJSONObject: ev)
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            return try decoder.decode(EventDescriptor.self, from: data)
-        } catch {
-            return nil
         }
     }
 }

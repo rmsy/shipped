@@ -18,9 +18,12 @@ public enum ShieldSyncAction: Equatable, Sendable {
 }
 
 /// Thin protocol on top of `ShieldController.sync(storage:)` so callers
-/// (e.g. `StateMutator`) can be unit-tested with a recording mock.
+/// (e.g. `StateMutator`, `Reconciler`) can be unit-tested with a mock.
+/// Returns whether the goal is currently met, so callers can skip a
+/// redundant `GoalEvaluator.isMet` evaluation on the next line.
 public protocol ShieldSyncing: Sendable {
-    func sync(storage: AppGroupStorage)
+    @discardableResult
+    func sync(storage: AppGroupStorage) -> Bool
 }
 
 /// Thin wrapper around `ManagedSettingsStore.shared.shield.applications`.
@@ -62,9 +65,9 @@ public struct ShieldController: Sendable {
 
     /// Reconciles shield state with the current goal/progress. If the goal is
     /// met, the shield is cleared; otherwise the user's persisted selection is
-    /// re-applied. Call this after any write to `DailyProgress` that could
-    /// flip the goal-met bit (reconcile, daily reset, push event, etc).
-    public func sync(storage: AppGroupStorage) {
+    /// re-applied. Returns `true` iff the goal is currently met.
+    @discardableResult
+    public func sync(storage: AppGroupStorage) -> Bool {
         let decision = Self.syncDecision(
             goal: storage.goal,
             progress: storage.dailyProgress,
@@ -73,16 +76,19 @@ public struct ShieldController: Sendable {
         switch decision {
         case .clear:
             clear()
+            return true
         case .apply:
-            guard let data = storage.shieldedAppsSelection,
-                  let selection = try? JSONDecoder().decode(FamilyActivitySelection.self, from: data) else {
-                return
+            if let data = storage.shieldedAppsSelection,
+               let selection = try? Self.selectionDecoder.decode(FamilyActivitySelection.self, from: data) {
+                apply(selection: selection)
             }
-            apply(selection: selection)
+            return false
         case .noopNoSelection:
-            return
+            return false
         }
     }
+
+    private static let selectionDecoder = JSONDecoder()
     #endif
 }
 

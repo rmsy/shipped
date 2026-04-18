@@ -3,7 +3,11 @@ import XCTest
 @testable import SharedKit
 
 /// The `Reconciler` is exercised via an injected `URLProtocol` that fakes the
-/// GitHub REST responses used by `GitHubClient.fetchTodayCounts`.
+/// GitHub REST responses used by `GitHubClient.fetchTodayCounts`. A recording
+/// `ShieldSyncing` mock also verifies that every reconcile resolves the
+/// shield state — this is the contract `Reconciler.reconcile` enforces so
+/// the three production callers (DashboardView, ShieldAction, BGRefresh)
+/// can't forget to call sync.
 final class ReconcilerTests: XCTestCase {
     private var defaults: UserDefaults!
     private let suiteName = "ReconcilerTests"
@@ -28,6 +32,8 @@ final class ReconcilerTests: XCTestCase {
         return GitHubClient(session: session, tokenProvider: { "token" })
     }
 
+    private func makeSyncer() -> RecordingReconcilerSyncer { RecordingReconcilerSyncer() }
+
     func testReconcileOverwritesProgress() async throws {
         let storage = AppGroupStorage(defaults: defaults)
         storage.userLogin = "alice"
@@ -45,7 +51,13 @@ final class ReconcilerTests: XCTestCase {
             return MockURLProtocol.json("{}")
         }
 
-        let outcome = try await Reconciler.reconcile(client: makeClient(), storage: storage)
+        let syncer = makeSyncer()
+        let outcome = try await Reconciler.reconcile(
+            client: makeClient(),
+            storage: storage,
+            shieldSyncer: syncer
+        )
+        XCTAssertEqual(syncer.calls, 1, "reconcile must sync the shield")
         XCTAssertEqual(outcome.progress.commits, 0)
         XCTAssertFalse(outcome.newlyUnlocked)
     }
@@ -70,7 +82,13 @@ final class ReconcilerTests: XCTestCase {
             return MockURLProtocol.json(#"{"items":[]}"#)
         }
 
-        let outcome = try await Reconciler.reconcile(client: makeClient(), storage: storage)
+        let syncer = makeSyncer()
+        let outcome = try await Reconciler.reconcile(
+            client: makeClient(),
+            storage: storage,
+            shieldSyncer: syncer
+        )
+        XCTAssertEqual(syncer.calls, 1, "reconcile must sync the shield")
         XCTAssertEqual(outcome.progress.prsClosed, 1)
         XCTAssertTrue(outcome.newlyUnlocked)
         XCTAssertNotNil(outcome.progress.unlockedAt)
@@ -111,6 +129,7 @@ final class ReconcilerTests: XCTestCase {
 
         _ = try await Reconciler.reconcile(client: makeClient(),
                                            storage: storage,
+                                           shieldSyncer: makeSyncer(),
                                            timezone: tz,
                                            now: now)
 
@@ -127,13 +146,27 @@ final class ReconcilerTests: XCTestCase {
     func testReconcileFailsWhenNotSignedIn() async {
         let storage = AppGroupStorage(defaults: defaults)
         do {
-            _ = try await Reconciler.reconcile(client: makeClient(), storage: storage)
+            _ = try await Reconciler.reconcile(client: makeClient(),
+                                               storage: storage,
+                                               shieldSyncer: makeSyncer())
             XCTFail("expected ReconcilerError.notSignedIn")
         } catch let e as ReconcilerError {
             XCTAssertEqual(e, .notSignedIn)
         } catch {
             XCTFail("unexpected error: \(error)")
         }
+    }
+}
+
+/// Records `sync` invocations so tests can assert the reconcile → sync
+/// invariant. Separate from `StateMutatorTests`' recorder to keep this
+/// suite self-contained.
+final class RecordingReconcilerSyncer: ShieldSyncing, @unchecked Sendable {
+    private(set) var calls = 0
+
+    func sync(storage: AppGroupStorage) -> Bool {
+        calls += 1
+        return GoalEvaluator.isMet(goal: storage.goal, progress: storage.dailyProgress)
     }
 }
 

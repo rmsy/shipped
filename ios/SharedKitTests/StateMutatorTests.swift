@@ -102,11 +102,12 @@ private final class RecordingShieldSyncer: ShieldSyncing, @unchecked Sendable {
 
     private(set) var calls: [Call] = []
 
-    func sync(storage: AppGroupStorage) {
+    func sync(storage: AppGroupStorage) -> Bool {
         calls.append(Call(
             observedGoal: storage.goal,
             observedFilter: storage.filter,
             observedSelection: storage.shieldedAppsSelection
         ))
+        return GoalEvaluator.isMet(goal: storage.goal, progress: storage.dailyProgress)
     }
 }

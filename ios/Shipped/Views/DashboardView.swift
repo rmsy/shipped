@@ -80,8 +80,11 @@ struct DashboardView: View {
                 tokenProvider: { try await tokenManager.currentAccessToken() },
                 onUnauthorized: { try await tokenManager.forceRefresh() }
             )
-            _ = try await Reconciler.reconcile(client: client, storage: appState.storage)
-            ShieldController().sync(storage: appState.storage)
+            _ = try await Reconciler.reconcile(
+                client: client,
+                storage: appState.storage,
+                shieldSyncer: ShieldController()
+            )
             appState.refreshFromStorage()
         } catch {
             reconcileError = String(describing: error)

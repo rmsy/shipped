@@ -26,10 +26,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         let token = deviceToken.map { String(format: "%02x", $0) }.joined()
         appState.storage.apnsToken = token
         Task { @MainActor in
-            let githubToken = (try? await appState.tokenManager.currentAccessToken())
-            try? await backend.registerDevice(apnsToken: token,
-                                              installationIds: appState.storage.installationIds,
-                                              githubToken: githubToken)
+            await Registrar.registerCurrentDevice(
+                storage: appState.storage,
+                tokenManager: appState.tokenManager,
+                backend: backend
+            )
         }
     }
 
@@ -45,15 +46,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didReceiveRemoteNotification userInfo: [AnyHashable: Any],
                      fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
-        guard let ev = decodeEvent(from: userInfo) else {
+        guard let ev = EventDescriptor.decode(fromUserInfo: userInfo),
+              dedupRing.remember(ev.id) else {
             completionHandler(.noData)
             return
         }
-        guard !dedupRing.contains(ev.id) else {
-            completionHandler(.noData)
-            return
-        }
-        dedupRing.remember(ev.id)
 
         let storage = appState.storage
         guard let login = storage.userLogin else {
@@ -61,7 +58,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             return
         }
 
-        // Roll over if we're on a new local day.
         var progress = storage.dailyProgress
         if !progress.isSameLocalDay(as: Date()) {
             progress.reset(to: Date())
@@ -76,28 +72,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         )
 
         storage.dailyProgress = progress
-
-        // Single source of truth for shield state — clears if goal met,
-        // re-applies if not.
         shield.sync(storage: storage)
 
         Task { @MainActor in
             appState.refreshFromStorage()
             completionHandler(unlocked ? .newData : .noData)
-        }
-    }
-
-    // MARK: - Helpers
-
-    private func decodeEvent(from userInfo: [AnyHashable: Any]) -> EventDescriptor? {
-        guard let ev = userInfo["ev"] else { return nil }
-        do {
-            let data = try JSONSerialization.data(withJSONObject: ev)
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            return try decoder.decode(EventDescriptor.self, from: data)
-        } catch {
-            return nil
         }
     }
 }

@@ -39,8 +39,7 @@ public actor GitHubClient {
     }
 
     /// Returns the numeric installation ids of the GitHub App installations
-    /// the authenticated user can access. Used at sign-in time to tell the
-    /// Worker which webhook deliveries should fan out to this device.
+    /// the authenticated user can access.
     public func fetchInstallationIds() async throws -> [Int] {
         let response: InstallationsResponse = try await getJSON(path: "/user/installations?per_page=100")
         return response.installations.map(\.id)
@@ -52,8 +51,7 @@ public actor GitHubClient {
     /// `search/issues` for PRs/issues.
     public func fetchTodayCounts(login: String,
                                  filter: Filter,
-                                 since: Date,
-                                 timezone: TimeZone = .current) async throws -> DailyProgress {
+                                 since: Date) async throws -> DailyProgress {
         let sinceISO = Self.iso8601(since)
 
         async let commitItems: CommitSearchResponse = getJSON(
@@ -181,28 +179,18 @@ public actor GitHubClient {
 
     // MARK: - Utilities
 
-    static func startOfLocalDay(_ date: Date, in tz: TimeZone) -> Date {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = tz
-        return cal.startOfDay(for: date)
-    }
-
-    static func yyyyMMdd(_ date: Date, timezone: TimeZone) -> String {
-        let f = DateFormatter()
-        f.timeZone = timezone
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: date)
-    }
-
     /// ISO 8601 in the device's local timezone, e.g. `2026-04-18T04:00:00-07:00`.
     /// GitHub's `search/commits` and `search/issues` accept this form in the
     /// `committer-date:>=` / `closed:>=` qualifiers.
     static func iso8601(_ date: Date) -> String {
+        Self.iso8601Formatter.string(from: date)
+    }
+
+    private static let iso8601Formatter: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime]
-        return f.string(from: date)
-    }
+        return f
+    }()
 
     static func queryParameter(_ raw: String) -> String {
         raw.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? raw

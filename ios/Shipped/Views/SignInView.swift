@@ -60,21 +60,17 @@ struct SignInView: View {
                 tokenProvider: { try await tokenManager.currentAccessToken() },
                 onUnauthorized: { try await tokenManager.forceRefresh() }
             )
-            let user = try await client.fetchUser()
-            appState.storage.userLogin = user.login
+            async let userFetch = client.fetchUser()
+            async let installationsFetch = client.fetchInstallationIds()
+            let user = try await userFetch
+            let installationIds = try await installationsFetch
 
-            // Populate installation ids so the Worker knows which webhooks
-            // should fan out to this device, then register for silent pushes.
-            let installationIds = (try? await client.fetchInstallationIds()) ?? []
+            appState.storage.userLogin = user.login
             appState.storage.installationIds = installationIds
-            if let apnsToken = appState.storage.apnsToken, !installationIds.isEmpty {
-                let ghToken = try? await tokenManager.currentAccessToken()
-                try? await BackendClient().registerDevice(
-                    apnsToken: apnsToken,
-                    installationIds: installationIds,
-                    githubToken: ghToken
-                )
-            }
+            await Registrar.registerCurrentDevice(
+                storage: appState.storage,
+                tokenManager: tokenManager
+            )
 
             appState.refreshFromStorage()
         } catch {

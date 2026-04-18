@@ -42,13 +42,15 @@ final class ShieldActionExtension: ShieldActionDelegate {
         )
         Task { [storage, shield] in
             do {
-                let result = try await Reconciler.reconcile(client: client, storage: storage)
-                shield.sync(storage: storage)
-                if GoalEvaluator.isMet(goal: storage.goal, progress: result.progress) {
-                    completion(.close)
-                } else {
-                    completion(.defer)
-                }
+                _ = try await Reconciler.reconcile(
+                    client: client,
+                    storage: storage,
+                    shieldSyncer: shield
+                )
+                // `sync` already ran inside Reconciler and set the shield to
+                // match goal-met; re-read to decide the shield-action response.
+                let isMet = GoalEvaluator.isMet(goal: storage.goal, progress: storage.dailyProgress)
+                completion(isMet ? .close : .defer)
             } catch {
                 completion(.defer)
             }

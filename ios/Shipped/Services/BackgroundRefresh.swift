@@ -39,7 +39,11 @@ public enum BackgroundRefresh {
                 onUnauthorized: { try await tokenManager.forceRefresh() }
             )
             do {
-                _ = try await Reconciler.reconcile(client: client, storage: storage)
+                _ = try await Reconciler.reconcile(
+                    client: client,
+                    storage: storage,
+                    shieldSyncer: ShieldController()
+                )
                 return true
             } catch {
                 return false
