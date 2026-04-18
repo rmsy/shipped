@@ -1,0 +1,66 @@
+# Fastfile — lanes for Shipped.
+#
+# Signing is driven exclusively by fastlane match; never toggle Xcode's
+# "Automatically manage signing" for this project.
+
+default_platform(:ios)
+
+APP_IDENTIFIERS = %w[
+  me.isaacmoore.shipped
+  me.isaacmoore.shipped.shieldconfig
+  me.isaacmoore.shipped.shieldaction
+  me.isaacmoore.shipped.deviceactivity
+  me.isaacmoore.shipped.notificationservice
+].freeze
+
+XCODE_PROJECT = "Shipped.xcodeproj"
+SCHEME = "Shipped"
+
+platform :ios do
+  desc "First-time setup: fetch dev certs/profiles for all 5 bundle IDs."
+  lane :setup do
+    match(type: "development", app_identifier: APP_IDENTIFIERS, readonly: false)
+  end
+
+  desc "Sync both development and appstore certs/profiles via match."
+  lane :certs do
+    match(type: "development", app_identifier: APP_IDENTIFIERS, readonly: true)
+    match(type: "appstore", app_identifier: APP_IDENTIFIERS, readonly: true)
+  end
+
+  desc "Run SharedKitTests."
+  lane :test do
+    # fastlane 2.232.2 `scan` crashes under Xcode 26.3+ because simctl's runtime
+    # version reporting format changed (runtime family "iOS 26.3" vs precise
+    # "26.3.1"). Tracked by fastlane PR #29951 — not released yet. When a
+    # fastlane version >= 2.233 is available, revert to the block below.
+    #
+    # scan(
+    #   project: XCODE_PROJECT,
+    #   scheme: "SharedKit",
+    #   destination: "generic/platform=iOS Simulator"
+    # )
+    # `sh` runs from the fastlane/ subdir, so the project path is one level up.
+    # Pinning to iPhone 17,OS=26.4.1 (the newest sim present on the dev box).
+    # Adjust `SHIPPED_TEST_DESTINATION` in the environment if the sim set differs.
+    destination = ENV["SHIPPED_TEST_DESTINATION"] ||
+                  "platform=iOS Simulator,name=iPhone 17,OS=26.4.1"
+    sh(
+      "xcodebuild test " \
+      "-project ../#{XCODE_PROJECT} " \
+      "-scheme SharedKit " \
+      "-destination '#{destination}'",
+    )
+  end
+
+  desc "Build + upload to TestFlight."
+  lane :beta do
+    match(type: "appstore", app_identifier: APP_IDENTIFIERS, readonly: true)
+    build_app(
+      project: XCODE_PROJECT,
+      scheme: SCHEME,
+      export_method: "app-store"
+    )
+    upload_to_testflight(skip_waiting_for_build_processing: true)
+  end
+end

@@ -1,0 +1,21 @@
+name = "shipped"
+main = "src/index.ts"
+compatibility_date = "2025-09-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "shipped-devices"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[vars]
+# Secrets are set via `wrangler secret put`. The Worker is a stateless relay:
+# OAuth runs on-device via PKCE (no GITHUB_CLIENT_SECRET), and the Worker never
+# calls the GitHub App API itself (no GITHUB_APP_ID / GITHUB_APP_PRIVATE_KEY).
+#   GITHUB_WEBHOOK_SECRET   — HMAC secret for verifying webhook signatures
+#   APNS_KEY_ID             — 10-char Key ID from App Store Connect
+#   APNS_TEAM_ID            — 10-char Apple Developer Team ID
+#   APNS_AUTH_KEY_P8        — full .p8 PEM contents (BEGIN/END lines included)
+#   APNS_BUNDLE_ID          — apns-topic = me.isaacmoore.shipped
+#   APNS_HOST               — optional; defaults to https://api.push.apple.com

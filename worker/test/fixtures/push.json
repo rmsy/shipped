@@ -1,0 +1,64 @@
+{
+  "ref": "refs/heads/main",
+  "before": "0000000000000000000000000000000000000000",
+  "after": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "repository": {
+    "id": 123,
+    "name": "shipped",
+    "full_name": "acme/shipped",
+    "private": false,
+    "owner": {
+      "login": "acme",
+      "id": 1
+    }
+  },
+  "pusher": {
+    "name": "alice",
+    "email": "alice@example.com"
+  },
+  "sender": {
+    "login": "alice",
+    "id": 1
+  },
+  "installation": {
+    "id": 42
+  },
+  "commits": [
+    {
+      "id": "c1",
+      "message": "first",
+      "author": {
+        "name": "Alice",
+        "email": "alice@example.com",
+        "username": "alice"
+      }
+    },
+    {
+      "id": "c2",
+      "message": "second",
+      "author": {
+        "name": "Alice",
+        "email": "alice@example.com",
+        "username": "alice"
+      }
+    },
+    {
+      "id": "c3",
+      "message": "third",
+      "author": {
+        "name": "Bob",
+        "email": "bob@example.com",
+        "username": "bob"
+      }
+    }
+  ],
+  "head_commit": {
+    "id": "c3",
+    "message": "third",
+    "author": {
+      "name": "Bob",
+      "email": "bob@example.com",
+      "username": "bob"
+    }
+  }
+}

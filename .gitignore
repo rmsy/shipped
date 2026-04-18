@@ -1,0 +1,62 @@
+# Node
+node_modules/
+.pnpm-store/
+dist/
+build/
+coverage/
+.wrangler/
+*.log
+
+# Local / per-user tooling
+.claude/settings.local.json
+
+# TypeScript
+*.tsbuildinfo
+
+# macOS
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+
+# Xcode
+xcuserdata/
+*.xcuserstate
+*.xcworkspace/xcuserdata/
+DerivedData/
+build/
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Swift
+.build/
+.swiftpm/
+Packages/
+Package.resolved
+
+# fastlane
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/**/*.png
+fastlane/test_output
+fastlane/*.mobileprovision
+fastlane/*.p8
+fastlane/*.p12
+fastlane/*.cer
+
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+*.p8
+*.p12
+*.mobileprovision
+*.cer
+AuthKey_*.p8
+
+# Editor
+.idea/
+.vscode/
+*.swp

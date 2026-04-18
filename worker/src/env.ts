@@ -1,0 +1,29 @@
+/**
+ * Bindings and secrets for the Shipped Worker. Keep this in sync with
+ * `wrangler.toml` and the `wrangler secret put` list in `README.md`.
+ */
+export interface Env {
+  /** D1 binding from wrangler.toml. */
+  readonly DB: D1Database;
+
+  /** Shared secret used to verify the `X-Hub-Signature-256` header. */
+  readonly GITHUB_WEBHOOK_SECRET: string;
+
+  /** APNs auth-key identifier (10-char kid) from App Store Connect. */
+  readonly APNS_KEY_ID: string;
+
+  /** Apple Developer team id (10-char). Used as JWT `iss` claim. */
+  readonly APNS_TEAM_ID: string;
+
+  /** Raw .p8 PEM, newlines preserved (multi-line secret). */
+  readonly APNS_AUTH_KEY_P8: string;
+
+  /** APNs topic / app bundle id, e.g. `me.isaacmoore.shipped`. */
+  readonly APNS_BUNDLE_ID: string;
+
+  /**
+   * Override APNs endpoint host (without trailing slash). Defaults to
+   * `https://api.push.apple.com`. Tests inject a stub here.
+   */
+  readonly APNS_HOST?: string;
+}

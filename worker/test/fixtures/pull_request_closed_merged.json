@@ -1,0 +1,23 @@
+{
+  "action": "closed",
+  "number": 7,
+  "pull_request": {
+    "id": 999,
+    "number": 7,
+    "state": "closed",
+    "merged": true,
+    "user": {
+      "login": "alice",
+      "id": 1
+    },
+    "title": "Ship it"
+  },
+  "repository": {
+    "id": 123,
+    "name": "shipped",
+    "full_name": "acme/shipped",
+    "owner": { "login": "acme", "id": 1 }
+  },
+  "sender": { "login": "carol", "id": 3 },
+  "installation": { "id": 42 }
+}

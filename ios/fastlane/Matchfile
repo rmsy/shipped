@@ -1,0 +1,11 @@
+git_url "REPLACE_ME_PRIVATE_MATCH_REPO"
+storage_mode "git"
+type "development"
+app_identifier [
+  "me.isaacmoore.shipped",
+  "me.isaacmoore.shipped.shieldconfig",
+  "me.isaacmoore.shipped.shieldaction",
+  "me.isaacmoore.shipped.deviceactivity",
+  "me.isaacmoore.shipped.notificationservice"
+]
+username "REPLACE_ME_APPLE_ID@example.com"

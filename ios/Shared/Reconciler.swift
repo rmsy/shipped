@@ -1,0 +1,52 @@
+// Reconciler.swift
+import Foundation
+
+/// Authoritative-counts overwrite path. Called on app foreground, BG refresh,
+/// and ShieldAction re-check — overwrites local `DailyProgress` with what
+/// GitHub reports, since pushes are only additive between reconciliations.
+public enum Reconciler {
+    public struct Outcome: Sendable, Equatable {
+        public let progress: DailyProgress
+        public let newlyUnlocked: Bool
+    }
+
+    public static func reconcile(client: GitHubClient,
+                                 storage: AppGroupStorage,
+                                 timezone: TimeZone = .current,
+                                 now: Date = Date()) async throws -> Outcome {
+        guard let login = storage.userLogin else {
+            throw ReconcilerError.notSignedIn
+        }
+
+        let goal = storage.goal
+        let filter = storage.filter
+        let wasMet = GoalEvaluator.isMet(goal: goal, progress: storage.dailyProgress)
+
+        var fresh = try await client.fetchTodayCounts(login: login,
+                                                     filter: filter,
+                                                     timezone: timezone,
+                                                     now: now)
+
+        // Preserve unlockedAt across the overwrite if we were already unlocked
+        // and the new counts still clear the goal.
+        let existing = storage.dailyProgress
+        if let existingUnlock = existing.unlockedAt,
+           existing.isSameLocalDay(as: fresh.date) {
+            fresh.unlockedAt = existingUnlock
+        }
+
+        let isMet = GoalEvaluator.isMet(goal: goal, progress: fresh)
+        if isMet, fresh.unlockedAt == nil {
+            fresh.unlockedAt = now
+        } else if !isMet {
+            fresh.unlockedAt = nil
+        }
+
+        storage.dailyProgress = fresh
+        return Outcome(progress: fresh, newlyUnlocked: isMet && !wasMet)
+    }
+}
+
+public enum ReconcilerError: Error, Equatable {
+    case notSignedIn
+}

@@ -1,0 +1,112 @@
+# Shipped Worker
+
+Near-stateless Cloudflare Worker that receives GitHub webhooks and fans them
+out to iOS devices as silent APNs pushes. The device applies each event
+atomically to local state and (un)shields apps. The Worker keeps **one** D1
+table: `devices(apns_token, installation_id, github_login, ...)`.
+
+## Endpoints
+
+| Method | Path                  | Description                                                        |
+| ------ | --------------------- | ------------------------------------------------------------------ |
+| POST   | `/device/register`    | Upsert `(token, installation_id)` rows. Auth: GitHub user token.   |
+| DELETE | `/device/:apns_token` | Idempotent unregister. Returns 204.                                |
+| POST   | `/github/webhook`     | HMAC-verified webhook. Acks fast, fans out pushes via `waitUntil`. |
+
+Handled events: `push`, `pull_request` (action=`closed`), `issues` (action=`closed`).
+Everything else is silently ignored.
+
+## Schema & migrations
+
+Schema lives in `migrations/` (Cloudflare's D1 migrations convention — one numbered
+`.sql` file per change). Tests apply them automatically via `readD1Migrations` +
+`applyD1Migrations` in `vitest.config.ts` and `test/apply-migrations.ts`. There is
+no separate `schema.sql` — the migrations dir is the single source of truth for
+DDL, both for tests and for `wrangler d1 migrations apply`.
+
+To add a new migration:
+
+```bash
+pnpm --filter worker exec wrangler d1 migrations create shipped-devices <name>
+```
+
+## Local dev quickstart
+
+```bash
+pnpm install
+pnpm --filter worker db:migrate:local       # wrangler d1 migrations apply (local)
+pnpm --filter worker dev                     # wrangler dev
+```
+
+### Set secrets
+
+```bash
+pnpm --filter worker exec wrangler secret put GITHUB_WEBHOOK_SECRET
+pnpm --filter worker exec wrangler secret put APNS_KEY_ID
+pnpm --filter worker exec wrangler secret put APNS_TEAM_ID
+pnpm --filter worker exec wrangler secret put APNS_AUTH_KEY_P8   # paste the full .p8 PEM, newlines OK
+pnpm --filter worker exec wrangler secret put APNS_BUNDLE_ID     # e.g. me.isaacmoore.shipped
+```
+
+Optional: set `APNS_HOST` (defaults to `https://api.push.apple.com`; use
+`https://api.sandbox.push.apple.com` while testing with a development-signed app).
+
+### Create the real D1 database
+
+The `wrangler.toml` ships with a placeholder `database_id`. Create a real D1
+and paste the returned id into `wrangler.toml`:
+
+```bash
+pnpm --filter worker exec wrangler d1 create shipped-devices
+```
+
+Then apply migrations against the remote DB:
+
+```bash
+pnpm --filter worker db:migrate:prod
+```
+
+### Tail logs
+
+```bash
+pnpm --filter worker exec wrangler tail
+```
+
+## Scripts
+
+| Script           | What it does                          |
+| ---------------- | ------------------------------------- |
+| `pnpm dev`       | `wrangler dev` (local Miniflare loop) |
+| `pnpm deploy`    | `wrangler deploy`                     |
+| `pnpm test`      | Vitest (Workers pool) with coverage   |
+| `pnpm lint`      | `eslint .` (root config)              |
+| `pnpm typecheck` | `tsc --noEmit`                        |
+
+> Note: `pnpm test` boots a local Miniflare/workerd process which binds to
+> `127.0.0.1`. Run from a shell that can open loopback ports (most sandboxed
+> CI runners are fine; locked-down sandboxes are not).
+
+## Silent push payload
+
+```json
+{
+  "aps": { "content-available": 1 },
+  "ev": {
+    "id": "<X-GitHub-Delivery UUID>",
+    "kind": "push | pr_closed | issue_closed",
+    "org": "acme",
+    "repo": "acme/shipped",
+    "actor": "sender-login",
+    "author": "commit-or-pr-author-login",
+    "merged": true,
+    "delta": 1,
+    "at": "2026-04-17T18:42:00Z"
+  }
+}
+```
+
+Transport headers: `apns-push-type: background`, `apns-priority: 5`,
+`apns-topic: <APNS_BUNDLE_ID>`, `apns-collapse-id: <ev.id>`.
+
+On `410 Gone` or `"Unregistered"` / `"BadDeviceToken"` reasons the Worker
+deletes the device row.

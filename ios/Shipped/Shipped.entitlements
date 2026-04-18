@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Shipped main app entitlements.
+  NOTE: `aps-environment` is `development`; switch to `production` in Release
+  builds or via a config-level override when you ship through TestFlight.
+  `keychain-access-groups` uses $(AppIdentifierPrefix) which Xcode substitutes
+  with the Apple team prefix at build time.
+-->
+<plist version="1.0">
+<dict>
+    <key>aps-environment</key>
+    <string>development</string>
+    <key>com.apple.developer.family-controls</key>
+    <true/>
+    <key>com.apple.security.application-groups</key>
+    <array>
+        <string>group.me.isaacmoore.shipped</string>
+    </array>
+    <key>keychain-access-groups</key>
+    <array>
+        <string>$(AppIdentifierPrefix)me.isaacmoore.shipped</string>
+    </array>
+</dict>
+</plist>

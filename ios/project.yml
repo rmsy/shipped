@@ -1,0 +1,290 @@
+# project.yml — xcodegen spec for the Shipped iOS workspace.
+#
+# Replace REPLACE_ME_TEAM_ID with your Apple Developer Team ID before running
+# `xcodegen`. Provisioning profiles are sourced from fastlane match; adjust the
+# PROVISIONING_PROFILE_SPECIFIER values once `match development` has generated
+# profiles for each of the 5 bundle IDs.
+
+name: Shipped
+options:
+  bundleIdPrefix: me.isaacmoore.shipped
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+  defaultConfig: Debug
+  groupSortPosition: top
+  generateEmptyDirectories: true
+
+configs:
+  Debug: debug
+  Release: release
+
+settings:
+  base:
+    DEVELOPMENT_TEAM: REPLACE_ME_TEAM_ID
+    SWIFT_VERSION: "5.9"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    CODE_SIGN_STYLE: Manual
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    SWIFT_STRICT_CONCURRENCY: targeted
+    CLANG_ENABLE_MODULES: YES
+    ENABLE_BITCODE: NO
+    TARGETED_DEVICE_FAMILY: "1,2"
+    SUPPORTS_MACCATALYST: NO
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+    SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
+  configs:
+    Debug:
+      SWIFT_OPTIMIZATION_LEVEL: "-Onone"
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+    Release:
+      SWIFT_OPTIMIZATION_LEVEL: "-O"
+
+# ---------------------------------------------------------------------------
+# Shared framework — statically linked into every app/extension target.
+# Keeps Models, GoalEvaluator, storage helpers, GitHub client, Reconciler, etc.
+# ---------------------------------------------------------------------------
+
+targets:
+  SharedKit:
+    type: framework
+    platform: iOS
+    sources:
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: me.isaacmoore.shipped.sharedkit
+        PRODUCT_NAME: SharedKit
+        DEFINES_MODULE: YES
+        SKIP_INSTALL: YES
+        BUILD_LIBRARY_FOR_DISTRIBUTION: NO
+        MACH_O_TYPE: staticlib
+        CODE_SIGNING_ALLOWED: NO
+
+  # -------------------------------------------------------------------------
+  # Main app: SwiftUI lifecycle + AppDelegate adapter for silent push handling.
+  # -------------------------------------------------------------------------
+  Shipped:
+    type: application
+    platform: iOS
+    sources:
+      - path: Shipped
+    dependencies:
+      - target: SharedKit
+        embed: true
+      - target: ShieldConfig
+      - target: ShieldAction
+      - target: DeviceActivityMonitor
+      - target: NotificationService
+    info:
+      path: Shipped/Info.plist
+      properties:
+        CFBundleDisplayName: Shipped
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        UIBackgroundModes:
+          - remote-notification
+          - fetch
+          - processing
+        BGTaskSchedulerPermittedIdentifiers:
+          - me.isaacmoore.shipped.refresh
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        NSFamilyControlsUsageDescription: "Shipped uses Screen Time controls to shield distracting apps until you hit your daily GitHub goal."
+        NSUserTrackingUsageDescription: "Shipped does not track you across other apps."
+    entitlements:
+      path: Shipped/Shipped.entitlements
+      properties:
+        aps-environment: development
+        com.apple.developer.family-controls: true
+        com.apple.security.application-groups:
+          - group.me.isaacmoore.shipped
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)me.isaacmoore.shipped
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: me.isaacmoore.shipped
+        PRODUCT_NAME: Shipped
+        PROVISIONING_PROFILE_SPECIFIER: match Development me.isaacmoore.shipped
+        CODE_SIGN_IDENTITY: "Apple Development"
+
+  # -------------------------------------------------------------------------
+  # ShieldConfiguration extension — renders the shielded-app UI with live
+  # progress from AppGroupStorage.
+  # -------------------------------------------------------------------------
+  ShieldConfig:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Extensions/ShieldConfig
+    dependencies:
+      - target: SharedKit
+        embed: false
+    info:
+      path: Extensions/ShieldConfig/Info.plist
+      properties:
+        CFBundleDisplayName: Shipped Shield
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.ManagedSettingsUI.shield-configuration-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShieldConfigurationExtension
+    entitlements:
+      path: Extensions/ShieldConfig/ShieldConfig.entitlements
+      properties:
+        com.apple.developer.family-controls: true
+        com.apple.security.application-groups:
+          - group.me.isaacmoore.shipped
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: me.isaacmoore.shipped.shieldconfig
+        PRODUCT_NAME: ShieldConfig
+        PROVISIONING_PROFILE_SPECIFIER: match Development me.isaacmoore.shipped.shieldconfig
+        CODE_SIGN_IDENTITY: "Apple Development"
+
+  # -------------------------------------------------------------------------
+  # ShieldAction extension — on-tap re-check via Reconciler; unshields or
+  # defers if goal not yet met.
+  # -------------------------------------------------------------------------
+  ShieldAction:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Extensions/ShieldAction
+    dependencies:
+      - target: SharedKit
+        embed: false
+    info:
+      path: Extensions/ShieldAction/Info.plist
+      properties:
+        CFBundleDisplayName: Shipped ShieldAction
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.ManagedSettings.shield-action-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShieldActionExtension
+    entitlements:
+      path: Extensions/ShieldAction/ShieldAction.entitlements
+      properties:
+        com.apple.developer.family-controls: true
+        com.apple.security.application-groups:
+          - group.me.isaacmoore.shipped
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)me.isaacmoore.shipped
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: me.isaacmoore.shipped.shieldaction
+        PRODUCT_NAME: ShieldAction
+        PROVISIONING_PROFILE_SPECIFIER: match Development me.isaacmoore.shipped.shieldaction
+        CODE_SIGN_IDENTITY: "Apple Development"
+
+  # -------------------------------------------------------------------------
+  # DeviceActivityMonitor extension — fires on the daily reset boundary.
+  # -------------------------------------------------------------------------
+  DeviceActivityMonitor:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Extensions/DeviceActivityMonitor
+    dependencies:
+      - target: SharedKit
+        embed: false
+    info:
+      path: Extensions/DeviceActivityMonitor/Info.plist
+      properties:
+        CFBundleDisplayName: Shipped DeviceActivityMonitor
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.deviceactivity.monitor-extension
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).DeviceActivityMonitorExtension
+    entitlements:
+      path: Extensions/DeviceActivityMonitor/DeviceActivityMonitor.entitlements
+      properties:
+        com.apple.developer.family-controls: true
+        com.apple.security.application-groups:
+          - group.me.isaacmoore.shipped
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: me.isaacmoore.shipped.deviceactivity
+        PRODUCT_NAME: DeviceActivityMonitor
+        PROVISIONING_PROFILE_SPECIFIER: match Development me.isaacmoore.shipped.deviceactivity
+        CODE_SIGN_IDENTITY: "Apple Development"
+
+  # -------------------------------------------------------------------------
+  # NotificationService extension — silent-push content handler. Included for
+  # symmetry / future alert-based paths; the main app also handles silent
+  # pushes directly in AppDelegate.
+  # -------------------------------------------------------------------------
+  NotificationService:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Extensions/NotificationService
+    dependencies:
+      - target: SharedKit
+        embed: false
+    info:
+      path: Extensions/NotificationService/Info.plist
+      properties:
+        CFBundleDisplayName: Shipped NotificationService
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    entitlements:
+      path: Extensions/NotificationService/NotificationService.entitlements
+      properties:
+        aps-environment: development
+        com.apple.security.application-groups:
+          - group.me.isaacmoore.shipped
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)me.isaacmoore.shipped
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: me.isaacmoore.shipped.notificationservice
+        PRODUCT_NAME: NotificationService
+        PROVISIONING_PROFILE_SPECIFIER: match Development me.isaacmoore.shipped.notificationservice
+        CODE_SIGN_IDENTITY: "Apple Development"
+
+  # -------------------------------------------------------------------------
+  # XCTest target for SharedKit — pure unit tests, no host app needed.
+  # -------------------------------------------------------------------------
+  SharedKitTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: SharedKitTests
+    dependencies:
+      - target: SharedKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: me.isaacmoore.shipped.sharedkittests
+        PRODUCT_NAME: SharedKitTests
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  Shipped:
+    build:
+      targets:
+        Shipped: all
+        SharedKit: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - SharedKitTests
+    archive:
+      config: Release
+  SharedKit:
+    build:
+      targets:
+        SharedKit: all
+        SharedKitTests: [test]
+    test:
+      config: Debug
+      targets:
+        - SharedKitTests
