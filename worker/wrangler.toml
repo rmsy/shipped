@@ -17,7 +17,7 @@ migrations_dir = "migrations"
 APNS_KEY_ID = "NFV939798U"                             # 10-char Key ID from App Store Connect
 APNS_TEAM_ID = "N6KVBQWA3D"                            # Apple Developer Team ID
 APNS_BUNDLE_ID = "me.isaacmoore.shipped"               # apns-topic
-APNS_HOST = "https://api.push.apple.com"               # prod; use api.sandbox.push.apple.com for dev builds
+APNS_HOST = "https://api.sandbox.push.apple.com"       # dev builds; flip to https://api.push.apple.com for TestFlight/App Store
 GITHUB_CLIENT_ID = "Iv23liGtPWzDQTOgokpo"              # GitHub App OAuth client id (public)
 
 # Secrets set via `wrangler secret put` (values NOT committed):

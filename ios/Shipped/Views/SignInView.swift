@@ -62,6 +62,20 @@ struct SignInView: View {
             )
             let user = try await client.fetchUser()
             appState.storage.userLogin = user.login
+
+            // Populate installation ids so the Worker knows which webhooks
+            // should fan out to this device, then register for silent pushes.
+            let installationIds = (try? await client.fetchInstallationIds()) ?? []
+            appState.storage.installationIds = installationIds
+            if let apnsToken = appState.storage.apnsToken, !installationIds.isEmpty {
+                let ghToken = try? await tokenManager.currentAccessToken()
+                try? await BackendClient().registerDevice(
+                    apnsToken: apnsToken,
+                    installationIds: installationIds,
+                    githubToken: ghToken
+                )
+            }
+
             appState.refreshFromStorage()
         } catch {
             errorMessage = String(describing: error)

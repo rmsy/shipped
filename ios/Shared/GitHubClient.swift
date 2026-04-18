@@ -38,6 +38,14 @@ public actor GitHubClient {
         try await getJSON(path: "/user")
     }
 
+    /// Returns the numeric installation ids of the GitHub App installations
+    /// the authenticated user can access. Used at sign-in time to tell the
+    /// Worker which webhook deliveries should fan out to this device.
+    public func fetchInstallationIds() async throws -> [Int] {
+        let response: InstallationsResponse = try await getJSON(path: "/user/installations?per_page=100")
+        return response.installations.map(\.id)
+    }
+
     /// Returns counts derived from the user's public events + closed-issue
     /// search endpoint, scoped to "today" in `timezone`.
     public func fetchTodayCounts(login: String,
@@ -181,6 +189,11 @@ public actor GitHubClient {
                 struct Author: Decodable { let email: String?; let name: String? }
             }
         }
+    }
+
+    private struct InstallationsResponse: Decodable {
+        let installations: [Installation]
+        struct Installation: Decodable { let id: Int }
     }
 
     private struct SearchResponse: Decodable {
