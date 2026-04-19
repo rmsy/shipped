@@ -5,6 +5,7 @@ import SharedKit
 struct RootView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.colorScheme) private var systemColorScheme
+    @Environment(\.scenePhase) private var scenePhase
     @State private var splashShown = false
 
     var body: some View {
@@ -30,6 +31,14 @@ struct RootView: View {
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .replaySplash)) { _ in
                     splashShown = false
+                }
+                .onChange(of: scenePhase) { phase in
+                    guard phase == .active else { return }
+                    let boundary = GitHubClient.mostRecentResetBoundary(
+                        resetMinutesPastMidnight: appState.storage.resetTimeOfDayMinutes
+                    )
+                    guard appState.storage.dailyProgress.date != boundary else { return }
+                    Task { await reconcileOnNewDay() }
                 }
             } else {
                 SignInView()
@@ -71,6 +80,21 @@ struct RootView: View {
             [.foregroundColor: UIColor.white],
             for: .selected
         )
+    }
+
+    @MainActor
+    private func reconcileOnNewDay() async {
+        do {
+            _ = try await Reconciler.reconcile(
+                tokenManager: appState.tokenManager,
+                storage: appState.storage,
+                shieldSyncer: ShieldController()
+            )
+            appState.refreshFromStorage()
+        } catch {
+            // Swallow: BGAppRefresh and the manual Re-check button are the
+            // visible recovery paths if the silent foreground retry fails.
+        }
     }
 }
 

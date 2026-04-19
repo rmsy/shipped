@@ -34,13 +34,9 @@ public enum BackgroundRefresh {
         schedule() // chain the next run
 
         let op = Task { () -> Bool in
-            let client = GitHubClient(
-                tokenProvider: { try await tokenManager.currentAccessToken() },
-                onUnauthorized: { try await tokenManager.forceRefresh() }
-            )
             do {
                 _ = try await Reconciler.reconcile(
-                    client: client,
+                    tokenManager: tokenManager,
                     storage: storage,
                     shieldSyncer: ShieldController()
                 )

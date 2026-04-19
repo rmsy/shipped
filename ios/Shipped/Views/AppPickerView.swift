@@ -50,6 +50,9 @@ struct AppPickerView: View {
     private func requestAuthAndPresent() async {
         do {
             try await AuthorizationCenter.shared.requestAuthorization(for: .individual)
+            DeviceActivityScheduler.rescheduleDailyInterval(
+                minutesAfterLocalMidnight: appState.storage.resetTimeOfDayMinutes
+            )
             showingPicker = true
         } catch {
             authError = String(describing: error)

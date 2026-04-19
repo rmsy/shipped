@@ -35,15 +35,10 @@ final class ShieldActionExtension: ShieldActionDelegate {
     }
 
     private func perform(completion: @escaping (ShieldActionResponse) -> Void) {
-        let tokenManager = self.tokenManager
-        let client = GitHubClient(
-            tokenProvider: { try await tokenManager.currentAccessToken() },
-            onUnauthorized: { try await tokenManager.forceRefresh() }
-        )
-        Task { [storage, shield] in
+        Task { [tokenManager, storage, shield] in
             do {
                 _ = try await Reconciler.reconcile(
-                    client: client,
+                    tokenManager: tokenManager,
                     storage: storage,
                     shieldSyncer: shield
                 )

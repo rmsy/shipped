@@ -16,6 +16,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         BackgroundRefresh.register(storage: appState.storage,
                                     keychain: appState.keychain,
                                     tokenManager: appState.tokenManager)
+        DeviceActivityScheduler.rescheduleDailyInterval(
+            minutesAfterLocalMidnight: appState.storage.resetTimeOfDayMinutes
+        )
         return true
     }
 
@@ -58,9 +61,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             return
         }
 
+        let boundary = GitHubClient.mostRecentResetBoundary(
+            resetMinutesPastMidnight: storage.resetTimeOfDayMinutes
+        )
         var progress = storage.dailyProgress
-        if !progress.isSameLocalDay(as: Date()) {
-            progress.reset(to: Date())
+        if progress.date != boundary {
+            progress.reset(at: boundary)
         }
 
         let unlocked = EventApplier.apply(

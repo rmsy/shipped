@@ -87,9 +87,9 @@ public actor GitHubClient {
     /// Computes the most recent reset-time boundary at-or-before `now`. If
     /// `now` is at or past today's reset instant, returns today's; otherwise
     /// yesterday's.
-    public static func mostRecentResetBoundary(now: Date,
+    public static func mostRecentResetBoundary(now: Date = Date(),
                                                resetMinutesPastMidnight: Int,
-                                               timezone: TimeZone) -> Date {
+                                               timezone: TimeZone = .current) -> Date {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = timezone
         let startOfToday = cal.startOfDay(for: now)

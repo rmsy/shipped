@@ -1,9 +1,11 @@
 // DailyProgress.swift
 import Foundation
 
-/// Per-day counters. `date` is the local-day anchor (start-of-day in the
-/// device's current timezone); compare with `isSameLocalDay(as:)` to decide if
-/// a new day has begun.
+/// Per-day counters. `date` is the reset-time boundary instant that started
+/// the current day — the value returned by
+/// `GitHubClient.mostRecentResetBoundary(now:resetMinutesPastMidnight:timezone:)`
+/// at the moment of reset. Two progress records are on the same day iff their
+/// `date` fields are equal.
 public struct DailyProgress: Codable, Sendable, Equatable {
     public var date: Date
     public var commits: Int
@@ -23,15 +25,10 @@ public struct DailyProgress: Codable, Sendable, Equatable {
         self.unlockedAt = unlockedAt
     }
 
-    /// True when `self.date` and `other` fall on the same local calendar day.
-    public func isSameLocalDay(as other: Date, calendar: Calendar = .autoupdatingCurrent) -> Bool {
-        calendar.isDate(date, inSameDayAs: other)
-    }
-
-    /// Zero counters and clear `unlockedAt`, re-anchoring `date` to the given
-    /// instant. Used by the DeviceActivityMonitor extension at day rollover.
-    public mutating func reset(to newDate: Date = Date()) {
-        date = newDate
+    /// Zero counters and clear `unlockedAt`, anchoring `date` to the reset
+    /// boundary that started the new day.
+    public mutating func reset(at boundary: Date) {
+        date = boundary
         commits = 0
         prsClosed = 0
         issuesClosed = 0

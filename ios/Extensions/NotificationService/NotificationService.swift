@@ -25,9 +25,12 @@ final class NotificationService: UNNotificationServiceExtension {
             let storage = AppGroupStorage()
             let dedup = DedupRing(defaults: storage.underlyingDefaults)
             if dedup.remember(ev.id), let login = storage.userLogin {
+                let boundary = GitHubClient.mostRecentResetBoundary(
+                    resetMinutesPastMidnight: storage.resetTimeOfDayMinutes
+                )
                 var progress = storage.dailyProgress
-                if !progress.isSameLocalDay(as: Date()) {
-                    progress.reset(to: Date())
+                if progress.date != boundary {
+                    progress.reset(at: boundary)
                 }
                 _ = EventApplier.apply(
                     ev,

@@ -181,13 +181,8 @@ struct DashboardView: View {
         defer { isReconciling = false }
         reconcileError = nil
         do {
-            let tokenManager = appState.tokenManager
-            let client = GitHubClient(
-                tokenProvider: { try await tokenManager.currentAccessToken() },
-                onUnauthorized: { try await tokenManager.forceRefresh() }
-            )
             _ = try await Reconciler.reconcile(
-                client: client,
+                tokenManager: appState.tokenManager,
                 storage: appState.storage,
                 shieldSyncer: ShieldController()
             )

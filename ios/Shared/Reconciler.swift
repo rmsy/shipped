@@ -10,6 +10,26 @@ public enum Reconciler {
         public let newlyUnlocked: Bool
     }
 
+    /// Convenience overload that builds the `GitHubClient` from a
+    /// `TokenManager`. The production callers (DashboardView,
+    /// BackgroundRefresh, ShieldActionExtension, foreground reconcile in
+    /// RootView) all reconcile through the same token pipeline.
+    public static func reconcile(tokenManager: TokenManager,
+                                 storage: AppGroupStorage,
+                                 shieldSyncer: ShieldSyncing,
+                                 timezone: TimeZone = .current,
+                                 now: Date = Date()) async throws -> Outcome {
+        let client = GitHubClient(
+            tokenProvider: { try await tokenManager.currentAccessToken() },
+            onUnauthorized: { try await tokenManager.forceRefresh() }
+        )
+        return try await reconcile(client: client,
+                                   storage: storage,
+                                   shieldSyncer: shieldSyncer,
+                                   timezone: timezone,
+                                   now: now)
+    }
+
     public static func reconcile(client: GitHubClient,
                                  storage: AppGroupStorage,
                                  shieldSyncer: ShieldSyncing,
@@ -38,7 +58,7 @@ public enum Reconciler {
         // and the new counts still clear the goal.
         let existing = storage.dailyProgress
         if let existingUnlock = existing.unlockedAt,
-           existing.isSameLocalDay(as: fresh.date) {
+           existing.date == fresh.date {
             fresh.unlockedAt = existingUnlock
         }
 

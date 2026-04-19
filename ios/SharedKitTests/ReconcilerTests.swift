@@ -143,6 +143,47 @@ final class ReconcilerTests: XCTestCase {
         )
     }
 
+    func testReconcilePreservesUnlockedAtWhenBoundaryUnchanged() async throws {
+        let storage = AppGroupStorage(defaults: defaults)
+        storage.userLogin = "alice"
+        storage.goal = Goal(commits: 1, combiner: .all)
+        storage.resetTimeOfDayMinutes = 240
+
+        let tz = TimeZone(identifier: "UTC")!
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = tz
+        // now = 2026-04-18 06:00 UTC → today's boundary = 2026-04-18 04:00 UTC.
+        let now = cal.date(from: DateComponents(
+            year: 2026, month: 4, day: 18, hour: 6, minute: 0, second: 0
+        ))!
+        let boundary = GitHubClient.mostRecentResetBoundary(
+            now: now, resetMinutesPastMidnight: 240, timezone: tz
+        )
+        let priorUnlock = cal.date(from: DateComponents(
+            year: 2026, month: 4, day: 18, hour: 5, minute: 30
+        ))!
+        storage.dailyProgress = DailyProgress(date: boundary,
+                                              commits: 5,
+                                              unlockedAt: priorUnlock)
+
+        MockURLProtocol.handler = { request in
+            let url = request.url!.absoluteString
+            if url.contains("/search/commits") {
+                return MockURLProtocol.json(#"{"items":[{"repository":{"full_name":"acme/widget"}}]}"#)
+            }
+            return MockURLProtocol.json(#"{"items":[]}"#)
+        }
+
+        let outcome = try await Reconciler.reconcile(client: makeClient(),
+                                                     storage: storage,
+                                                     shieldSyncer: makeSyncer(),
+                                                     timezone: tz,
+                                                     now: now)
+        XCTAssertEqual(outcome.progress.unlockedAt, priorUnlock,
+                       "existing unlock instant must survive reconcile when the day hasn't rolled over")
+        XCTAssertFalse(outcome.newlyUnlocked)
+    }
+
     func testReconcileFailsWhenNotSignedIn() async {
         let storage = AppGroupStorage(defaults: defaults)
         do {

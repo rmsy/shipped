@@ -10,8 +10,11 @@ final class DeviceActivityMonitorExtension: DeviceActivityMonitor {
 
     override func intervalDidStart(for activity: DeviceActivityName) {
         super.intervalDidStart(for: activity)
+        let boundary = GitHubClient.mostRecentResetBoundary(
+            resetMinutesPastMidnight: storage.resetTimeOfDayMinutes
+        )
         var progress = storage.dailyProgress
-        progress.reset(to: Date())
+        progress.reset(at: boundary)
         storage.dailyProgress = progress
 
         // Let ShieldController decide whether to clear (vacuous goal) or
