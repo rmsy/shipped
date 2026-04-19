@@ -69,6 +69,7 @@ targets:
     platform: iOS
     sources:
       - path: Shipped
+      - path: Icon.icon
     dependencies:
       - target: SharedKit
         embed: true
@@ -108,6 +109,7 @@ targets:
         PRODUCT_NAME: Shipped
         PROVISIONING_PROFILE_SPECIFIER: match Development me.isaacmoore.shipped
         CODE_SIGN_IDENTITY: "Apple Development"
+        ASSETCATALOG_COMPILER_APPICON_NAME: Icon
 
   # -------------------------------------------------------------------------
   # ShieldConfiguration extension — renders the shielded-app UI with live

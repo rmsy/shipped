@@ -1,0 +1,53 @@
+{
+  "fill" : "automatic",
+  "groups" : [
+    {
+      "blur-material" : null,
+      "layers" : [
+        {
+          "image-name" : "Grid-L1.svg",
+          "name" : "Grid-L1"
+        },
+        {
+          "image-name" : "Grid-L2.svg",
+          "name" : "Grid-L2"
+        },
+        {
+          "image-name" : "Grid-L3.svg",
+          "name" : "Grid-L3"
+        },
+        {
+          "image-name" : "Grid-L4.svg",
+          "name" : "Grid-L4"
+        }
+      ],
+      "lighting" : "individual",
+      "shadow-specializations" : [
+        {
+          "value" : {
+            "kind" : "neutral",
+            "opacity" : 0.5
+          }
+        },
+        {
+          "appearance" : "light",
+          "value" : {
+            "kind" : "layer-color",
+            "opacity" : 0.5
+          }
+        }
+      ],
+      "specular" : true,
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.5
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "circles" : [
+      "watchOS"
+    ],
+    "squares" : "shared"
+  }
+}
