@@ -33,6 +33,22 @@ public struct StateMutator: Sendable {
         shieldSyncer.sync(storage: storage)
     }
 
+    /// Persists the UI-facing `FilterV2`, translates it to the legacy `Filter`
+    /// shape that `FilterEvaluator` / `Reconciler` consume, and re-syncs the
+    /// shield. Keeping both stored lets the UI round-trip the richer shape
+    /// while the evaluation path stays on the simpler include/exclude sets.
+    public func setFilterV2(_ filter: FilterV2) {
+        storage.filterV2 = filter
+        storage.filter = filter.toLegacy()
+        shieldSyncer.sync(storage: storage)
+    }
+
+    /// Persists user preferences (palette + appearance). No shield sync
+    /// needed; purely presentational.
+    public func setUserPreferences(_ prefs: UserPreferences) {
+        storage.userPreferences = prefs
+    }
+
     /// Persists a new `FamilyActivitySelection` (as Codable `Data`) and
     /// re-syncs the shield. If the goal is already met, the new selection
     /// stays cleared; otherwise it's applied immediately.

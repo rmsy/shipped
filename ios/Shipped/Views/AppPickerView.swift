@@ -1,10 +1,11 @@
-// AppPickerView.swift
 import SwiftUI
 import FamilyControls
+import ManagedSettings
 import SharedKit
 
 struct AppPickerView: View {
     @EnvironmentObject private var appState: AppState
+
     @State private var showingPicker = false
     @State private var selection = FamilyActivitySelection()
     @State private var authError: String?
@@ -12,12 +13,26 @@ struct AppPickerView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Shielded apps") {
-                    Text("Currently shielding \(selection.applicationTokens.count) apps and \(selection.categoryTokens.count) categories.")
-                    Button("Choose apps…") {
-                        Task { await requestAuthAndPresent() }
+                Section {
+                    HStack {
+                        Text("Shielding")
+                        Spacer()
+                        Text("\(selection.applicationTokens.count) apps · \(selection.categoryTokens.count) categories")
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
                     }
+                    ForEach(Array(selection.applicationTokens), id: \.self) { token in
+                        Label(token)
+                    }
+                    Button {
+                        Task { await requestAuthAndPresent() }
+                    } label: {
+                        Label("Choose apps…", systemImage: "plus")
+                    }
+                } header: {
+                    Text("Shielded apps")
                 }
+
                 if let err = authError {
                     Section {
                         Text(err).foregroundStyle(.red)
@@ -25,12 +40,10 @@ struct AppPickerView: View {
                 }
             }
             .navigationTitle("Apps")
-            .familyActivityPicker(isPresented: $showingPicker, selection: $selection)
-            .onAppear(perform: loadSelection)
-            .onChange(of: selection) { newValue in
-                persist(newValue)
-            }
         }
+        .familyActivityPicker(isPresented: $showingPicker, selection: $selection)
+        .onAppear(perform: loadSelection)
+        .onChange(of: selection) { newValue in persist(newValue) }
     }
 
     @MainActor
@@ -52,9 +65,6 @@ struct AppPickerView: View {
 
     private func persist(_ sel: FamilyActivitySelection) {
         guard let data = try? JSONEncoder().encode(sel) else { return }
-        // Single choke-point — mutator both persists the selection and calls
-        // ShieldController.sync, so if the goal is met the shield stays
-        // cleared even though the user just re-picked apps.
         appState.mutator.setShieldedAppsSelection(data)
     }
 }

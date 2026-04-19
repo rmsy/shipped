@@ -1,72 +1,178 @@
-// DashboardView.swift
 import SwiftUI
 import SharedKit
 
 struct DashboardView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.palette) private var palette
+    @Environment(\.theme) private var theme
+
     @State private var reconcileError: String?
     @State private var isReconciling = false
 
+    // Placeholder data until real GitHub contributions + streak history land
+    // (issues #7, #8). Fixed seed, so the grid doesn't re-roll across renders.
+    @State private var gridData = CommitGridData.buildYearData()
+    private let placeholderStreak = 47
+
     var body: some View {
         NavigationStack {
-            List {
-                Section("Today") {
-                    if let target = appState.goal.commits {
-                        ProgressRow(label: "Commits",
-                                    value: appState.progress.commits,
-                                    target: target)
-                    }
-                    if let target = appState.goal.prsClosed {
-                        ProgressRow(label: "PRs closed",
-                                    value: appState.progress.prsClosed,
-                                    target: target)
-                    }
-                    if let target = appState.goal.issuesClosed {
-                        ProgressRow(label: "Issues closed",
-                                    value: appState.progress.issuesClosed,
-                                    target: target)
-                    }
-                }
+            ScrollView {
+                VStack(spacing: 18) {
+                    Text(dateOverline)
+                        .font(Tokens.monoFootnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 4)
 
-                Section {
-                    HStack {
-                        Label(statusText,
-                              systemImage: goalMet ? "checkmark.seal.fill" : "hourglass")
-                        Spacer()
-                        if let unlockedAt = appState.progress.unlockedAt {
-                            Text(unlockedAt, style: .time)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
+                    heroCard
+                    yearGridCard
+                    actionsCard
 
-                Section {
-                    Button {
-                        Task { await reconcile() }
-                    } label: {
-                        if isReconciling {
-                            ProgressView()
-                        } else {
-                            Label("Re-check now", systemImage: "arrow.clockwise")
-                        }
-                    }
-                    .disabled(isReconciling)
                     if let err = reconcileError {
-                        Text(err).font(.footnote).foregroundStyle(.red)
+                        Text(err)
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                            .padding(.horizontal, 20)
                     }
                 }
+                .padding(.bottom, 24)
             }
             .navigationTitle("Today")
             .refreshable { await reconcile() }
         }
     }
 
-    private var goalMet: Bool {
-        GoalEvaluator.isMet(goal: appState.goal, progress: appState.progress)
+    // MARK: - Hero
+
+    private var commits: Int { appState.progress.commits }
+    private var commitsTarget: Int { appState.goal.commits ?? 1 }
+    private var met: Bool { GoalEvaluator.isMet(goal: appState.goal, progress: appState.progress) }
+    private var progressFraction: Double {
+        min(1, Double(commits) / Double(max(commitsTarget, 1)))
     }
 
-    private var statusText: String {
-        goalMet ? "Goal met — apps unlocked" : "Keep shipping"
+    private var heroCard: some View {
+        HStack(spacing: 18) {
+            ZStack {
+                RingProgress(
+                    progress: progressFraction,
+                    met: met,
+                    palette: palette,
+                    theme: theme
+                )
+                VStack(spacing: 4) {
+                    Text("\(commits)")
+                        .font(Tokens.mono(36, weight: .bold))
+                        .foregroundStyle(theme.text)
+                    Text("of \(commitsTarget)")
+                        .font(Tokens.mono(12))
+                        .foregroundStyle(theme.sec)
+                }
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                statusBadge
+                Text(met ? "Goal met — apps unlocked" : "Keep shipping")
+                    .font(.headline)
+                    .foregroundStyle(theme.text)
+                Text(subtitleText)
+                    .font(Tokens.mono(13))
+                    .foregroundStyle(theme.sec)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(18)
+        .background(theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(.horizontal, 20)
+    }
+
+    private var statusBadge: some View {
+        let color: Color = met ? palette.accent : theme.ter
+        let label = met ? "UNLOCKED" : "SHIELDED"
+        return HStack(spacing: 6) {
+            Circle().fill(color).frame(width: 6, height: 6)
+            Text(label)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(met ? palette.accentDeep : theme.sec)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background(met ? palette.scale[1] : Color.clear, in: Capsule())
+        .overlay(Capsule().stroke(met ? Color.clear : theme.sep, lineWidth: 1))
+    }
+
+    private static let unlockTimeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        return f
+    }()
+
+    private var subtitleText: String {
+        if met {
+            if let at = appState.progress.unlockedAt {
+                return "since \(Self.unlockTimeFormatter.string(from: at))"
+            }
+            return "since unlock"
+        }
+        return "\(max(0, commitsTarget - commits)) to go"
+    }
+
+    // MARK: - Year grid
+
+    private var yearGridCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Last 12 months")
+                Spacer()
+                Text("\(placeholderStreak)d streak")
+            }
+            .font(Tokens.mono(12))
+            .foregroundStyle(theme.sec)
+
+            CommitGrid(
+                data: gridData,
+                palette: palette,
+                theme: theme,
+                highlight: (52, 4)
+            )
+            HStack {
+                Spacer()
+                CommitGridLegend(palette: palette, theme: theme)
+            }
+        }
+        .padding(14)
+        .background(theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.horizontal, 20)
+    }
+
+    // MARK: - Actions
+
+    private var actionsCard: some View {
+        VStack(spacing: 12) {
+            Button {
+                Task { await reconcile() }
+            } label: {
+                Label(isReconciling ? "Checking…" : "Re-check now",
+                      systemImage: "arrow.clockwise")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(isReconciling)
+            .padding(.horizontal, 20)
+        }
+    }
+
+    // MARK: - Helpers
+
+    private static let overlineFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "EEE · MMM d"
+        return f
+    }()
+
+    private var dateOverline: String {
+        Self.overlineFormatter.string(from: Date()).uppercased()
     }
 
     @MainActor
@@ -88,26 +194,6 @@ struct DashboardView: View {
             appState.refreshFromStorage()
         } catch {
             reconcileError = String(describing: error)
-        }
-    }
-}
-
-private struct ProgressRow: View {
-    let label: String
-    let value: Int
-    let target: Int
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(label)
-                Spacer()
-                Text("\(value) / \(target)")
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-            }
-            ProgressView(value: min(Double(value), Double(target)),
-                         total: Double(max(target, 1)))
         }
     }
 }

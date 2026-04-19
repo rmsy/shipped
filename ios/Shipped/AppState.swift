@@ -22,7 +22,9 @@ final class AppState: ObservableObject {
     @Published var isSignedIn: Bool
     @Published var goal: Goal
     @Published var filter: Filter
+    @Published var filterV2: FilterV2
     @Published var progress: DailyProgress
+    @Published var preferences: UserPreferences
 
     init(storage: AppGroupStorage = AppGroupStorage(),
          keychain: KeychainStore = KeychainStore(),
@@ -46,14 +48,18 @@ final class AppState: ObservableObject {
         self.isSignedIn = signedIn
         self.goal = storage.goal
         self.filter = storage.filter
+        self.filterV2 = storage.filterV2
         self.progress = storage.dailyProgress
+        self.preferences = storage.userPreferences
     }
 
     func refreshFromStorage() {
         userLogin = storage.userLogin
         goal = storage.goal
         filter = storage.filter
+        filterV2 = storage.filterV2
         progress = storage.dailyProgress
+        preferences = storage.userPreferences
         let value = try? keychain.getString(account: TokenManager.accessAccount)
         isSignedIn = (value ?? nil) != nil
     }
@@ -66,6 +72,18 @@ final class AppState: ObservableObject {
     func setFilter(_ newFilter: Filter) {
         mutator.setFilter(newFilter)
         filter = newFilter
+        filterV2 = FilterV2.fromLegacy(newFilter)
+    }
+
+    func setFilterV2(_ newFilter: FilterV2) {
+        mutator.setFilterV2(newFilter)
+        filterV2 = newFilter
+        filter = newFilter.toLegacy()
+    }
+
+    func setPreferences(_ newPrefs: UserPreferences) {
+        mutator.setUserPreferences(newPrefs)
+        preferences = newPrefs
     }
 
     func signOut() {

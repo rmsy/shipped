@@ -74,6 +74,39 @@ final class StateMutatorTests: XCTestCase {
         XCTAssertEqual(recorder.calls.first?.observedSelection, data)
     }
 
+    // MARK: - setFilterV2
+
+    func testSetFilterV2PersistsBothShapesAndSyncs() {
+        let recorder = RecordingShieldSyncer()
+        let (mutator, storage) = makeMutator(recorder: recorder)
+
+        let v2 = FilterV2(
+            defaultScope: .none,
+            repos: [RepoRule(name: "a/b", state: .count)]
+        )
+        mutator.setFilterV2(v2)
+
+        XCTAssertEqual(storage.filterV2, v2, "v2 shape is persisted for the UI")
+        XCTAssertEqual(storage.filter, v2.toLegacy(),
+                       "legacy shape is derived and persisted for FilterEvaluator")
+        XCTAssertEqual(recorder.calls.count, 1)
+        XCTAssertEqual(recorder.calls.first?.observedFilter, v2.toLegacy())
+    }
+
+    // MARK: - setUserPreferences
+
+    func testSetUserPreferencesPersistsWithoutShieldSync() {
+        let recorder = RecordingShieldSyncer()
+        let (mutator, storage) = makeMutator(recorder: recorder)
+
+        let prefs = UserPreferences(palette: .sunset, appearance: .dark)
+        mutator.setUserPreferences(prefs)
+
+        XCTAssertEqual(storage.userPreferences, prefs)
+        XCTAssertTrue(recorder.calls.isEmpty,
+                      "preferences are presentational — no shield sync")
+    }
+
     // MARK: - Multiple calls
 
     func testMultipleMutationsEachSyncExactlyOnce() {
@@ -83,8 +116,9 @@ final class StateMutatorTests: XCTestCase {
         mutator.setGoal(Goal(commits: 1, combiner: .all))
         mutator.setFilter(Filter())
         mutator.setShieldedAppsSelection(Data([1, 2, 3]))
+        mutator.setFilterV2(FilterV2(defaultScope: .all))
 
-        XCTAssertEqual(recorder.calls.count, 3)
+        XCTAssertEqual(recorder.calls.count, 4)
     }
 }
 

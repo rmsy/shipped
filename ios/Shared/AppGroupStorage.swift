@@ -9,12 +9,14 @@ public final class AppGroupStorage: @unchecked Sendable {
     private enum Key {
         static let goal = "shipped.goal.v1"
         static let filter = "shipped.filter.v1"
+        static let filterV2 = "shipped.filter.v2"
         static let progress = "shipped.dailyProgress.v1"
         static let userLogin = "shipped.userLogin.v1"
         static let selection = "shipped.familySelection.v1"
         static let resetTime = "shipped.resetTimeOfDay.v1"
         static let installationIds = "shipped.installationIds.v1"
         static let apnsToken = "shipped.apnsToken.v1"
+        static let preferences = "shipped.userPreferences.v1"
     }
 
     private let defaults: UserDefaults
@@ -46,6 +48,25 @@ public final class AppGroupStorage: @unchecked Sendable {
     public var filter: Filter {
         get { readCodable(Key.filter) ?? .empty }
         set { writeCodable(newValue, key: Key.filter) }
+    }
+
+    // MARK: FilterV2 (UI-facing, translates to `filter` for evaluators)
+
+    /// UI-facing filter. Reads fall through to the legacy `filter` when no v2
+    /// value is stored, so existing installs keep working.
+    public var filterV2: FilterV2 {
+        get {
+            if let stored: FilterV2 = readCodable(Key.filterV2) { return stored }
+            return FilterV2.fromLegacy(filter)
+        }
+        set { writeCodable(newValue, key: Key.filterV2) }
+    }
+
+    // MARK: UserPreferences
+
+    public var userPreferences: UserPreferences {
+        get { readCodable(Key.preferences) ?? .default }
+        set { writeCodable(newValue, key: Key.preferences) }
     }
 
     // MARK: DailyProgress
@@ -103,8 +124,9 @@ public final class AppGroupStorage: @unchecked Sendable {
 
     public func wipeAll() {
         for key in [
-            Key.goal, Key.filter, Key.progress, Key.userLogin,
+            Key.goal, Key.filter, Key.filterV2, Key.progress, Key.userLogin,
             Key.selection, Key.resetTime, Key.installationIds, Key.apnsToken,
+            Key.preferences,
         ] {
             defaults.removeObject(forKey: key)
         }
