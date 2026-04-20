@@ -13,3 +13,5 @@ fastlane/test_output/
 # Ruby.
 vendor/bundle/
 .bundle/
+
+.sentryclirc

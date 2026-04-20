@@ -59,6 +59,8 @@ Snyk-supported languages and fix any findings before merge.
 
 ## Conventions
 
+- **Commit messages** — include `Closes #<issue>` (or `Fixes #<issue>` for bugs) so
+  GitHub auto-closes the issue on merge.
 - TypeScript: strict; Zod validates every external input (GitHub webhook body, HTTP
   request bodies). Never trust unvalidated JSON.
 - Swift: iOS 16 minimum, SwiftUI for all UI, `Codable` models in the Shared module.
@@ -66,3 +68,21 @@ Snyk-supported languages and fix any findings before merge.
 - Tests: Vitest for worker, XCTest for iOS. Every new pure function ships with unit
   tests; every external-facing handler ships with at least a happy-path and an
   error-path test.
+
+## Footguns (things we've actually hit)
+
+- **`ios/project.yml` is the source of truth for the Xcode project.** Never
+  hand-edit `ios/Shipped.xcodeproj/project.pbxproj` — it's gitignored and blown
+  away by every `xcodegen` run. SPM packages, target dependencies, and
+  build-phase scripts all go in `project.yml`. Third-party installers (Sentry
+  wizard, etc.) patch the pbxproj by default — port their changes into
+  `project.yml` and re-run `xcodegen`.
+- **Sentry is linked + initialised in the main `Shipped` app only.** The
+  `ShieldAction`, `ShieldConfig`, and `DeviceActivityMonitor` extensions run
+  under a ~6 MB memory cap, and sentry-cocoa's minimum footprint is ≥1 MB
+  ([#4756](https://github.com/getsentry/sentry-cocoa/issues/4756) — users have
+  reported OOM crashes in `DeviceActivityMonitor` specifically). Linking
+  without calling `SentrySDK.start` in each extension is pure bloat; adding
+  `start` calls risks OOM on the hot unlock path. Don't add Sentry to
+  extensions without a concrete debugging need and a plan for the memory
+  cost.
