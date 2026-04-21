@@ -156,101 +156,7 @@ private struct GlowMesh: View {
     var body: some View {
         GeometryReader { geo in
             Canvas { ctx, size in
-                let w = size.width, h = size.height
-                let totalCols = cols + overscan * 2
-                let totalRows = rows + overscan * 2
-                let tt = t * 0.45
-
-                // Vertex positions [r][c] — r/c include the overscan margin.
-                var verts: [[CGPoint]] = []
-                var heights: [[Double]] = []
-                for r in 0...totalRows {
-                    var row: [CGPoint] = []
-                    var hr: [Double] = []
-                    for c in 0...totalCols {
-                        let u = (Double(c) - Double(overscan)) / Double(cols)
-                        let v = (Double(r) - Double(overscan)) / Double(rows)
-                        let height =
-                            sin(v * 3.2 + tt * 0.8) * 0.6 +
-                            sin(u * 2.4 + v * 2.1 + tt * 0.55) * 0.45 +
-                            cos(u * 4.1 - tt * 0.4) * 0.25 +
-                            sin(u * 6.0 + v * 1.5 + tt * 1.1) * 0.12
-                        let dy = height * 28
-                        let squeeze = 1 + height * 0.05
-                        let cx = (u - 0.5) * squeeze + 0.5
-                        let dx = sin(v * 3.0 + tt * 0.6) * 6
-                        let edgeFalloff = max(0, 1 - abs(u - 0.5) * 0.6 - abs(v - 0.5) * 0.4)
-                        let px = Double(tilt.width) * 18 * edgeFalloff
-                        let py = Double(tilt.height) * 14 * edgeFalloff
-                        row.append(CGPoint(
-                            x: cx * w + dx + px,
-                            y: v * h + dy + py
-                        ))
-                        hr.append(height)
-                    }
-                    verts.append(row)
-                    heights.append(hr)
-                }
-
-                let fillColor = palette.scale[3]
-                let lineColor = palette.scale[4]
-
-                // Fills
-                for r in 0..<totalRows {
-                    for c in 0..<totalCols {
-                        let p00 = verts[r][c]
-                        let p10 = verts[r][c + 1]
-                        let p11 = verts[r + 1][c + 1]
-                        let p01 = verts[r + 1][c]
-                        let avgH = (heights[r][c] + heights[r][c + 1] + heights[r + 1][c + 1] + heights[r + 1][c]) / 4
-                        let norm = (avgH + 1.5) / 3
-                        let i = r * cols + c
-                        let seed1 = fract(sin(Double(i) * 12.9 + 4.3) * 1000)
-                        let seed2 = fract(sin(Double(i) * 7.1 + 1.7) * 1000)
-                        let seed3 = fract(sin(Double(i) * 3.3 + 9.1) * 1000)
-                        let b1 = (sin(tt * 0.55 + seed1 * .pi * 2) + 1) / 2
-                        let b2 = (sin(tt * 0.85 + seed2 * .pi * 2 + Double(r) * 0.3) + 1) / 2
-                        let b3 = (sin(tt * 1.05 + seed3 * .pi * 2 + Double(c) * 0.4) + 1) / 2
-                        let intensity = 0.22 * norm + 0.30 * b1 + 0.22 * b2 + 0.14 * b3
-                        let opacity = 0.05 + intensity * 0.22
-                        var path = Path()
-                        path.move(to: p00)
-                        path.addLine(to: p10)
-                        path.addLine(to: p11)
-                        path.addLine(to: p01)
-                        path.closeSubpath()
-                        ctx.fill(path, with: .color(fillColor.opacity(opacity)))
-                    }
-                }
-
-                // Horizontal edge lines
-                for r in 0...totalRows {
-                    for c in 0..<totalCols {
-                        let a = verts[r][c], b = verts[r][c + 1]
-                        let avgH = (heights[r][c] + heights[r][c + 1]) / 2
-                        let norm = (avgH + 1.5) / 3
-                        let wiggle = (sin(tt * 0.8 + Double(r * cols + c) * 0.7) + 1) / 2
-                        let op = 0.16 + norm * 0.30 + wiggle * 0.06
-                        var p = Path()
-                        p.move(to: a)
-                        p.addLine(to: b)
-                        ctx.stroke(p, with: .color(lineColor.opacity(op)), style: StrokeStyle(lineWidth: 1.1, lineCap: .round))
-                    }
-                }
-                // Vertical edge lines
-                for c in 0...totalCols {
-                    for r in 0..<totalRows {
-                        let a = verts[r][c], b = verts[r + 1][c]
-                        let avgH = (heights[r][c] + heights[r + 1][c]) / 2
-                        let norm = (avgH + 1.5) / 3
-                        let wiggle = (sin(tt * 0.8 + Double(r * cols + c) * 0.7 + 1.3) + 1) / 2
-                        let op = 0.16 + norm * 0.30 + wiggle * 0.06
-                        var p = Path()
-                        p.move(to: a)
-                        p.addLine(to: b)
-                        ctx.stroke(p, with: .color(lineColor.opacity(op)), style: StrokeStyle(lineWidth: 1.1, lineCap: .round))
-                    }
-                }
+                drawMesh(ctx: &ctx, size: size)
             }
             .overlay(
                 RadialGradient(
@@ -264,6 +170,104 @@ private struct GlowMesh: View {
                 )
                 .allowsHitTesting(false)
             )
+        }
+    }
+
+    private func drawMesh(ctx: inout GraphicsContext, size: CGSize) {
+        let w = size.width, h = size.height
+        let totalCols = cols + overscan * 2
+        let totalRows = rows + overscan * 2
+        let tt = t * 0.45
+
+        // Vertex positions [r][c] — r/c include the overscan margin.
+        var verts: [[CGPoint]] = []
+        var heights: [[Double]] = []
+        for r in 0...totalRows {
+            var row: [CGPoint] = []
+            var hr: [Double] = []
+            for c in 0...totalCols {
+                let u = (Double(c) - Double(overscan)) / Double(cols)
+                let v = (Double(r) - Double(overscan)) / Double(rows)
+                let h1 = sin(v * 3.2 + tt * 0.8) * 0.6
+                let h2 = sin(u * 2.4 + v * 2.1 + tt * 0.55) * 0.45
+                let h3 = cos(u * 4.1 - tt * 0.4) * 0.25
+                let h4 = sin(u * 6.0 + v * 1.5 + tt * 1.1) * 0.12
+                let height = h1 + h2 + h3 + h4
+                let dy = height * 28
+                let squeeze = 1 + height * 0.05
+                let cx = (u - 0.5) * squeeze + 0.5
+                let dx = sin(v * 3.0 + tt * 0.6) * 6
+                let edgeFalloff = max(0, 1 - abs(u - 0.5) * 0.6 - abs(v - 0.5) * 0.4)
+                let px = Double(tilt.width) * 18 * edgeFalloff
+                let py = Double(tilt.height) * 14 * edgeFalloff
+                row.append(CGPoint(
+                    x: cx * w + dx + px,
+                    y: v * h + dy + py
+                ))
+                hr.append(height)
+            }
+            verts.append(row)
+            heights.append(hr)
+        }
+
+        let fillColor = palette.scale[3]
+        let lineColor = palette.scale[4]
+
+        // Fills
+        for r in 0..<totalRows {
+            for c in 0..<totalCols {
+                let p00 = verts[r][c]
+                let p10 = verts[r][c + 1]
+                let p11 = verts[r + 1][c + 1]
+                let p01 = verts[r + 1][c]
+                let avgH = (heights[r][c] + heights[r][c + 1] + heights[r + 1][c + 1] + heights[r + 1][c]) / 4
+                let norm = (avgH + 1.5) / 3
+                let i = r * cols + c
+                let seed1 = fract(sin(Double(i) * 12.9 + 4.3) * 1000)
+                let seed2 = fract(sin(Double(i) * 7.1 + 1.7) * 1000)
+                let seed3 = fract(sin(Double(i) * 3.3 + 9.1) * 1000)
+                let b1 = (sin(tt * 0.55 + seed1 * .pi * 2) + 1) / 2
+                let b2 = (sin(tt * 0.85 + seed2 * .pi * 2 + Double(r) * 0.3) + 1) / 2
+                let b3 = (sin(tt * 1.05 + seed3 * .pi * 2 + Double(c) * 0.4) + 1) / 2
+                let intensity = 0.22 * norm + 0.30 * b1 + 0.22 * b2 + 0.14 * b3
+                let opacity = 0.05 + intensity * 0.22
+                var path = Path()
+                path.move(to: p00)
+                path.addLine(to: p10)
+                path.addLine(to: p11)
+                path.addLine(to: p01)
+                path.closeSubpath()
+                ctx.fill(path, with: .color(fillColor.opacity(opacity)))
+            }
+        }
+
+        // Horizontal edge lines
+        for r in 0...totalRows {
+            for c in 0..<totalCols {
+                let a = verts[r][c], b = verts[r][c + 1]
+                let avgH = (heights[r][c] + heights[r][c + 1]) / 2
+                let norm = (avgH + 1.5) / 3
+                let wiggle = (sin(tt * 0.8 + Double(r * cols + c) * 0.7) + 1) / 2
+                let op = 0.16 + norm * 0.30 + wiggle * 0.06
+                var p = Path()
+                p.move(to: a)
+                p.addLine(to: b)
+                ctx.stroke(p, with: .color(lineColor.opacity(op)), style: StrokeStyle(lineWidth: 1.1, lineCap: .round))
+            }
+        }
+        // Vertical edge lines
+        for c in 0...totalCols {
+            for r in 0..<totalRows {
+                let a = verts[r][c], b = verts[r + 1][c]
+                let avgH = (heights[r][c] + heights[r + 1][c]) / 2
+                let norm = (avgH + 1.5) / 3
+                let wiggle = (sin(tt * 0.8 + Double(r * cols + c) * 0.7 + 1.3) + 1) / 2
+                let op = 0.16 + norm * 0.30 + wiggle * 0.06
+                var p = Path()
+                p.move(to: a)
+                p.addLine(to: b)
+                ctx.stroke(p, with: .color(lineColor.opacity(op)), style: StrokeStyle(lineWidth: 1.1, lineCap: .round))
+            }
         }
     }
 }
