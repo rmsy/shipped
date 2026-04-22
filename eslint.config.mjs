@@ -11,7 +11,10 @@ export default tseslint.config(
       "**/coverage/**",
       "**/.wrangler/**",
       "ios/**",
+      // worker landing-page sources/build/scripts — outside TS project service
       "worker/public/**",
+      "worker/src-public/**",
+      "worker/scripts/**",
     ],
   },
   js.configs.recommended,

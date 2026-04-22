@@ -21,6 +21,7 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
+      - run: pnpm --filter worker build:public
       - run: pnpm test
 
   ios:
