@@ -7,6 +7,9 @@ coverage/
 .wrangler/
 *.log
 
+# Worker landing-page build output (source: worker/src-public/)
+worker/public/
+
 # Local / per-user tooling
 .claude/settings.local.json
 
