@@ -111,7 +111,7 @@ struct SettingsView: View {
     @MainActor
     private func performSignOut() async {
         if let token = appState.storage.apnsToken {
-            try? await BackendClient().unregisterDevice(apnsToken: token)
+            try? await BackendClient(authorizer: appState.authorizer).unregisterDevice(apnsToken: token)
         }
         appState.signOut()
     }

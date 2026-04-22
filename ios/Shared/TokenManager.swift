@@ -1,6 +1,11 @@
 // TokenManager.swift
 import Foundation
 
+/// SharedKit is Firebase-free so extensions can link it without blowing their
+/// ~6 MB memory cap. The main app injects Firebase-backed logic (App Check
+/// token attachment) via this closure instead of importing Firebase here.
+public typealias RequestAuthorizer = @Sendable (inout URLRequest) async -> Void
+
 /// Public, `Sendable` token record that `TokenManager` hands back to callers
 /// and persists to `TokenStorage`.
 public struct Tokens: Sendable, Equatable, Codable {
@@ -58,17 +63,20 @@ public actor TokenManager {
     private let session: URLSession
     private let now: @Sendable () -> Date
     private let proactiveRefreshWindow: TimeInterval
+    private let authorizer: RequestAuthorizer?
 
     public init(storage: TokenStorage,
                 workerBaseURL: URL,
                 session: URLSession = .shared,
                 now: @escaping @Sendable () -> Date = { Date() },
-                proactiveRefreshWindow: TimeInterval = 300) {
+                proactiveRefreshWindow: TimeInterval = 300,
+                authorizer: RequestAuthorizer? = nil) {
         self.storage = storage
         self.workerBaseURL = workerBaseURL
         self.session = session
         self.now = now
         self.proactiveRefreshWindow = proactiveRefreshWindow
+        self.authorizer = authorizer
     }
 
     // MARK: - Public API
@@ -190,16 +198,19 @@ public actor TokenManager {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("Shipped/0.1 (iOS)", forHTTPHeaderField: "User-Agent")
         req.httpBody = try JSONEncoder().encode(json)
-        // Debug: one-time, safe to leave during bring-up. Redacts code &
-        // verifier lengths but keeps the full field list + response for diffing.
+        await authorizer?(&req)
+        #if DEBUG
         let redacted = json.keys.sorted().map { k -> String in
             let v = json[k] ?? ""
             let hidden: Set<String> = ["code", "code_verifier", "refresh_token"]
             return hidden.contains(k) ? "\(k)=<\(v.count)ch>" : "\(k)=\(v)"
         }.joined(separator: ",")
         print("[TokenManager] POST \(url.absoluteString) body={\(redacted)}")
+        #endif
         let (data, response) = try await session.data(for: req)
+        #if DEBUG
         print("[TokenManager] response body: \(String(data: data, encoding: .utf8) ?? "<binary>")")
+        #endif
         guard let http = response as? HTTPURLResponse else {
             throw TokenManagerError.invalidResponse(body: String(data: data, encoding: .utf8))
         }

@@ -34,4 +34,8 @@ export interface Env {
    * `https://api.push.apple.com`. Tests inject a stub here.
    */
   readonly APNS_HOST?: string;
+
+  /** Firebase project number (not project id). Used as `iss`/`aud` claim
+   *  values when verifying App Check JWTs. Public identifier; safe to commit. */
+  readonly FIREBASE_PROJECT_NUMBER: string;
 }
