@@ -11,6 +11,7 @@ export default tseslint.config(
       "**/coverage/**",
       "**/.wrangler/**",
       "ios/**",
+      "worker/public/**",
     ],
   },
   js.configs.recommended,

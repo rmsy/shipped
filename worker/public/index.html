@@ -1,0 +1,1005 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Shipped — earn your scroll</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="description"
+      content="Gate your distracting apps behind your own GitHub contributions. Ship code, unlock scroll."
+    />
+    <meta
+      name="theme-color"
+      content="#ffffff"
+      media="(prefers-color-scheme: light)"
+    />
+    <meta
+      name="theme-color"
+      content="#0d1117"
+      media="(prefers-color-scheme: dark)"
+    />
+    <style>
+      :root {
+        --bg: #ffffff;
+        --bg-dim: #fafafa;
+        --ink: #0d1117;
+        --ink-2: #3b424d;
+        --ink-3: #6b7280;
+        --line: rgba(0, 0, 0, 0.08);
+        --nav-bg: rgba(255, 255, 255, 0.72);
+        --mesh-bg: 255, 255, 255;
+        --hero-fade: rgba(255, 255, 255, 0.85);
+        --card-elev: rgba(255, 255, 255, 0.78);
+        --cal-empty: #ebedf0;
+        --g0: #ebedf0;
+        --g1: #9be9a8;
+        --g2: #40c463;
+        --g3: #30a14e;
+        --g4: #216e39;
+        --mono: ui-monospace, "SF Mono", Menlo, monospace;
+        --sans:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui,
+          sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0d1117;
+          --bg-dim: #161b22;
+          --ink: #f0f6fc;
+          --ink-2: #b4bdc8;
+          --ink-3: #8b949e;
+          --line: rgba(255, 255, 255, 0.1);
+          --nav-bg: rgba(13, 17, 23, 0.72);
+          --mesh-bg: 13, 17, 23;
+          --hero-fade: rgba(13, 17, 23, 0.85);
+          --card-elev: rgba(22, 27, 34, 0.82);
+          --cal-empty: #222831;
+          --g4: #3fb950;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--sans);
+        -webkit-font-smoothing: antialiased;
+      }
+      body {
+        overflow-x: hidden;
+      }
+
+      /* Nav */
+      nav.top {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 50;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 14px 28px;
+        backdrop-filter: blur(18px) saturate(160%);
+        -webkit-backdrop-filter: blur(18px) saturate(160%);
+        background: var(--nav-bg);
+        border-bottom: 0.5px solid var(--line);
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 700;
+        font-size: 17px;
+        letter-spacing: -0.3px;
+      }
+      .brand-mark {
+        width: 26px;
+        height: 26px;
+        border-radius: 7px;
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        grid-template-rows: repeat(4, 1fr);
+        gap: 1.3px;
+        padding: 3px;
+        background: var(--bg);
+        border: 0.5px solid var(--line);
+      }
+      .brand-mark span {
+        border-radius: 1.2px;
+      }
+      .nav-links {
+        display: flex;
+        gap: 24px;
+        font-size: 14px;
+        color: var(--ink-2);
+      }
+      .nav-links a {
+        color: inherit;
+        text-decoration: none;
+      }
+      .nav-links a:hover {
+        color: var(--ink);
+      }
+      .nav-cta {
+        padding: 8px 16px;
+        border-radius: 999px;
+        background: var(--ink);
+        color: var(--bg);
+        font-size: 13px;
+        font-weight: 500;
+        text-decoration: none;
+        letter-spacing: 0.1px;
+      }
+
+      /* Hero */
+      .hero {
+        position: relative;
+        min-height: 100vh;
+        display: grid;
+        grid-template-columns: 1.15fr 1fr;
+        gap: 40px;
+        padding: 140px 80px 80px;
+        align-items: center;
+      }
+      .hero-mesh {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        overflow: hidden;
+        z-index: 0;
+      }
+      .hero-mesh::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(
+          ellipse 80% 70% at 30% 50%,
+          transparent 0%,
+          var(--hero-fade) 80%
+        );
+        pointer-events: none;
+      }
+      .hero-inner {
+        position: relative;
+        z-index: 1;
+      }
+      .eyebrow {
+        display: inline-block;
+        padding: 5px 12px;
+        border-radius: 999px;
+        background: rgba(33, 110, 57, 0.08);
+        color: var(--g4);
+        font-family: var(--mono);
+        font-size: 12px;
+        font-weight: 500;
+        letter-spacing: 0.6px;
+        text-transform: uppercase;
+        margin-bottom: 24px;
+      }
+      h1 {
+        font-size: clamp(48px, 7vw, 88px);
+        line-height: 0.96;
+        letter-spacing: -2.5px;
+        font-weight: 800;
+        margin: 0 0 24px;
+      }
+      h1 em {
+        font-style: normal;
+        color: var(--g4);
+        position: relative;
+      }
+      .hero-sub {
+        font-size: 20px;
+        line-height: 1.45;
+        color: var(--ink-2);
+        max-width: 520px;
+        margin: 0 0 36px;
+      }
+      .cta-row {
+        display: flex;
+        gap: 14px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .btn-primary {
+        padding: 14px 22px;
+        border-radius: 14px;
+        background: var(--ink);
+        color: var(--bg);
+        text-decoration: none;
+        font-weight: 600;
+        font-size: 15px;
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        transition: transform 180ms;
+      }
+      .btn-primary:hover {
+        transform: translateY(-1px);
+      }
+      .btn-ghost {
+        padding: 14px 22px;
+        border-radius: 14px;
+        color: var(--ink);
+        text-decoration: none;
+        font-weight: 500;
+        font-size: 15px;
+        font-family: var(--mono);
+      }
+      .apple-icon {
+        width: 18px;
+        height: 18px;
+      }
+      .hero-phone {
+        position: relative;
+        z-index: 1;
+        justify-self: center;
+      }
+
+      /* Phone mock */
+      .phone {
+        position: relative;
+        width: 320px;
+        aspect-ratio: 9 / 19.5;
+        background: #0d1117;
+        border-radius: 44px;
+        padding: 10px;
+        box-shadow:
+          0 40px 80px rgba(0, 0, 0, 0.18),
+          0 8px 20px rgba(0, 0, 0, 0.08),
+          inset 0 0 0 2px rgba(255, 255, 255, 0.08);
+      }
+      .phone-screen {
+        width: 100%;
+        height: 100%;
+        background: var(--bg);
+        border-radius: 34px;
+        overflow: hidden;
+        position: relative;
+      }
+      .phone-notch {
+        position: absolute;
+        top: 10px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 100px;
+        height: 28px;
+        background: #0d1117;
+        border-radius: 20px;
+        z-index: 2;
+      }
+
+      .phone-mesh {
+        position: absolute;
+        inset: 0;
+      }
+
+      .phone-title {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 3;
+        pointer-events: none;
+      }
+      .phone-title-card {
+        padding: 14px 22px;
+        border-radius: 22px;
+        background: var(--card-elev);
+        backdrop-filter: blur(24px) saturate(160%);
+        -webkit-backdrop-filter: blur(24px) saturate(160%);
+        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.08);
+        text-align: center;
+      }
+      .phone-title-card h3 {
+        margin: 0;
+        font-size: 32px;
+        font-weight: 800;
+        letter-spacing: -1.1px;
+        color: var(--ink);
+      }
+      .phone-title-card .tag {
+        margin-top: 5px;
+        font-size: 9.5px;
+        font-weight: 500;
+        letter-spacing: 1px;
+        color: var(--g4);
+        font-family: var(--mono);
+        text-transform: uppercase;
+      }
+
+      /* Sections */
+      section {
+        padding: 100px 80px;
+        position: relative;
+      }
+      .section-kicker {
+        font-family: var(--mono);
+        font-size: 12px;
+        font-weight: 500;
+        letter-spacing: 0.6px;
+        text-transform: uppercase;
+        color: var(--g4);
+        margin-bottom: 14px;
+      }
+      h2 {
+        font-size: clamp(34px, 4.5vw, 52px);
+        line-height: 1.05;
+        letter-spacing: -1.5px;
+        font-weight: 800;
+        margin: 0 0 24px;
+        max-width: 700px;
+      }
+      .lede {
+        font-size: 18px;
+        line-height: 1.5;
+        color: var(--ink-2);
+        max-width: 640px;
+        margin: 0 0 48px;
+      }
+
+      /* How it works */
+      .steps {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 36px;
+      }
+      .step {
+        padding: 28px;
+        background: var(--bg-dim);
+        border: 0.5px solid var(--line);
+        border-radius: 20px;
+      }
+      .step-num {
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--ink-3);
+        margin-bottom: 14px;
+      }
+      .step h3 {
+        margin: 0 0 10px;
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: -0.5px;
+      }
+      .step p {
+        margin: 0;
+        font-size: 15px;
+        line-height: 1.5;
+        color: var(--ink-2);
+      }
+      .step-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        background: rgba(33, 110, 57, 0.1);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 18px;
+        color: var(--g4);
+      }
+
+      /* Features grid */
+      .features {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+      }
+      .feature {
+        position: relative;
+        border-radius: 24px;
+        overflow: hidden;
+        background: var(--bg-dim);
+        border: 0.5px solid var(--line);
+        padding: 36px;
+        min-height: 360px;
+        display: flex;
+        flex-direction: column;
+      }
+      .feature.wide {
+        grid-column: span 2;
+        min-height: auto;
+      }
+      .feature.dark {
+        background: #0d1117;
+        color: #f0f6fc;
+        border-color: rgba(255, 255, 255, 0.08);
+      }
+      @media (prefers-color-scheme: dark) {
+        .feature.dark {
+          background: #1e252d;
+          border-color: rgba(255, 255, 255, 0.06);
+        }
+      }
+      .feature.dark .feature-kicker {
+        color: #58a6ff;
+      }
+      .feature.dark p {
+        color: rgba(240, 246, 252, 0.7);
+      }
+      .feature-kicker {
+        font-family: var(--mono);
+        font-size: 11px;
+        font-weight: 500;
+        letter-spacing: 0.6px;
+        text-transform: uppercase;
+        color: var(--g4);
+        margin-bottom: 14px;
+      }
+      .feature h3 {
+        margin: 0 0 12px;
+        font-size: 28px;
+        font-weight: 800;
+        letter-spacing: -0.8px;
+        line-height: 1.05;
+      }
+      .feature p {
+        margin: 0;
+        font-size: 15px;
+        line-height: 1.5;
+        color: var(--ink-2);
+        max-width: 380px;
+      }
+      .feature-art {
+        margin-top: auto;
+        padding-top: 24px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      /* Commit calendar */
+      .cal-grid {
+        display: grid;
+        grid-template-columns: repeat(52, 1fr);
+        gap: 4px;
+        width: 100%;
+      }
+      .cal-grid span {
+        aspect-ratio: 1/1;
+        border-radius: 2.5px;
+      }
+
+      /* Ring */
+      .ring-wrap {
+        position: relative;
+        width: 260px;
+        height: 260px;
+      }
+      .ring-val {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        font-weight: 800;
+      }
+      .ring-val .n {
+        font-size: 68px;
+        letter-spacing: -2px;
+      }
+      .ring-val .d {
+        font-size: 14px;
+        color: var(--ink-3);
+        font-family: var(--mono);
+        margin-top: 2px;
+      }
+
+      /* Shielded apps */
+      .apps-strip {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 14px;
+        width: 100%;
+      }
+      .app-tile {
+        aspect-ratio: 1/1;
+        border-radius: 18px;
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #fff;
+        font-weight: 700;
+        font-size: 22px;
+        letter-spacing: -0.5px;
+      }
+      .app-tile.locked::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: rgba(13, 17, 23, 0.78);
+        border-radius: inherit;
+        backdrop-filter: blur(4px);
+      }
+      .app-tile.locked::before {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        width: 30px;
+        height: 30px;
+        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ffffff'><path d='M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zM9 6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9V6z'/></svg>");
+        background-size: contain;
+        background-repeat: no-repeat;
+        z-index: 2;
+      }
+
+      /* Quote */
+      .quote {
+        font-size: 28px;
+        line-height: 1.3;
+        letter-spacing: -0.5px;
+        max-width: 820px;
+        margin: 0;
+      }
+      .quote-att {
+        margin-top: 24px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-size: 14px;
+        color: var(--ink-3);
+      }
+      .quote-avatar {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        background: var(--g3);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #fff;
+        font-weight: 700;
+      }
+
+      /* FAQ */
+      .faq {
+        max-width: 780px;
+      }
+      .faq-item {
+        border-top: 0.5px solid var(--line);
+        padding: 24px 0;
+      }
+      .faq-item:last-child {
+        border-bottom: 0.5px solid var(--line);
+      }
+      .faq-q {
+        font-size: 18px;
+        font-weight: 700;
+        margin: 0 0 8px;
+        letter-spacing: -0.3px;
+      }
+      .faq-a {
+        font-size: 15px;
+        color: var(--ink-2);
+        margin: 0;
+        line-height: 1.55;
+      }
+
+      /* CTA band */
+      .cta-band {
+        margin: 80px 80px;
+        padding: 80px 60px;
+        border-radius: 32px;
+        background: linear-gradient(135deg, #0d1117 0%, #1a2028 100%);
+        color: #fff;
+        position: relative;
+        overflow: hidden;
+        text-align: center;
+      }
+      .cta-band h2 {
+        color: #fff;
+        max-width: 100%;
+        margin-left: auto;
+        margin-right: auto;
+      }
+      .cta-band p {
+        color: rgba(255, 255, 255, 0.7);
+        font-size: 18px;
+        max-width: 560px;
+        margin: 0 auto 32px;
+      }
+      .cta-band .btn-primary {
+        background: #fff;
+        color: #0d1117;
+      }
+      .cta-mesh {
+        position: absolute;
+        inset: 0;
+        opacity: 0.5;
+        pointer-events: none;
+      }
+
+      /* Footer */
+      footer {
+        padding: 48px 80px 64px;
+        border-top: 0.5px solid var(--line);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 24px;
+        font-size: 13px;
+        color: var(--ink-3);
+      }
+      footer .links {
+        display: flex;
+        gap: 28px;
+      }
+      footer a {
+        color: inherit;
+        text-decoration: none;
+      }
+      footer a:hover {
+        color: var(--ink);
+      }
+
+      /* Responsive */
+      @media (max-width: 1000px) {
+        .hero {
+          grid-template-columns: 1fr;
+          padding: 120px 32px 60px;
+        }
+        .hero-phone {
+          order: -1;
+          margin-bottom: 20px;
+        }
+        .phone {
+          width: 240px;
+        }
+        section {
+          padding: 72px 32px;
+        }
+        .steps {
+          grid-template-columns: 1fr;
+        }
+        .features {
+          grid-template-columns: 1fr;
+        }
+        .feature.wide {
+          grid-column: auto;
+        }
+        .cta-band {
+          margin: 60px 32px;
+          padding: 60px 32px;
+        }
+        footer {
+          padding: 40px 32px;
+        }
+        nav.top {
+          padding: 12px 20px;
+        }
+        .nav-links {
+          display: none;
+        }
+      }
+    </style>
+    <script src="/landing.js" defer></script>
+  </head>
+  <body>
+    <nav class="top">
+      <div class="brand">
+        <div class="brand-mark" id="brandMark"></div>
+        Shipped
+      </div>
+      <div class="nav-links">
+        <a href="#how">How it works</a>
+        <a href="#features">Features</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://github.com/rmsy/shipped">GitHub</a>
+      </div>
+      <!-- TODO: replace #download with the TestFlight / App Store URL when available. -->
+      <a href="#download" class="nav-cta">Get Shipped</a>
+    </nav>
+
+    <!-- HERO -->
+    <div class="hero">
+      <div class="hero-mesh" id="heroMesh"></div>
+      <div class="hero-inner">
+        <span class="eyebrow">iOS · TestFlight</span>
+        <h1>Ship code.<br /><em>Earn your scroll.</em></h1>
+        <p class="hero-sub">
+          Shipped blocks your most distracting apps until you make your daily
+          GitHub contribution. Commit, merge, close — then scroll.
+        </p>
+        <div class="cta-row">
+          <!-- TODO: replace #download with the TestFlight / App Store URL when available. -->
+          <a class="btn-primary" href="#download">
+            <svg class="apple-icon" viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M17.05 20.28c-.98.95-2.05.88-3.08.4-1.09-.5-2.08-.52-3.23 0-1.44.62-2.2.44-3.06-.4C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.08M12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25"
+              />
+            </svg>
+            Download on the App Store
+          </a>
+          <a class="btn-ghost" href="https://github.com/rmsy/shipped"
+            >→ View on GitHub</a
+          >
+        </div>
+      </div>
+      <div class="hero-phone">
+        <div class="phone">
+          <div class="phone-notch"></div>
+          <div class="phone-screen">
+            <div class="phone-mesh" id="phoneMesh"></div>
+            <div class="phone-title">
+              <div class="phone-title-card">
+                <h3>Shipped</h3>
+                <div class="tag">earn your scroll</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- HOW IT WORKS -->
+    <section id="how">
+      <div class="section-kicker">How it works</div>
+      <h2>Turn your daily contribution into your unlock code.</h2>
+      <p class="lede">
+        Shipped watches your GitHub activity through the day. Hit your goal and
+        the block lifts automatically. No willpower, no workarounds.
+      </p>
+      <div class="steps">
+        <div class="step">
+          <div class="step-icon">
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M12 2v20M2 12h20" />
+            </svg>
+          </div>
+          <div class="step-num">01</div>
+          <h3>Pick your apps</h3>
+          <p>
+            Choose the apps that eat your morning — Instagram, X, Reddit,
+            YouTube. Shipped shields them behind iOS Family Controls.
+          </p>
+        </div>
+        <div class="step">
+          <div class="step-icon">
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7v5l3 2" />
+            </svg>
+          </div>
+          <div class="step-num">02</div>
+          <h3>Set a daily goal</h3>
+          <p>
+            1 commit, 3 PRs, whatever feels right. Combine metrics with "any" or
+            "all". Filter by repo to keep side projects honest.
+          </p>
+        </div>
+        <div class="step">
+          <div class="step-icon">
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M5 12.5 L10 17.5 L19 7" />
+            </svg>
+          </div>
+          <div class="step-num">03</div>
+          <h3>Ship, then scroll</h3>
+          <p>
+            Push your work to GitHub. Shipped unlocks your apps the moment the
+            goal is met.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- FEATURES -->
+    <section id="features">
+      <div class="section-kicker">Built for builders</div>
+      <h2>Small app, big lever.</h2>
+      <div class="features">
+        <div class="feature">
+          <div class="feature-kicker">Today</div>
+          <h3>One ring. One rule.</h3>
+          <p>
+            Close the ring, unlock the phone. Miss it, and the block stays
+            through midnight.
+          </p>
+          <div class="feature-art">
+            <div class="ring-wrap">
+              <svg viewBox="0 0 260 260" width="260" height="260">
+                <circle
+                  cx="130"
+                  cy="130"
+                  r="100"
+                  stroke="var(--cal-empty)"
+                  stroke-width="18"
+                  fill="none"
+                />
+                <circle
+                  cx="130"
+                  cy="130"
+                  r="100"
+                  stroke="#30a14e"
+                  stroke-width="18"
+                  fill="none"
+                  stroke-linecap="round"
+                  stroke-dasharray="628"
+                  stroke-dashoffset="209"
+                  transform="rotate(-90 130 130)"
+                />
+              </svg>
+              <div class="ring-val">
+                <div class="n">
+                  2<span style="color: #9ba6b3; font-size: 44px">/3</span>
+                </div>
+                <div class="d">commits today</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="feature dark">
+          <div class="feature-kicker">Shielded</div>
+          <h3>The usual suspects,<br />on pause.</h3>
+          <p>
+            Instagram, X, TikTok, Reddit — anything with an app icon. Shipped
+            uses iOS Family Controls, so the block is real, not a nag.
+          </p>
+          <div class="feature-art">
+            <div class="apps-strip">
+              <div
+                class="app-tile locked"
+                style="
+                  background: linear-gradient(
+                    135deg,
+                    #833ab4,
+                    #fd1d1d,
+                    #fcb045
+                  );
+                "
+              >
+                Ig
+              </div>
+              <div class="app-tile locked" style="background: #000">𝕏</div>
+              <div class="app-tile locked" style="background: #000">TT</div>
+              <div class="app-tile locked" style="background: #ff4500">Re</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="feature wide">
+          <div class="feature-kicker">Your year, at a glance</div>
+          <h3>47-day streak<br />and counting.</h3>
+          <p>
+            Shipped tracks every contribution you've made — not just today's.
+            Watch your year fill in beneath the ring, one green square at a
+            time.
+          </p>
+          <div class="feature-art">
+            <div class="cal-grid" id="calGrid"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- QUOTE -->
+    <section style="padding-top: 60px; padding-bottom: 60px">
+      <p class="quote">
+        "I've tried every focus app. None of them made sense to me.
+        <em style="color: var(--g4); font-style: normal">Shipped</em> is the
+        only one where the unlock condition is something I
+        <em style="font-style: normal">already wanted to do anyway.</em>"
+      </p>
+      <div class="quote-att">
+        <div class="quote-avatar">R</div>
+        <div>
+          <div style="color: var(--ink); font-weight: 600">@rmsy</div>
+          <div>Creator of Shipped</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section id="faq">
+      <div class="section-kicker">Questions</div>
+      <h2>The fine print.</h2>
+      <div class="faq">
+        <div class="faq-item">
+          <h3 class="faq-q">What counts as a contribution?</h3>
+          <p class="faq-a">
+            Anything GitHub counts on your profile: commits to default branches,
+            merged PRs, and closed issues. You pick which metrics matter and how
+            many.
+          </p>
+        </div>
+        <div class="faq-item">
+          <h3 class="faq-q">Does it work with private repos?</h3>
+          <p class="faq-a">
+            Yes. You grant Shipped a read-only token. Work stays private; only
+            the count is used to unlock your phone.
+          </p>
+        </div>
+        <div class="faq-item">
+          <h3 class="faq-q">Can I cheat by making empty commits?</h3>
+          <p class="faq-a">
+            Technically yes. Shipped is for people trying to ship, not for
+            beating Shipped. You can also filter by repo so only real work
+            counts.
+          </p>
+        </div>
+        <div class="faq-item">
+          <h3 class="faq-q">Why iOS only?</h3>
+          <p class="faq-a">
+            Family Controls is Apple's native blocking API. It's the only way to
+            make a shield that doesn't leak.
+          </p>
+        </div>
+        <div class="faq-item">
+          <h3 class="faq-q">How much does it cost?</h3>
+          <p class="faq-a">
+            Free while in TestFlight. Source available on GitHub.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- CTA band -->
+    <div class="cta-band">
+      <div class="cta-mesh" id="ctaMesh"></div>
+      <div style="position: relative">
+        <h2>Ship today.<br />Scroll tonight.</h2>
+        <p>Join TestFlight and turn your GitHub green.</p>
+        <!-- TODO: replace # with the TestFlight invite URL when available. -->
+        <a class="btn-primary" href="#">
+          <svg class="apple-icon" viewBox="0 0 24 24" fill="currentColor">
+            <path
+              d="M17.05 20.28c-.98.95-2.05.88-3.08.4-1.09-.5-2.08-.52-3.23 0-1.44.62-2.2.44-3.06-.4C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.08M12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25"
+            />
+          </svg>
+          Join the TestFlight
+        </a>
+      </div>
+    </div>
+
+    <footer>
+      <div>© 2026 Shipped. Not affiliated with GitHub.</div>
+      <div class="links">
+        <a href="https://github.com/rmsy/shipped">Source</a>
+        <!-- TODO: wire /privacy once the privacy policy page lands. -->
+        <a href="#">Privacy</a>
+        <!-- TODO: replace hi@example.com with a real contact address or drop this link. -->
+        <a href="mailto:hi@example.com">Contact</a>
+      </div>
+    </footer>
+  </body>
+</html>

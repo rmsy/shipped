@@ -173,6 +173,8 @@ private struct GlowMesh: View {
         }
     }
 
+    // Mesh vertex math — keep frequencies/weights in sync with
+    // worker/public/landing.js. If you change one, change both.
     private func drawMesh(ctx: inout GraphicsContext, size: CGSize) {
         let w = size.width, h = size.height
         let totalCols = cols + overscan * 2
