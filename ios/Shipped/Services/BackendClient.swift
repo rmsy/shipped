@@ -6,7 +6,11 @@ import SharedKit
 public struct BackendClient: Sendable {
     public static let baseURL = URL(string: "https://shipped.rmsy.workers.dev")!
 
-    public init() {}
+    private let authorizer: RequestAuthorizer?
+
+    public init(authorizer: RequestAuthorizer? = nil) {
+        self.authorizer = authorizer
+    }
 
     public func registerDevice(apnsToken: String,
                                installationIds: [Int],
@@ -22,12 +26,14 @@ public struct BackendClient: Sendable {
             req.setValue("Bearer \(githubToken)", forHTTPHeaderField: "Authorization")
         }
         req.httpBody = try JSONEncoder().encode(Body(apns_token: apnsToken, installation_ids: installationIds))
+        await authorizer?(&req)
         _ = try await URLSession.shared.data(for: req)
     }
 
     public func unregisterDevice(apnsToken: String) async throws {
         var req = URLRequest(url: Self.baseURL.appendingPathComponent("device/\(apnsToken)"))
         req.httpMethod = "DELETE"
+        await authorizer?(&req)
         _ = try await URLSession.shared.data(for: req)
     }
 }

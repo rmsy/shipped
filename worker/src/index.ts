@@ -26,12 +26,19 @@ import {
 } from "./github";
 import { buildSilentPushPayload, sendSilentPush } from "./apns";
 import { handleExchange, handleRefresh } from "./oauth";
+import { requireAppCheck } from "./app-check";
 
 interface HonoEnv {
   Bindings: Env;
+  Variables: { appCheckAppId: string };
 }
 
 const app = new Hono<HonoEnv>();
+
+// Device-originated routes must carry a valid Firebase App Check JWT. The
+// GitHub webhook is HMAC-signed by GitHub itself and intentionally excluded.
+app.use("/device/*", requireAppCheck);
+app.use("/oauth/*", requireAppCheck);
 
 // JSON error + 404 handlers -------------------------------------------------
 

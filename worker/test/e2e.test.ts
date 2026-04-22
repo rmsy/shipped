@@ -4,13 +4,16 @@ import { env } from "cloudflare:test";
 import app from "../src/index";
 import { dispatchPushes } from "../src/index";
 import { _resetApnsJwtCache } from "../src/apns";
+import { _resetJwksCacheForTests } from "../src/app-check";
 import { findByInstallation, registerDevice } from "../src/devices";
 import {
+  appCheckJwksHandler,
   installP8IntoEnv,
   makeTestP8,
   mockFetch,
   resetDb,
   signWebhook,
+  withValidAppCheck,
   type FetchMockHandle,
 } from "./helpers";
 import pushPayload from "./fixtures/push.json";
@@ -25,6 +28,7 @@ let handle: FetchMockHandle | null = null;
 beforeEach(async () => {
   await resetDb();
   _resetApnsJwtCache();
+  _resetJwksCacheForTests();
   installP8IntoEnv(await makeTestP8());
 });
 
@@ -50,21 +54,23 @@ function executionCtx(): ExecutionContext & { drain: () => Promise<unknown> } {
 
 describe("POST /device/register", () => {
   it("creates rows from a valid GitHub user token", async () => {
-    handle = mockFetch((req) => {
-      const url = new URL(req.url);
-      if (url.hostname === "api.github.com" && url.pathname === "/user") {
-        return new Response(JSON.stringify({ login: "alice", id: 1 }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        });
-      }
-      return new Response("unexpected", { status: 500 });
-    });
+    handle = mockFetch(
+      appCheckJwksHandler((req) => {
+        const url = new URL(req.url);
+        if (url.hostname === "api.github.com" && url.pathname === "/user") {
+          return new Response(JSON.stringify({ login: "alice", id: 1 }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        return new Response("unexpected", { status: 500 });
+      }),
+    );
 
     const token = "a1".repeat(32);
     const res = await app.request(
       "http://worker.test/device/register",
-      {
+      await withValidAppCheck({
         method: "POST",
         headers: {
           authorization: "Bearer gho_testtoken",
@@ -75,7 +81,7 @@ describe("POST /device/register", () => {
           installation_ids: [7, 8],
           env: "prod",
         }),
-      },
+      }),
       env,
     );
 
@@ -87,10 +93,12 @@ describe("POST /device/register", () => {
   });
 
   it("returns 401 when GitHub rejects the token", async () => {
-    handle = mockFetch(() => new Response("unauth", { status: 401 }));
+    handle = mockFetch(
+      appCheckJwksHandler(() => new Response("unauth", { status: 401 })),
+    );
     const res = await app.request(
       "http://worker.test/device/register",
-      {
+      await withValidAppCheck({
         method: "POST",
         headers: {
           authorization: "Bearer gho_bad",
@@ -100,23 +108,26 @@ describe("POST /device/register", () => {
           apns_token: "a1".repeat(32),
           installation_ids: [7],
         }),
-      },
+      }),
       env,
     );
     expect(res.status).toBe(401);
   });
 
   it("returns 401 without auth header", async () => {
+    handle = mockFetch(
+      appCheckJwksHandler(() => new Response("unexpected", { status: 500 })),
+    );
     const res = await app.request(
       "http://worker.test/device/register",
-      {
+      await withValidAppCheck({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           apns_token: "a1".repeat(32),
           installation_ids: [7],
         }),
-      },
+      }),
       env,
     );
     expect(res.status).toBe(401);
@@ -124,18 +135,20 @@ describe("POST /device/register", () => {
 
   it("returns 400 on malformed body", async () => {
     handle = mockFetch(
-      () => new Response(JSON.stringify({ login: "alice" }), { status: 200 }),
+      appCheckJwksHandler(
+        () => new Response(JSON.stringify({ login: "alice" }), { status: 200 }),
+      ),
     );
     const res = await app.request(
       "http://worker.test/device/register",
-      {
+      await withValidAppCheck({
         method: "POST",
         headers: {
           authorization: "Bearer gho_testtoken",
           "content-type": "application/json",
         },
         body: JSON.stringify({ apns_token: "nothex", installation_ids: [] }),
-      },
+      }),
       env,
     );
     expect(res.status).toBe(400);
@@ -144,6 +157,9 @@ describe("POST /device/register", () => {
 
 describe("DELETE /device/:apns_token", () => {
   it("wipes rows when the token exists", async () => {
+    handle = mockFetch(
+      appCheckJwksHandler(() => new Response("unexpected", { status: 500 })),
+    );
     const token = "c3".repeat(32);
     await registerDevice(env.DB, {
       apnsToken: token,
@@ -154,7 +170,7 @@ describe("DELETE /device/:apns_token", () => {
     });
     const res = await app.request(
       `http://worker.test/device/${token}`,
-      { method: "DELETE" },
+      await withValidAppCheck({ method: "DELETE" }),
       env,
     );
     expect(res.status).toBe(204);
@@ -162,18 +178,24 @@ describe("DELETE /device/:apns_token", () => {
   });
 
   it("is idempotent for unknown tokens", async () => {
+    handle = mockFetch(
+      appCheckJwksHandler(() => new Response("unexpected", { status: 500 })),
+    );
     const res = await app.request(
       `http://worker.test/device/${"d4".repeat(32)}`,
-      { method: "DELETE" },
+      await withValidAppCheck({ method: "DELETE" }),
       env,
     );
     expect(res.status).toBe(204);
   });
 
   it("rejects non-hex tokens with 400", async () => {
+    handle = mockFetch(
+      appCheckJwksHandler(() => new Response("unexpected", { status: 500 })),
+    );
     const res = await app.request(
       "http://worker.test/device/not-a-hex-token",
-      { method: "DELETE" },
+      await withValidAppCheck({ method: "DELETE" }),
       env,
     );
     expect(res.status).toBe(400);
@@ -362,25 +384,27 @@ describe("POST /oauth/exchange", () => {
   const githubTokenURL = "https://github.com/login/oauth/access_token";
 
   it("forwards code + code_verifier + client_secret to GitHub and proxies the token response", async () => {
-    handle = mockFetch((req) => {
-      if (req.url !== githubTokenURL) {
-        return new Response("unexpected url " + req.url, { status: 500 });
-      }
-      return new Response(
-        JSON.stringify({
-          access_token: "gho_mock_access",
-          refresh_token: "ghr_mock_refresh",
-          expires_in: 28800,
-          refresh_token_expires_in: 15724800,
-          token_type: "bearer",
-        }),
-        { status: 200, headers: { "content-type": "application/json" } },
-      );
-    });
+    handle = mockFetch(
+      appCheckJwksHandler((req) => {
+        if (req.url !== githubTokenURL) {
+          return new Response("unexpected url " + req.url, { status: 500 });
+        }
+        return new Response(
+          JSON.stringify({
+            access_token: "gho_mock_access",
+            refresh_token: "ghr_mock_refresh",
+            expires_in: 28800,
+            refresh_token_expires_in: 15724800,
+            token_type: "bearer",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }),
+    );
 
     const res = await app.request(
       "http://worker.test/oauth/exchange",
-      {
+      await withValidAppCheck({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -388,7 +412,7 @@ describe("POST /oauth/exchange", () => {
           code_verifier: "v".repeat(64),
           redirect_uri: "shipped://oauth-callback",
         }),
-      },
+      }),
       env,
     );
 
@@ -419,19 +443,21 @@ describe("POST /oauth/exchange", () => {
 
   it("proxies GitHub OAuth error bodies back to the device", async () => {
     handle = mockFetch(
-      () =>
-        new Response(
-          JSON.stringify({
-            error: "bad_verification_code",
-            error_description: "The code passed is incorrect or expired.",
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        ),
+      appCheckJwksHandler(
+        () =>
+          new Response(
+            JSON.stringify({
+              error: "bad_verification_code",
+              error_description: "The code passed is incorrect or expired.",
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          ),
+      ),
     );
 
     const res = await app.request(
       "http://worker.test/oauth/exchange",
-      {
+      await withValidAppCheck({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -439,7 +465,7 @@ describe("POST /oauth/exchange", () => {
           code_verifier: "v".repeat(64),
           redirect_uri: "shipped://oauth-callback",
         }),
-      },
+      }),
       env,
     );
     expect(res.status).toBe(200);
@@ -449,22 +475,28 @@ describe("POST /oauth/exchange", () => {
   });
 
   it("rejects bodies missing required fields with 400", async () => {
+    handle = mockFetch(
+      appCheckJwksHandler(() => new Response("unexpected", { status: 500 })),
+    );
     const res = await app.request(
       "http://worker.test/oauth/exchange",
-      {
+      await withValidAppCheck({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ code: "only-code" }),
-      },
+      }),
       env,
     );
     expect(res.status).toBe(400);
   });
 
   it("rejects a too-short code_verifier with 400", async () => {
+    handle = mockFetch(
+      appCheckJwksHandler(() => new Response("unexpected", { status: 500 })),
+    );
     const res = await app.request(
       "http://worker.test/oauth/exchange",
-      {
+      await withValidAppCheck({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -472,19 +504,26 @@ describe("POST /oauth/exchange", () => {
           code_verifier: "too-short",
           redirect_uri: "shipped://oauth-callback",
         }),
-      },
+      }),
       env,
     );
     expect(res.status).toBe(400);
   });
 
   it("returns 502 if GitHub is unreachable", async () => {
-    handle = mockFetch(() => {
-      throw new TypeError("network down");
-    });
+    handle = mockFetch(
+      appCheckJwksHandler((req) => {
+        // JWKS endpoint is handled by appCheckJwksHandler above;
+        // anything else (i.e. the GitHub token URL) should fail the network.
+        if (req.url === githubTokenURL) {
+          throw new TypeError("network down");
+        }
+        return new Response("unexpected", { status: 500 });
+      }),
+    );
     const res = await app.request(
       "http://worker.test/oauth/exchange",
-      {
+      await withValidAppCheck({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -492,7 +531,7 @@ describe("POST /oauth/exchange", () => {
           code_verifier: "v".repeat(64),
           redirect_uri: "shipped://oauth-callback",
         }),
-      },
+      }),
       env,
     );
     expect(res.status).toBe(502);
@@ -504,26 +543,28 @@ describe("POST /oauth/refresh", () => {
 
   it("forwards refresh_token + client_secret with grant_type=refresh_token", async () => {
     handle = mockFetch(
-      () =>
-        new Response(
-          JSON.stringify({
-            access_token: "gho_rotated",
-            refresh_token: "ghr_rotated",
-            expires_in: 28800,
-            refresh_token_expires_in: 15724800,
-            token_type: "bearer",
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        ),
+      appCheckJwksHandler(
+        () =>
+          new Response(
+            JSON.stringify({
+              access_token: "gho_rotated",
+              refresh_token: "ghr_rotated",
+              expires_in: 28800,
+              refresh_token_expires_in: 15724800,
+              token_type: "bearer",
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          ),
+      ),
     );
 
     const res = await app.request(
       "http://worker.test/oauth/refresh",
-      {
+      await withValidAppCheck({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ refresh_token: "ghr_old" }),
-      },
+      }),
       env,
     );
 
@@ -544,13 +585,16 @@ describe("POST /oauth/refresh", () => {
   });
 
   it("rejects missing refresh_token with 400", async () => {
+    handle = mockFetch(
+      appCheckJwksHandler(() => new Response("unexpected", { status: 500 })),
+    );
     const res = await app.request(
       "http://worker.test/oauth/refresh",
-      {
+      await withValidAppCheck({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({}),
-      },
+      }),
       env,
     );
     expect(res.status).toBe(400);

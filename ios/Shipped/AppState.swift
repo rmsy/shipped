@@ -17,6 +17,7 @@ final class AppState: ObservableObject {
     let keychain: KeychainStore
     let tokenManager: TokenManager
     let mutator: StateMutator
+    let authorizer: RequestAuthorizer?
 
     @Published var userLogin: String?
     @Published var isSignedIn: Bool
@@ -29,13 +30,16 @@ final class AppState: ObservableObject {
     init(storage: AppGroupStorage = AppGroupStorage(),
          keychain: KeychainStore = KeychainStore(),
          tokenManager: TokenManager? = nil,
-         shieldSyncer: ShieldSyncing = ShieldController()) {
+         shieldSyncer: ShieldSyncing = ShieldController(),
+         authorizer: RequestAuthorizer? = nil) {
         self.storage = storage
         self.keychain = keychain
         self.tokenManager = tokenManager ?? TokenManager(
             storage: keychain,
-            workerBaseURL: BackendClient.baseURL
+            workerBaseURL: BackendClient.baseURL,
+            authorizer: authorizer
         )
+        self.authorizer = authorizer
         self.mutator = StateMutator(storage: storage, shieldSyncer: shieldSyncer)
         self.userLogin = storage.userLogin
         // Synchronous signed-in probe: read the access-token entry directly

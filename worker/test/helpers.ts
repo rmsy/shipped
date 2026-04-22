@@ -1,5 +1,7 @@
 /**
- * Test helpers: schema seeding, fake APNs p8 key generation, fetch mocking.
+ * Test helpers: schema seeding, fake APNs p8 key generation, fetch mocking,
+ * and an in-process App Check JWT signer so tests can drive the new
+ * `requireAppCheck` middleware without a live Firebase dependency.
  *
  * We generate a throw-away EC P-256 key in-process and export it as PEM so
  * the APNs JWT signer has real key material without any test fixtures
@@ -7,6 +9,9 @@
  */
 
 import { env } from "cloudflare:test";
+import { SignJWT, exportJWK, generateKeyPair, type JWK } from "jose";
+
+import { FIREBASE_APPCHECK_HEADER, FIREBASE_JWKS_URL } from "../src/app-check";
 
 let cachedPem: string | null = null;
 
@@ -90,6 +95,119 @@ export function mockFetch(
       globalThis.fetch = original;
     },
   };
+}
+
+// --- App Check test helpers --------------------------------------------------
+
+/**
+ * Process-level test keypair for signing fake App Check JWTs. Lazily created
+ * once so tests can share the same public JWK (matching `kid`) across cases.
+ */
+let cachedAppCheckKeys: {
+  privateKey: CryptoKey;
+  publicJwk: JWK & { kid: string; alg: string; use: string };
+} | null = null;
+
+const APP_CHECK_TEST_KID = "test-key-1";
+
+export async function getTestAppCheckKeys(): Promise<{
+  privateKey: CryptoKey;
+  publicJwk: JWK & { kid: string; alg: string; use: string };
+}> {
+  if (cachedAppCheckKeys) return cachedAppCheckKeys;
+  const { privateKey, publicKey } = await generateKeyPair("RS256", {
+    extractable: true,
+  });
+  const jwk = await exportJWK(publicKey);
+  cachedAppCheckKeys = {
+    privateKey: privateKey as unknown as CryptoKey,
+    publicJwk: { ...jwk, kid: APP_CHECK_TEST_KID, alg: "RS256", use: "sig" },
+  };
+  return cachedAppCheckKeys;
+}
+
+export interface SignAppCheckTokenOptions {
+  readonly issuer?: string;
+  readonly audience?: string | readonly string[];
+  readonly subject?: string;
+  readonly expirationTime?: string | number;
+  readonly alg?: string;
+  readonly typ?: string;
+  readonly kid?: string;
+  /** Override the signing key (e.g. a second keypair to simulate tampering). */
+  readonly signingKey?: CryptoKey;
+}
+
+/**
+ * Mint a signed App Check JWT using the shared test keypair. Every option has
+ * a sane Firebase-shaped default — individual fields can be overridden to
+ * exercise specific verification-failure paths.
+ */
+export async function signAppCheckToken(
+  opts: SignAppCheckTokenOptions = {},
+): Promise<string> {
+  const { privateKey } = await getTestAppCheckKeys();
+  const projectNumber = (env as unknown as { FIREBASE_PROJECT_NUMBER: string })
+    .FIREBASE_PROJECT_NUMBER;
+  const jwt = new SignJWT({})
+    .setProtectedHeader({
+      alg: opts.alg ?? "RS256",
+      typ: opts.typ ?? "JWT",
+      kid: opts.kid ?? APP_CHECK_TEST_KID,
+    })
+    .setIssuer(
+      opts.issuer ?? `https://firebaseappcheck.googleapis.com/${projectNumber}`,
+    )
+    .setAudience(
+      (opts.audience ?? `projects/${projectNumber}`) as string | string[],
+    )
+    .setIssuedAt();
+
+  if (opts.subject !== undefined) {
+    jwt.setSubject(opts.subject);
+  } else {
+    jwt.setSubject("1:506893557874:ios:test");
+  }
+  jwt.setExpirationTime(opts.expirationTime ?? "1h");
+
+  return jwt.sign(
+    (opts.signingKey ?? privateKey) as unknown as Parameters<
+      typeof jwt.sign
+    >[0],
+  );
+}
+
+/**
+ * JWKS-mock builder to drop into `mockFetch()`. Returns the test public JWK
+ * when Firebase's JWKS endpoint is hit; forwards other requests to the passed
+ * inner handler.
+ */
+export function appCheckJwksHandler(
+  inner: (req: Request) => Promise<Response> | Response,
+): (req: Request) => Promise<Response> {
+  return async (req) => {
+    if (req.url === FIREBASE_JWKS_URL) {
+      const { publicJwk } = await getTestAppCheckKeys();
+      return new Response(JSON.stringify({ keys: [publicJwk] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    return inner(req);
+  };
+}
+
+/**
+ * Attach a valid App Check header to a `RequestInit`-shaped object for use
+ * with `app.request()`. Pass in any existing headers — we merge.
+ */
+export async function withValidAppCheck(
+  init: RequestInit = {},
+): Promise<RequestInit> {
+  const token = await signAppCheckToken();
+  const merged = new Headers(init.headers);
+  merged.set(FIREBASE_APPCHECK_HEADER, token);
+  return { ...init, headers: merged };
 }
 
 export async function signWebhook(

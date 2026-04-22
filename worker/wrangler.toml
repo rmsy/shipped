@@ -19,6 +19,7 @@ APNS_TEAM_ID = "N6KVBQWA3D"                            # Apple Developer Team ID
 APNS_BUNDLE_ID = "me.isaacmoore.shipped"               # apns-topic
 APNS_HOST = "https://api.sandbox.push.apple.com"       # dev builds; flip to https://api.push.apple.com for TestFlight/App Store
 GITHUB_CLIENT_ID = "Iv23liGtPWzDQTOgokpo"              # GitHub App OAuth client id (public)
+FIREBASE_PROJECT_NUMBER = "506893557874"               # Firebase project number (public; App Check iss/aud claim)
 
 # Secrets set via `wrangler secret put` (values NOT committed):
 #   GITHUB_WEBHOOK_SECRET  — HMAC-SHA256 key for verifying webhook signatures
