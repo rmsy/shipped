@@ -18,7 +18,7 @@
     "db:migrate:prod": "wrangler d1 migrations apply shipped-devices --remote"
   },
   "dependencies": {
-    "hono": "^4.6.14",
+    "hono": "^4.12.21",
     "jose": "^6.2.2",
     "zod": "^3.24.1"
   },
