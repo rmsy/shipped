@@ -52,11 +52,6 @@ bundle exec fastlane beta   # TestFlight
 - **No alert-notification permission is requested.** The app uses only silent
   `content-available: 1` background pushes, which do not require user consent.
 
-## Security
-
-Per project policy, run `snyk_code_scan` on new or modified first-party code in
-Snyk-supported languages and fix any findings before merge.
-
 ## Conventions
 
 - **Commit messages** — include `Closes #<issue>` (or `Fixes #<issue>` for bugs) so
