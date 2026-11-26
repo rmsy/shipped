@@ -183,7 +183,7 @@ describe("packDescriptorsForDevices", () => {
       eventName: "pull_request",
       deliveryId: "d",
       rawEvent: JSON.parse(prMergedRaw),
-      devices: [device()],
+      devices: [device({ github_login: "carol" })],
     });
     expect(out).toHaveLength(1);
     expect(out[0]?.descriptor.kind).toBe("pr_closed");
@@ -198,13 +198,54 @@ describe("packDescriptorsForDevices", () => {
       eventName: "issues",
       deliveryId: "d",
       rawEvent: JSON.parse(issuesClosedRaw),
-      devices: [device()],
+      devices: [device({ github_login: "alice" })],
     });
     expect(out).toHaveLength(1);
     expect(out[0]?.descriptor.kind).toBe("issue_closed");
     expect(out[0]?.descriptor.author).toBe("dave");
     expect(out[0]?.descriptor.actor).toBe("alice");
   });
+
+  // The PR fixture is authored by alice and closed by carol; the issue
+  // fixture is authored by dave and closed by alice.
+  it.each([
+    ["pull_request", prMergedRaw, "Carol", "alice"],
+    ["issues", issuesClosedRaw, "ALICE", "dave"],
+  ])(
+    "sends %s.closed only to the devices of whoever closed it",
+    (eventName, raw, closer, author) => {
+      const closerPhone = device({ github_login: closer, apns_token: "aa" });
+      const closerTablet = device({ github_login: closer, apns_token: "bb" });
+      const out = packDescriptorsForDevices({
+        eventName,
+        deliveryId: "d",
+        rawEvent: JSON.parse(raw),
+        devices: [
+          closerPhone,
+          device({ github_login: author, apns_token: "cc" }),
+          device({ github_login: "bystander", apns_token: "dd" }),
+          closerTablet,
+        ],
+      });
+      expect(out.map((p) => p.device)).toEqual([closerPhone, closerTablet]);
+    },
+  );
+
+  it.each([
+    ["pull_request", prMergedRaw],
+    ["issues", issuesClosedRaw],
+  ])(
+    "sends %s.closed to nobody when the closer has no device",
+    (eventName, raw) => {
+      const out = packDescriptorsForDevices({
+        eventName,
+        deliveryId: "d",
+        rawEvent: JSON.parse(raw),
+        devices: [device({ github_login: "bystander" })],
+      });
+      expect(out).toHaveLength(0);
+    },
+  );
 
   it("ignores unknown event names", () => {
     const out = packDescriptorsForDevices({

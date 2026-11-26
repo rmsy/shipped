@@ -52,45 +52,138 @@ function executionCtx(): ExecutionContext & { drain: () => Promise<unknown> } {
   } as ExecutionContext & { drain: () => Promise<unknown> };
 }
 
+/**
+ * GitHub mock for the register route. `/user` resolves to alice;
+ * `/user/installations` lists the given ids, or returns the given response.
+ */
+function githubMock(
+  installations: readonly number[] | (() => Response),
+): (req: Request) => Response {
+  const json = (body: unknown) =>
+    new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  return (req) => {
+    const url = new URL(req.url);
+    if (url.hostname === "api.github.com" && url.pathname === "/user") {
+      return json({ login: "alice", id: 1 });
+    }
+    if (
+      url.hostname === "api.github.com" &&
+      url.pathname === "/user/installations"
+    ) {
+      return typeof installations === "function"
+        ? installations()
+        : json({
+            total_count: installations.length,
+            installations: installations.map((id) => ({ id })),
+          });
+    }
+    return new Response("unexpected", { status: 500 });
+  };
+}
+
+async function register(installationIds: readonly number[]): Promise<Response> {
+  return app.request(
+    "http://worker.test/device/register",
+    await withValidAppCheck({
+      method: "POST",
+      headers: {
+        authorization: "Bearer gho_testtoken",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        apns_token: "a1".repeat(32),
+        installation_ids: installationIds,
+        env: "prod",
+      }),
+    }),
+    env,
+  );
+}
+
 describe("POST /device/register", () => {
   it("creates rows from a valid GitHub user token", async () => {
-    handle = mockFetch(
-      appCheckJwksHandler((req) => {
-        const url = new URL(req.url);
-        if (url.hostname === "api.github.com" && url.pathname === "/user") {
-          return new Response(JSON.stringify({ login: "alice", id: 1 }), {
-            status: 200,
-            headers: { "content-type": "application/json" },
-          });
-        }
-        return new Response("unexpected", { status: 500 });
-      }),
-    );
+    handle = mockFetch(appCheckJwksHandler(githubMock([7, 8])));
 
-    const token = "a1".repeat(32);
-    const res = await app.request(
-      "http://worker.test/device/register",
-      await withValidAppCheck({
-        method: "POST",
-        headers: {
-          authorization: "Bearer gho_testtoken",
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          apns_token: token,
-          installation_ids: [7, 8],
-          env: "prod",
-        }),
-      }),
-      env,
-    );
+    const res = await register([7, 8]);
 
     expect(res.status).toBe(200);
-    const body = await res.json<{ github_login: string }>();
+    const body = await res.json<{
+      github_login: string;
+      installations: number[];
+    }>();
     expect(body.github_login).toBe("alice");
+    expect(body.installations).toEqual([7, 8]);
     expect(await findByInstallation(env.DB, 7)).toHaveLength(1);
     expect(await findByInstallation(env.DB, 8)).toHaveLength(1);
   });
+
+  it("asks GitHub for the caller's installations with the caller's token", async () => {
+    handle = mockFetch(appCheckJwksHandler(githubMock([7])));
+
+    await register([7]);
+
+    const call = handle.calls.find((c) =>
+      c.url.startsWith("https://api.github.com/user/installations"),
+    );
+    expect(call?.headers.authorization).toBe("Bearer gho_testtoken");
+  });
+
+  it("registers only the installations the caller can access", async () => {
+    handle = mockFetch(appCheckJwksHandler(githubMock([7])));
+
+    const res = await register([7, 9]);
+
+    expect(res.status).toBe(200);
+    const body = await res.json<{ installations: number[] }>();
+    expect(body.installations).toEqual([7]);
+    expect(await findByInstallation(env.DB, 7)).toHaveLength(1);
+    expect(await findByInstallation(env.DB, 9)).toHaveLength(0);
+  });
+
+  it("returns 403 and stores nothing when no requested installation is accessible", async () => {
+    handle = mockFetch(appCheckJwksHandler(githubMock([7])));
+
+    const res = await register([9]);
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "installation_forbidden" });
+    expect(await findByInstallation(env.DB, 9)).toHaveLength(0);
+  });
+
+  it("returns 401 and stores nothing when GitHub rejects the installations lookup", async () => {
+    handle = mockFetch(
+      appCheckJwksHandler(
+        githubMock(() => new Response("forbidden", { status: 403 })),
+      ),
+    );
+
+    const res = await register([7]);
+
+    expect(res.status).toBe(401);
+    expect(await findByInstallation(env.DB, 7)).toHaveLength(0);
+  });
+
+  it.each([
+    ["an error status", () => new Response("boom", { status: 500 })],
+    [
+      "an unexpected body shape",
+      () => new Response(JSON.stringify({ nope: true }), { status: 200 }),
+    ],
+    ["a non-JSON body", () => new Response("<html>", { status: 200 })],
+  ])(
+    "returns 502 and stores nothing when the installations lookup returns %s",
+    async (_label, installations) => {
+      handle = mockFetch(appCheckJwksHandler(githubMock(installations)));
+
+      const res = await register([7]);
+
+      expect(res.status).toBe(502);
+      expect(await findByInstallation(env.DB, 7)).toHaveLength(0);
+    },
+  );
 
   it("returns 401 when GitHub rejects the token", async () => {
     handle = mockFetch(

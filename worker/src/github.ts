@@ -218,7 +218,8 @@ interface PackArgs {
  * Turn a validated GitHub event + a list of candidate devices into one
  * descriptor per *affected* device. A device is not affected (and is
  * therefore filtered out) when:
- *   - a push carries no commits authored by that device's github_login, or
+ *   - a push carries no commits authored by that device's github_login,
+ *   - a closed PR/issue was closed by someone else (see `pushesForActor`), or
  *   - the event is a `push`/`pull_request`/`issues` action we don't handle.
  */
 export function packDescriptorsForDevices(
@@ -268,7 +269,7 @@ export function packDescriptorsForDevices(
       delta: 1,
       at,
     };
-    return devices.map((device) => ({ device, descriptor }));
+    return pushesForActor(devices, descriptor);
   }
 
   if (eventName === "issues") {
@@ -286,10 +287,25 @@ export function packDescriptorsForDevices(
       delta: 1,
       at,
     };
-    return devices.map((device) => ({ device, descriptor }));
+    return pushesForActor(devices, descriptor);
   }
 
   return [];
+}
+
+/**
+ * One push per device signed in as the event's actor. A closed PR/issue counts
+ * only for the person who closed it — the app drops `pr_closed`/`issue_closed`
+ * unless `actor` is its own user — so nobody else's device is sent the payload.
+ */
+function pushesForActor(
+  devices: readonly DeviceRow[],
+  descriptor: EventDescriptor,
+): readonly PackedPush[] {
+  const actor = descriptor.actor.toLowerCase();
+  return devices
+    .filter((device) => device.github_login.toLowerCase() === actor)
+    .map((device) => ({ device, descriptor }));
 }
 
 function countCommitsByLogin(ev: PushEvent, login: string): number {
