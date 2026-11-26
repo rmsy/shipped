@@ -7,14 +7,15 @@ table: `devices(apns_token, installation_id, github_login, ...)`.
 
 ## Endpoints
 
-| Method | Path                  | Description                                                        |
-| ------ | --------------------- | ------------------------------------------------------------------ |
-| POST   | `/device/register`    | Upsert `(token, installation_id)` rows. Auth: GitHub user token.   |
-| DELETE | `/device/:apns_token` | Idempotent unregister. Returns 204.                                |
-| POST   | `/github/webhook`     | HMAC-verified webhook. Acks fast, fans out pushes via `waitUntil`. |
+| Method | Path                  | Description                                                                                                                |
+| ------ | --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/device/register`    | Upsert `(token, installation_id)` rows for the installations the caller's GitHub user token can access; `403` if none are. |
+| DELETE | `/device/:apns_token` | Idempotent unregister. Returns 204.                                                                                        |
+| POST   | `/github/webhook`     | HMAC-verified webhook. Acks fast, fans out pushes via `waitUntil`.                                                         |
 
 Handled events: `push`, `pull_request` (action=`closed`), `issues` (action=`closed`).
-Everything else is silently ignored.
+Everything else is silently ignored. A push goes to the devices of its commit
+authors; a closed PR or issue goes only to the devices of whoever closed it.
 
 ## Schema & migrations
 

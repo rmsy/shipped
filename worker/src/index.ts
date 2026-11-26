@@ -1,15 +1,18 @@
 /**
- * Shipped Worker entrypoint. Three routes:
+ * Shipped Worker entrypoint. Routes:
  *
- *   POST   /device/register       — upsert (token, installation) rows
+ *   POST   /device/register       — upsert (token, installation) rows for the
+ *                                   installations the caller's token can access
  *   DELETE /device/:apns_token    — idempotent unregister
+ *   POST   /oauth/exchange        — GitHub OAuth code → tokens (adds the secret)
+ *   POST   /oauth/refresh         — GitHub OAuth token refresh
  *   POST   /github/webhook        — HMAC-verified relay → silent APNs pushes
  *
  * We ack the webhook immediately and fan out pushes via `ctx.waitUntil`
  * so GitHub's 10s ack budget is never in danger.
  */
 
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { z } from "zod";
 
 import type { Env } from "./env";
@@ -24,6 +27,11 @@ import {
   packDescriptorsForDevices,
   verifyWebhookSignature,
 } from "./github";
+import {
+  fetchAccessibleInstallationIds,
+  fetchUserLogin,
+  type GitHubFailureReason,
+} from "./github-api";
 import { buildSilentPushPayload, sendSilentPush } from "./apns";
 import { handleExchange, handleRefresh } from "./oauth";
 import { requireAppCheck } from "./app-check";
@@ -50,6 +58,12 @@ app.onError((err, c) => {
 });
 
 // /device/register ----------------------------------------------------------
+
+function githubFailure(c: Context<HonoEnv>, reason: GitHubFailureReason) {
+  return reason === "unauthorized"
+    ? c.json({ error: "github_unauthorized" }, 401)
+    : c.json({ error: "github_upstream" }, 502);
+}
 
 const registerBodySchema = z.object({
   apns_token: z
@@ -83,31 +97,28 @@ app.post("/device/register", async (c) => {
     return c.json({ error: "bad_request", issues: parsed.error.issues }, 400);
   }
 
-  // Resolve github_login via the caller's user token.
-  const userRes = await fetch("https://api.github.com/user", {
-    headers: {
-      authorization: `Bearer ${userToken}`,
-      accept: "application/vnd.github+json",
-      "user-agent": "shipped-worker",
-    },
-  });
-  if (userRes.status === 401 || userRes.status === 403) {
-    return c.json({ error: "github_unauthorized" }, 401);
+  // Resolve the caller's login and the installations their token can access.
+  // The client's `installation_ids` are a request, not a fact: registering a
+  // device on an installation makes it a recipient of that installation's
+  // events, so only ids GitHub confirms for this user are stored.
+  const [login, accessible] = await Promise.all([
+    fetchUserLogin(userToken),
+    fetchAccessibleInstallationIds(userToken),
+  ]);
+  if (!login.ok) return githubFailure(c, login.reason);
+  if (!accessible.ok) return githubFailure(c, accessible.reason);
+  const githubLogin = login.data;
+
+  const installationIds = parsed.data.installation_ids.filter((id) =>
+    accessible.data.has(id),
+  );
+  if (installationIds.length === 0) {
+    return c.json({ error: "installation_forbidden" }, 403);
   }
-  if (!userRes.ok) {
-    return c.json({ error: "github_upstream" }, 502);
-  }
-  const userJson: unknown = await userRes.json();
-  const userSchema = z.object({ login: z.string().min(1) }).passthrough();
-  const userParsed = userSchema.safeParse(userJson);
-  if (!userParsed.success) {
-    return c.json({ error: "github_upstream" }, 502);
-  }
-  const githubLogin = userParsed.data.login;
 
   const bundleId = parsed.data.bundle_id ?? c.env.APNS_BUNDLE_ID;
   await Promise.all(
-    parsed.data.installation_ids.map((installationId) =>
+    installationIds.map((installationId) =>
       registerDevice(c.env.DB, {
         apnsToken: parsed.data.apns_token,
         githubLogin,
@@ -122,7 +133,7 @@ app.post("/device/register", async (c) => {
     {
       ok: true,
       github_login: githubLogin,
-      installations: parsed.data.installation_ids,
+      installations: installationIds,
     },
     200,
   );
