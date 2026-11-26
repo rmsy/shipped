@@ -143,6 +143,16 @@ describe("POST /device/register", () => {
     expect(await findByInstallation(env.DB, 9)).toHaveLength(0);
   });
 
+  it("registers a repeated installation id once", async () => {
+    handle = mockFetch(appCheckJwksHandler(githubMock([7])));
+
+    const res = await register([7, 7]);
+
+    expect(res.status).toBe(200);
+    const body = await res.json<{ installations: number[] }>();
+    expect(body.installations).toEqual([7]);
+  });
+
   it("returns 403 and stores nothing when no requested installation is accessible", async () => {
     handle = mockFetch(appCheckJwksHandler(githubMock([7])));
 
@@ -173,8 +183,30 @@ describe("POST /device/register", () => {
       () => new Response(JSON.stringify({ nope: true }), { status: 200 }),
     ],
     ["a non-JSON body", () => new Response("<html>", { status: 200 })],
+    [
+      "a primary rate limit",
+      () =>
+        new Response("rate limited", {
+          status: 403,
+          headers: { "x-ratelimit-remaining": "0" },
+        }),
+    ],
+    [
+      "a secondary rate limit",
+      () =>
+        new Response("slow down", {
+          status: 403,
+          headers: { "retry-after": "60" },
+        }),
+    ],
+    [
+      "a network failure",
+      () => {
+        throw new TypeError("network down");
+      },
+    ],
   ])(
-    "returns 502 and stores nothing when the installations lookup returns %s",
+    "returns 502 and stores nothing when the installations lookup hits %s",
     async (_label, installations) => {
       handle = mockFetch(appCheckJwksHandler(githubMock(installations)));
 

@@ -109,8 +109,8 @@ app.post("/device/register", async (c) => {
   if (!accessible.ok) return githubFailure(c, accessible.reason);
   const githubLogin = login.data;
 
-  const installationIds = parsed.data.installation_ids.filter((id) =>
-    accessible.data.has(id),
+  const installationIds = [...new Set(parsed.data.installation_ids)].filter(
+    (id) => accessible.data.has(id),
   );
   if (installationIds.length === 0) {
     return c.json({ error: "installation_forbidden" }, 403);
