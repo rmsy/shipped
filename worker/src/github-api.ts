@@ -47,30 +47,46 @@ export async function fetchAccessibleInstallationIds(
 
 /**
  * GET `path` as the user and validate the body. `unauthorized` means GitHub
- * rejected the token (401/403); `upstream` covers every other failure,
- * including a body that doesn't match `schema`.
+ * rejected the token (401, or a 403 that isn't a rate limit); `upstream`
+ * covers every other failure: GitHub unreachable, rate-limited, erroring, or
+ * returning a body that doesn't match `schema`.
  */
 async function githubUserGet<T>(
   userToken: string,
   path: string,
   schema: z.ZodType<T>,
 ): Promise<GitHubResult<T>> {
-  const res = await fetch(`https://api.github.com${path}`, {
-    headers: {
-      authorization: `Bearer ${userToken}`,
-      accept: "application/vnd.github+json",
-      "user-agent": "shipped-worker",
-    },
-  });
-  if (res.status === 401 || res.status === 403) {
+  const upstream = { ok: false, reason: "upstream" } as const;
+  let res: Response;
+  try {
+    res = await fetch(`https://api.github.com${path}`, {
+      headers: {
+        authorization: `Bearer ${userToken}`,
+        accept: "application/vnd.github+json",
+        "user-agent": "shipped-worker",
+      },
+    });
+  } catch {
+    return upstream;
+  }
+  if (res.status === 401 || (res.status === 403 && !isRateLimited(res))) {
     return { ok: false, reason: "unauthorized" };
   }
   if (!res.ok) {
-    return { ok: false, reason: "upstream" };
+    return upstream;
   }
   // A non-JSON body becomes `undefined`, which no schema here accepts.
   const parsed = schema.safeParse(await res.json().catch(() => undefined));
-  return parsed.success
-    ? { ok: true, data: parsed.data }
-    : { ok: false, reason: "upstream" };
+  return parsed.success ? { ok: true, data: parsed.data } : upstream;
+}
+
+/**
+ * GitHub answers rate limits with 403 as well as 429. The token is still
+ * good, so those must not be reported as `unauthorized`.
+ */
+function isRateLimited(res: Response): boolean {
+  return (
+    res.headers.get("x-ratelimit-remaining") === "0" ||
+    res.headers.has("retry-after")
+  );
 }
