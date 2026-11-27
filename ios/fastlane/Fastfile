@@ -68,10 +68,11 @@ platform :ios do
     #   destination: "generic/platform=iOS Simulator"
     # )
     # `sh` runs from the fastlane/ subdir, so the project path is one level up.
-    # Pinning to iPhone 17,OS=26.4.1 (the newest sim present on the dev box).
-    # Adjust `SHIPPED_TEST_DESTINATION` in the environment if the sim set differs.
+    # Every checkout tests on its own simulator (scripts/ios-sim.sh), so runs in
+    # separate worktrees don't share a device. CI has no such simulator and
+    # names its destination in `SHIPPED_TEST_DESTINATION`.
     destination = ENV["SHIPPED_TEST_DESTINATION"] ||
-                  "platform=iOS Simulator,name=iPhone 17,OS=26.4.1"
+                  "platform=iOS Simulator,id=#{sh('../../scripts/ios-sim.sh', log: false).lines.last.strip}"
     # 1. Build the main app + all extensions so app-target-only compile errors
     #    surface here rather than when the human opens Xcode. Signing is
     #    disabled so this step doesn't depend on provisioning profiles.
