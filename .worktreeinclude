@@ -1,0 +1,5 @@
+# Gitignored files that Claude copies from the primary checkout into each new
+# worktree. Anything gitignored but not listed here stays behind.
+.claude/settings.local.json
+ios/.sentryclirc
+worker/.wrangler/
