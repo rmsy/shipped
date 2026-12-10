@@ -2,13 +2,18 @@
 # SessionStart: get a newly created worktree ready to work in.
 #
 # Claude creates the worktree and copies the files listed in .worktreeinclude.
-# This installs what a fresh checkout still lacks, then sets the issue the
-# branch is named after to In Progress on the project board.
+# This installs what a fresh checkout still lacks and creates the worktree's
+# own simulator.
 #
 # Does nothing in the primary checkout, and nothing once a worktree is set up.
 # Never blocks the session: a failed step is reported to Claude, and setup is
 # tried again on the next start.
-cd "$CLAUDE_PROJECT_DIR" || exit 0
+#
+# $CLAUDE_PROJECT_DIR is the main checkout even when the session is in a
+# worktree, so the directory comes from the hook input's cwd.
+cwd=$(jq -r '.cwd // empty' 2>/dev/null)
+cd "${cwd:-$PWD}" || exit 0
+cd "$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
 
 git_dir=$(git rev-parse --absolute-git-dir 2>/dev/null) || exit 0
 common_dir=$(git rev-parse --path-format=absolute --git-common-dir)
@@ -26,17 +31,15 @@ step 'pnpm install'
 # The Xcode project is generated and gitignored, so a new worktree has none.
 step 'cd ios && bundle install && xcodegen'
 scripts/ios-sim.sh --prune >>"$log" 2>&1
+step 'scripts/ios-sim.sh'
 
 if [ ${#failed[@]} -eq 0 ]; then
   touch "$marker"
-  echo "Worktree set up: dependencies installed, Xcode project generated."
+  echo "Worktree set up: dependencies installed, Xcode project generated, simulator ready."
 else
   echo "Worktree setup is incomplete. These steps failed (log: $log):"
   printf -- '- %s\n' "${failed[@]}"
   echo "Run them by hand before verifying anything."
 fi
 
-# Last, and never failing, so GitHub being unreachable can't hold anything up.
-scripts/issue-start.sh 2>>"$log" ||
-  echo "Project board not updated; the user can run: pnpm issue:start <number>"
 exit 0

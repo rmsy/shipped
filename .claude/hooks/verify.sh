@@ -4,8 +4,19 @@
 #
 # Swift isn't checked here: an Xcode build takes minutes. Run `pnpm ios:test`
 # as part of verifying an iOS change.
-[ "$(jq -r '.stop_hook_active')" = "true" ] && exit 0
-cd "$CLAUDE_PROJECT_DIR" || exit 0
+#
+# $CLAUDE_PROJECT_DIR is the main checkout even when the session is editing a
+# worktree, so the directory comes from the hook input's cwd.
+input=$(cat)
+[ "$(jq -r '.stop_hook_active' <<<"$input")" = "true" ] && exit 0
+
+cwd=$(jq -r '.cwd // empty' <<<"$input")
+[ -n "$cwd" ] || cwd=$PWD
+root=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null) || exit 0
+cd "$root" || exit 0
+
+# Nothing to run until this checkout is installed.
+[ -d node_modules ] || exit 0
 
 git status --porcelain --untracked-files=all -- worker | grep -q '\.ts$' || exit 0
 
