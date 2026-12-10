@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Says which CI jobs a pull request needs, from the paths it changes: one path
+# per NUL-terminated record on stdin, as `git diff --name-only -z` writes them.
+# Lists the paths on stderr and prints two lines for $GITHUB_OUTPUT, the most
+# that any one path needs:
+#
+# node=full|format|none
+#   full: install, format check, lint, typecheck, build, tests.
+#   format: the format check alone, for Markdown and prettier's own settings.
+#   none: no node job.
+# ios=true|false
+#   Whether the iOS job (a macOS runner) builds the app and runs its tests.
+#
+# Any path not named below, or no paths at all, runs everything. A change
+# skips a job only when every path it changes is known not to need it.
+#
+# Tested by ci-changes.test.sh, which CI runs before using this.
+set -euo pipefail
+
+node_levels=(none format full)
+node=0
+ios=false
+count=0
+needs_node() {
+	local i
+	for i in "${!node_levels[@]}"; do
+		if [ "${node_levels[$i]}" = "$1" ] && [ "$i" -gt "$node" ]; then node=$i; fi
+	done
+}
+needs_all() {
+	needs_node full
+	ios=true
+}
+while IFS= read -r -d '' path; do
+	echo "$path" >&2
+	count=$((count + 1))
+	case "$path" in
+	# Prettier skips these (.prettierignore), and no job reads them. The
+	# Changed files job runs its own scripts itself.
+	.claude/* | CLAUDE.md | .worktreeinclude) ;;
+	scripts/ci-changes.sh | scripts/ci-changes.test.sh | scripts/check-personal-paths.sh) ;;
+	# Prettier ignores ios/, so its Markdown is read by nothing.
+	ios/*.md) ;;
+	# The iOS job reads ios/ and nothing else, except the simulator script the
+	# test lane calls.
+	ios/* | scripts/ios-sim.sh) ios=true ;;
+	# Markdown outside ios/: only the format check reads it.
+	*.md) needs_node format ;;
+	# Prettier reads .gitignore as well as its own ignore file.
+	.prettierignore | .gitignore) needs_node format ;;
+	worker/*) needs_node full ;;
+	*) needs_all ;;
+	esac
+done
+[ "$count" -gt 0 ] || needs_all
+
+echo "node=${node_levels[$node]}"
+echo "ios=$ios"

@@ -33,6 +33,6 @@ for the per-package quickstarts.
 
 ## Design doc
 
-See `/Users/isaac/.claude-personal/plans/i-want-to-create-misty-sparkle.md` for the
+See `~/.claude-personal/plans/i-want-to-create-misty-sparkle.md` on Isaac's Mac for the
 full technical design (context, architecture, per-phase plan, verification, and open
 risks).

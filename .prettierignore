@@ -1,5 +1,4 @@
 node_modules
-.claude/worktrees
 .pnpm-store
 dist
 build
@@ -9,3 +8,8 @@ pnpm-lock.yaml
 ios
 *.xcodeproj
 DerivedData
+
+# Claude Code's own files, kept as written. A change that touches only
+# these skips CI; keep scripts/ci-changes.sh in step.
+/.claude/
+/CLAUDE.md
