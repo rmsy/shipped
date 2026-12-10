@@ -3,7 +3,8 @@
 # device (they would collide, and every worktree installs the same bundle ID).
 #
 #   scripts/ios-sim.sh           print this checkout's simulator UDID, creating
-#                                the simulator if it doesn't exist yet
+#                                the simulator if it doesn't exist yet and
+#                                slimming it with simslim when installed
 #   scripts/ios-sim.sh --prune   delete the simulators of worktrees that are gone
 set -euo pipefail
 
@@ -27,9 +28,20 @@ if [ "${1:-}" = "--prune" ]; then
   exit 0
 fi
 
-name="$prefix$(basename "$(git rev-parse --show-toplevel)")"
+root=$(git rev-parse --show-toplevel)
+name="$prefix$(basename "$root")"
 
 udid=$(our_simulators | awk -v name="$name" '$2 == name && !found { print $1; found = 1 }')
-# With no runtime named, simctl picks the newest one the device type supports.
-[ -n "$udid" ] || udid=$(xcrun simctl create "$name" com.apple.CoreSimulator.SimDeviceType.iPhone-17)
+if [ -z "$udid" ]; then
+  # With no runtime named, simctl picks the newest one the device type supports.
+  udid=$(xcrun simctl create "$name" com.apple.CoreSimulator.SimDeviceType.iPhone-17)
+  # Slim it before its first boot, so several fit in memory at once. It stays
+  # shut down. Optional: without simslim the simulator is simply stock.
+  if command -v simslim >/dev/null; then
+    simslim on "$udid" --preserve-boot-state --profile "$root/ios/simslim.json" >&2 ||
+      echo "simslim could not slim $name; it runs stock." >&2
+  else
+    echo "simslim is not installed, so $name runs stock: brew install mobai-app/tap/simslim" >&2
+  fi
+fi
 echo "$udid"

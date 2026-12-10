@@ -1,0 +1,6 @@
+{
+  "name": "shipped",
+  "description": "Per-worktree simulators. Keeps Screen Time (Family Controls) and silent push.",
+  "except": ["family"],
+  "keep": ["com.apple.apsd"]
+}
