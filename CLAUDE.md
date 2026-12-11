@@ -100,16 +100,15 @@ For every ticket, in order:
    - Anything visible: run the app in this worktree's simulator and look at it.
    - If a change depends on real Screen Time shielding and couldn't be checked on a
      device, say so in the pull request.
-5. **Simplify**: run `/simplify` on the diff, then verify again.
-6. **Review**: run `/code-review high` on the diff. Sort each finding into one of
-   three:
+5. **Simplify**: run `/simplify` on the diff, then verify again. Skip it for a tiny
+   change (see "How much review" below).
+6. **Review**: run `/code-review` on the diff at the level "How much review" gives.
+   Sort each finding into one of three:
    - a real defect in your change: fix it, then verify again;
    - a real defect you cannot fix here (in code outside your "Owns" paths, or too
      large): it becomes a follow-up issue in step 8;
    - uncertain, or you believe it is wrong: do not act on it and do not file it. List
      it in the pull request description with one line on why, for Isaac to rule on.
-
-   Do not skip this step because the change looks small.
 
 7. **Commit and rebase**: commit, `git fetch --prune origin`, `git rebase origin/main`,
    then verify again. If new commits came in, run `pnpm install` first, and
@@ -133,6 +132,28 @@ For every ticket, in order:
     PushNotification tool, for example "Ticket 12: PR #57 is green and ready for
     review". Then stop. Isaac reviews and merges. If you stopped early at any step,
     notify him of that instead, leading with what is blocking.
+
+### How much review
+
+Match `/simplify` and `/code-review` to the change, and say in the pull request which
+level you chose and why.
+
+- **Tiny changes** (comments, docs or other changes with no logic, under about 20
+  lines): skip `/simplify`, and run `/code-review low` or skip it.
+- **Normal tickets**: run `/simplify`, then `/code-review medium`.
+- **Risky areas**: `/code-review high`. In Shipped these are:
+  - Screen Time shielding and unshielding: the `ShieldAction`, `ShieldConfig` and
+    `DeviceActivityMonitor` extensions, the daily reset, and anything that decides
+    whether the goal is met;
+  - the webhook to push path: webhook signature checks, the event descriptor, APNs
+    sending, and how the device applies a descriptor or reconciles counts;
+  - auth and device registration: GitHub OAuth, tokens, App Check and the
+    installation checks on `/device/register`;
+  - the production database's schema and migrations;
+  - signing, entitlements and the release configuration in `ios/project.yml`;
+  - payments and in-app purchases, once there are any.
+- **Docs**: a substantive doc change gets at least `/code-review medium`. Only a
+  minimal doc edit gets `low`.
 
 In your final message, list the pull request, what the code review found, the
 follow-up issues you filed (or say there were none), and anything Isaac needs to do by
