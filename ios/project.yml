@@ -90,8 +90,6 @@ targets:
       - package: Firebase
         product: FirebaseAnalytics
       - package: Firebase
-        product: FirebaseCrashlytics
-      - package: Firebase
         product: FirebasePerformance
       - package: Firebase
         product: FirebaseRemoteConfig
@@ -142,23 +140,20 @@ targets:
           if [ "${CONFIGURATION}" != "Release" ]; then
             exit 0
           fi
-          if which sentry-cli >/dev/null; then
-            export SENTRY_ORG=moore-media
-            export SENTRY_PROJECT=shipped
-            ERROR=$(sentry-cli debug-files upload --include-sources "$DWARF_DSYM_FOLDER_PATH" 2>&1 >/dev/null)
-            if [ ! $? -eq 0 ]; then
-              echo "warning: sentry-cli - $ERROR"
-            fi
-          else
-            echo "warning: sentry-cli not installed, download from https://github.com/getsentry/sentry-cli/releases"
+          # Sentry is the only crash reporter, so an archive without
+          # uploaded symbols would ship crashes nobody can read: fail loudly.
+          # Xcode's script PATH leaves out Homebrew, so add it.
+          export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+          if ! which sentry-cli >/dev/null; then
+            echo "error: sentry-cli not installed (brew install getsentry/tools/sentry-cli)"
+            exit 1
           fi
-      - name: Upload Crashlytics dSYMs
-        runOnlyWhenInstalling: false
-        inputFiles:
-          - $(DWARF_DSYM_FOLDER_PATH)/$(DWARF_DSYM_FILE_NAME)/Contents/Resources/DWARF/$(EXECUTABLE_NAME)
-          - $(SRCROOT)/Shipped/GoogleService-Info.plist
-        script: |
-          "${BUILD_DIR%/Build/*}/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run" -gsp "${SRCROOT}/Shipped/GoogleService-Info.plist"
+          export SENTRY_ORG=moore-media
+          export SENTRY_PROJECT=shipped
+          if ! ERROR=$(sentry-cli debug-files upload --include-sources "$DWARF_DSYM_FOLDER_PATH" 2>&1 >/dev/null); then
+            echo "error: sentry-cli - $ERROR"
+            exit 1
+          fi
 
   # -------------------------------------------------------------------------
   # ShieldConfiguration extension — renders the shielded-app UI with live
