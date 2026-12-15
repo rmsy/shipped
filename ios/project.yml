@@ -136,6 +136,9 @@ targets:
           UIApplicationSupportsMultipleScenes: false
         NSFamilyControlsUsageDescription: "Shipped uses Screen Time controls to shield distracting apps until you hit your daily GitHub goal."
         NSUserTrackingUsageDescription: "Shipped does not track you across other apps."
+        # Only Apple's own encryption (HTTPS, CryptoKit), so TestFlight and
+        # App Store builds skip the export compliance question.
+        ITSAppUsesNonExemptEncryption: false
     entitlements:
       path: Shipped/Shipped.entitlements
       properties:
