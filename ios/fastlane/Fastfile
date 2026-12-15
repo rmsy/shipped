@@ -13,6 +13,20 @@ APP_IDENTIFIERS = %w[
   me.isaacmoore.shipped.notificationservice
 ].freeze
 
+# What each App Store profile must carry for the Release build to sign and
+# work: Family Controls (Distribution) on the app and the three Screen Time
+# extensions (Apple approves it per App ID), production push where
+# project.yml sets aps-environment.
+FAMILY_CONTROLS = { "com.apple.developer.family-controls" => true }.freeze
+PRODUCTION_PUSH = { "aps-environment" => "production" }.freeze
+REQUIRED_APPSTORE_ENTITLEMENTS = {
+  "me.isaacmoore.shipped" => FAMILY_CONTROLS.merge(PRODUCTION_PUSH),
+  "me.isaacmoore.shipped.shieldconfig" => FAMILY_CONTROLS,
+  "me.isaacmoore.shipped.shieldaction" => FAMILY_CONTROLS,
+  "me.isaacmoore.shipped.deviceactivity" => FAMILY_CONTROLS,
+  "me.isaacmoore.shipped.notificationservice" => PRODUCTION_PUSH,
+}.freeze
+
 XCODE_PROJECT = "Shipped.xcodeproj"
 SCHEME = "Shipped"
 
@@ -31,6 +45,26 @@ def asc_api_key
   )
 end
 
+# Stops before a long archive if an App Store profile from match lacks an
+# entitlement in REQUIRED_APPSTORE_ENTITLEMENTS. Without this the mismatch
+# shows up only as a codesign error at export, or as a build that installs
+# but never shields.
+def verify_appstore_profiles!
+  missing = REQUIRED_APPSTORE_ENTITLEMENTS.flat_map do |id, required|
+    env = Match::Utils.environment_variable_name_profile_path(app_identifier: id, type: "appstore")
+    entitlements = FastlaneCore::ProvisioningProfile.parse(ENV.fetch(env)).fetch("Entitlements", {})
+    required.reject { |key, value| entitlements[key] == value }
+            .map { |key, value| "#{id}: #{key} is #{entitlements[key].inspect}, needs #{value.inspect}" }
+  end
+  return if missing.empty?
+
+  UI.user_error!(
+    "App Store profiles are missing entitlements:\n  #{missing.join("\n  ")}\n" \
+    "Enable them on the App IDs in the Apple Developer portal, then run " \
+    "`bundle exec fastlane regen_profiles type:appstore`.",
+  )
+end
+
 platform :ios do
   desc "First-time setup: fetch dev certs/profiles for all 5 bundle IDs."
   lane :setup do
@@ -44,15 +78,15 @@ platform :ios do
     match(type: "appstore", app_identifier: APP_IDENTIFIERS, readonly: true, api_key: key)
   end
 
-  desc "Regenerate dev profiles (run after editing capabilities on App IDs)."
-  lane :regen_profiles do
-    match(
-      type: "development",
-      app_identifier: APP_IDENTIFIERS,
-      readonly: false,
-      force: true,
-      api_key: asc_api_key,
-    )
+  desc "Regenerate profiles (run after editing capabilities on App IDs)."
+  desc "Pass type:development or type:appstore to regenerate only one kind."
+  desc "Creates the distribution certificate too, the first time it runs."
+  lane :regen_profiles do |options|
+    key = asc_api_key
+    types = options[:type] ? [options[:type]] : %w[development appstore]
+    types.each do |type|
+      match(type: type, app_identifier: APP_IDENTIFIERS, readonly: false, force: true, api_key: key)
+    end
   end
 
   desc "Run SharedKitTests."
@@ -92,14 +126,21 @@ platform :ios do
     )
   end
 
-  desc "Build + upload to TestFlight."
+  desc "Build Release, signed for the App Store, and upload it to TestFlight."
   lane :beta do
     key = asc_api_key
     match(type: "appstore", app_identifier: APP_IDENTIFIERS, readonly: true, api_key: key)
+    verify_appstore_profiles!
+    # TestFlight rejects a build number it has seen, in any version, so count
+    # on from the latest upload. Every Info.plist reads CURRENT_PROJECT_VERSION
+    # (project.yml), so one setting numbers the app and its extensions alike.
+    build_number = latest_testflight_build_number(api_key: key, initial_build_number: 0).to_i + 1
     build_app(
       project: XCODE_PROJECT,
       scheme: SCHEME,
-      export_method: "app-store"
+      configuration: "Release",
+      export_method: "app-store",
+      xcargs: "CURRENT_PROJECT_VERSION=#{build_number}",
     )
     upload_to_testflight(skip_waiting_for_build_processing: true, api_key: key)
   end

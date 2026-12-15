@@ -1,9 +1,13 @@
 # project.yml — xcodegen spec for the Shipped iOS workspace.
 #
-# Replace N6KVBQWA3D with your Apple Developer Team ID before running
-# `xcodegen`. Provisioning profiles are sourced from fastlane match; adjust the
-# PROVISIONING_PROFILE_SPECIFIER values once `match development` has generated
-# profiles for each of the 5 bundle IDs.
+# Team N6KVBQWA3D. Signing is manual and comes from fastlane match
+# (rmsy/shipped-certificates): Debug signs with the `match Development`
+# profiles and Apple Development, Release with the `match AppStore` profiles
+# and Apple Distribution. See "Signing" in README.md.
+#
+# The build number is $(CURRENT_PROJECT_VERSION) in every Info.plist (an
+# extension's must match its app's). It is 1 for local builds; the `beta` lane
+# overrides it with the latest TestFlight build plus one.
 
 name: Shipped
 options:
@@ -33,6 +37,7 @@ settings:
     SWIFT_VERSION: "5.9"
     IPHONEOS_DEPLOYMENT_TARGET: "16.0"
     CODE_SIGN_STYLE: Manual
+    CURRENT_PROJECT_VERSION: "1"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     SWIFT_STRICT_CONCURRENCY: targeted
     CLANG_ENABLE_MODULES: YES
@@ -42,11 +47,16 @@ settings:
     SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
     SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
   configs:
+    # Each signed target sets its own identity and match profile in its
+    # `configs`: xcodegen's app preset sets CODE_SIGN_IDENTITY at target
+    # level, which would override a value here.
     Debug:
       SWIFT_OPTIMIZATION_LEVEL: "-Onone"
       SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+      APS_ENVIRONMENT: development
     Release:
       SWIFT_OPTIMIZATION_LEVEL: "-O"
+      APS_ENVIRONMENT: production
 
 # ---------------------------------------------------------------------------
 # Shared framework — statically linked into every app/extension target.
@@ -102,7 +112,7 @@ targets:
       properties:
         CFBundleDisplayName: Shipped
         CFBundleShortVersionString: "0.1.0"
-        CFBundleVersion: "1"
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UIBackgroundModes:
           - remote-notification
@@ -117,7 +127,7 @@ targets:
     entitlements:
       path: Shipped/Shipped.entitlements
       properties:
-        aps-environment: development
+        aps-environment: $(APS_ENVIRONMENT)
         com.apple.developer.family-controls: true
         com.apple.security.application-groups:
           - group.me.isaacmoore.shipped
@@ -127,10 +137,15 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: me.isaacmoore.shipped
         PRODUCT_NAME: Shipped
-        PROVISIONING_PROFILE_SPECIFIER: match Development me.isaacmoore.shipped
-        CODE_SIGN_IDENTITY: "Apple Development"
         ASSETCATALOG_COMPILER_APPICON_NAME: Icon
         DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+      configs:
+        Debug:
+          PROVISIONING_PROFILE_SPECIFIER: match Development me.isaacmoore.shipped
+          CODE_SIGN_IDENTITY: "Apple Development"
+        Release:
+          PROVISIONING_PROFILE_SPECIFIER: match AppStore me.isaacmoore.shipped
+          CODE_SIGN_IDENTITY: "Apple Distribution"
     postBuildScripts:
       - name: Upload Debug Symbols to Sentry
         runOnlyWhenInstalling: true
@@ -172,7 +187,7 @@ targets:
       properties:
         CFBundleDisplayName: Shipped Shield
         CFBundleShortVersionString: "0.1.0"
-        CFBundleVersion: "1"
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.ManagedSettingsUI.shield-configuration-service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShieldConfigurationExtension
@@ -186,8 +201,13 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: me.isaacmoore.shipped.shieldconfig
         PRODUCT_NAME: ShieldConfig
-        PROVISIONING_PROFILE_SPECIFIER: match Development me.isaacmoore.shipped.shieldconfig
-        CODE_SIGN_IDENTITY: "Apple Development"
+      configs:
+        Debug:
+          PROVISIONING_PROFILE_SPECIFIER: match Development me.isaacmoore.shipped.shieldconfig
+          CODE_SIGN_IDENTITY: "Apple Development"
+        Release:
+          PROVISIONING_PROFILE_SPECIFIER: match AppStore me.isaacmoore.shipped.shieldconfig
+          CODE_SIGN_IDENTITY: "Apple Distribution"
 
   # -------------------------------------------------------------------------
   # ShieldAction extension — on-tap re-check via Reconciler; unshields or
@@ -206,7 +226,7 @@ targets:
       properties:
         CFBundleDisplayName: Shipped ShieldAction
         CFBundleShortVersionString: "0.1.0"
-        CFBundleVersion: "1"
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.ManagedSettings.shield-action-service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShieldActionExtension
@@ -222,8 +242,13 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: me.isaacmoore.shipped.shieldaction
         PRODUCT_NAME: ShieldAction
-        PROVISIONING_PROFILE_SPECIFIER: match Development me.isaacmoore.shipped.shieldaction
-        CODE_SIGN_IDENTITY: "Apple Development"
+      configs:
+        Debug:
+          PROVISIONING_PROFILE_SPECIFIER: match Development me.isaacmoore.shipped.shieldaction
+          CODE_SIGN_IDENTITY: "Apple Development"
+        Release:
+          PROVISIONING_PROFILE_SPECIFIER: match AppStore me.isaacmoore.shipped.shieldaction
+          CODE_SIGN_IDENTITY: "Apple Distribution"
 
   # -------------------------------------------------------------------------
   # DeviceActivityMonitor extension — fires on the daily reset boundary.
@@ -241,7 +266,7 @@ targets:
       properties:
         CFBundleDisplayName: Shipped DeviceActivityMonitor
         CFBundleShortVersionString: "0.1.0"
-        CFBundleVersion: "1"
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.deviceactivity.monitor-extension
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).DeviceActivityMonitorExtension
@@ -255,8 +280,13 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: me.isaacmoore.shipped.deviceactivity
         PRODUCT_NAME: DeviceActivityMonitor
-        PROVISIONING_PROFILE_SPECIFIER: match Development me.isaacmoore.shipped.deviceactivity
-        CODE_SIGN_IDENTITY: "Apple Development"
+      configs:
+        Debug:
+          PROVISIONING_PROFILE_SPECIFIER: match Development me.isaacmoore.shipped.deviceactivity
+          CODE_SIGN_IDENTITY: "Apple Development"
+        Release:
+          PROVISIONING_PROFILE_SPECIFIER: match AppStore me.isaacmoore.shipped.deviceactivity
+          CODE_SIGN_IDENTITY: "Apple Distribution"
 
   # -------------------------------------------------------------------------
   # NotificationService extension — silent-push content handler. Included for
@@ -276,14 +306,14 @@ targets:
       properties:
         CFBundleDisplayName: Shipped NotificationService
         CFBundleShortVersionString: "0.1.0"
-        CFBundleVersion: "1"
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.usernotifications.service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
     entitlements:
       path: Extensions/NotificationService/NotificationService.entitlements
       properties:
-        aps-environment: development
+        aps-environment: $(APS_ENVIRONMENT)
         com.apple.security.application-groups:
           - group.me.isaacmoore.shipped
         keychain-access-groups:
@@ -292,8 +322,13 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: me.isaacmoore.shipped.notificationservice
         PRODUCT_NAME: NotificationService
-        PROVISIONING_PROFILE_SPECIFIER: match Development me.isaacmoore.shipped.notificationservice
-        CODE_SIGN_IDENTITY: "Apple Development"
+      configs:
+        Debug:
+          PROVISIONING_PROFILE_SPECIFIER: match Development me.isaacmoore.shipped.notificationservice
+          CODE_SIGN_IDENTITY: "Apple Development"
+        Release:
+          PROVISIONING_PROFILE_SPECIFIER: match AppStore me.isaacmoore.shipped.notificationservice
+          CODE_SIGN_IDENTITY: "Apple Distribution"
 
   # -------------------------------------------------------------------------
   # XCTest target for SharedKit — pure unit tests, no host app needed.

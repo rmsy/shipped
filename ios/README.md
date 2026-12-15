@@ -19,8 +19,10 @@ place, preserving the on-disk source layout.
 
 ## Apple setup checklist
 
-The **Family Controls (Distribution)** entitlement is approved for
-`me.isaacmoore.shipped`.
+The **Family Controls (Distribution)** entitlement is approved. Apple grants
+it per App ID, so the app and the three Screen Time extensions
+(`shieldconfig`, `shieldaction`, `deviceactivity`) each need it. `fastlane
+beta` stops if an App Store profile lacks it.
 
 1. Generate an **APNs auth key** (`.p8`) in App Store Connect → Keys. Re-use
    the same key in the Cloudflare Worker (`APNS_AUTH_KEY_P8`).
@@ -29,6 +31,44 @@ The **Family Controls (Distribution)** entitlement is approved for
 3. Enable **Push Notifications**, **Family Controls**, and **Keychain
    Sharing** capabilities on the relevant app IDs (the entitlement files in
    this repo declare them; the Apple Developer portal needs the same flags).
+
+## Signing
+
+Signing is manual, from fastlane match (`rmsy/shipped-certificates`), set per
+configuration in `project.yml`:
+
+| Configuration | Profiles | Identity | `aps-environment` |
+| ------------- | -------- | -------- | ----------------- |
+| Debug | `match Development <bundle ID>` | Apple Development | `development` |
+| Release | `match AppStore <bundle ID>` | Apple Distribution | `production` |
+
+After changing a capability on an App ID, regenerate its profiles with
+`bundle exec fastlane regen_profiles` (both kinds), or pass
+`type:development` or `type:appstore` for one kind.
+
+## Releasing to TestFlight
+
+Needs the App Store Connect API key in `ASC_KEY_ID`, `ASC_ISSUER_ID` and
+`ASC_KEY_FILEPATH`, `sentry-cli` signed in (Release uploads its symbols to
+Sentry and fails without them), and the app's record in App Store Connect.
+
+```sh
+cd ios
+xcodegen
+bundle exec fastlane regen_profiles type:appstore   # first time only: creates the distribution certificate and App Store profiles
+bundle exec fastlane beta
+```
+
+`beta` fetches the App Store profiles, checks that they carry Family Controls
+and production push, sets the build number to the latest TestFlight build plus
+one, archives Release and uploads it. Then install it from TestFlight and run
+the device checks on it.
+
+A Release build registers a production push token. Until the Worker routes
+each device by its push environment (#90), it sends to Apple's sandbox host
+only, so a TestFlight build gets no pushes and its device row is deleted on
+the first one. It still unlocks by reconciling, on opening the app or tapping
+the shield.
 
 ## Running tests
 
