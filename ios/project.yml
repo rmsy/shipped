@@ -5,9 +5,11 @@
 # profiles and Apple Development, Release with the `match AppStore` profiles
 # and Apple Distribution. See "Signing" in README.md.
 #
-# The build number is $(CURRENT_PROJECT_VERSION) in every Info.plist (an
-# extension's must match its app's). It is 1 for local builds; the `beta` lane
-# overrides it with the latest TestFlight build plus one.
+# The version is $(MARKETING_VERSION) and the build number
+# $(CURRENT_PROJECT_VERSION) in every Info.plist, generated ones included
+# (an extension's must match its app's). The build number is 1 for local
+# builds; the `beta` lane overrides it with the latest TestFlight build plus
+# one.
 
 name: Shipped
 options:
@@ -38,6 +40,7 @@ settings:
     IPHONEOS_DEPLOYMENT_TARGET: "16.0"
     CODE_SIGN_STYLE: Manual
     CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "0.1.0"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     SWIFT_STRICT_CONCURRENCY: targeted
     CLANG_ENABLE_MODULES: YES
@@ -111,9 +114,18 @@ targets:
       path: Shipped/Info.plist
       properties:
         CFBundleDisplayName: Shipped
-        CFBundleShortVersionString: "0.1.0"
+        CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        # iPad multitasking needs all four, or App Store Connect rejects the
+        # upload.
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         UIBackgroundModes:
           - remote-notification
           - fetch
@@ -189,7 +201,7 @@ targets:
       path: Extensions/ShieldConfig/Info.plist
       properties:
         CFBundleDisplayName: Shipped Shield
-        CFBundleShortVersionString: "0.1.0"
+        CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.ManagedSettingsUI.shield-configuration-service
@@ -228,7 +240,7 @@ targets:
       path: Extensions/ShieldAction/Info.plist
       properties:
         CFBundleDisplayName: Shipped ShieldAction
-        CFBundleShortVersionString: "0.1.0"
+        CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.ManagedSettings.shield-action-service
@@ -268,7 +280,7 @@ targets:
       path: Extensions/DeviceActivityMonitor/Info.plist
       properties:
         CFBundleDisplayName: Shipped DeviceActivityMonitor
-        CFBundleShortVersionString: "0.1.0"
+        CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.deviceactivity.monitor-extension
@@ -308,7 +320,7 @@ targets:
       path: Extensions/NotificationService/Info.plist
       properties:
         CFBundleDisplayName: Shipped NotificationService
-        CFBundleShortVersionString: "0.1.0"
+        CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.usernotifications.service
