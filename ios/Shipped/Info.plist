@@ -24,6 +24,8 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSFamilyControlsUsageDescription</key>
 	<string>Shipped uses Screen Time controls to shield distracting apps until you hit your daily GitHub goal.</string>
 	<key>NSUserTrackingUsageDescription</key>
