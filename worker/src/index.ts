@@ -8,6 +8,7 @@
  *   POST   /oauth/refresh         — GitHub OAuth token refresh
  *   POST   /github/webhook        — HMAC-verified relay → silent APNs pushes
  *
+ * `/device/*` and `/oauth/*` require a Firebase App Check token.
  * We ack the webhook immediately and fan out pushes via `ctx.waitUntil`
  * so GitHub's 10s ack budget is never in danger.
  */
