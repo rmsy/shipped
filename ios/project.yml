@@ -139,6 +139,9 @@ targets:
         PRODUCT_NAME: Shipped
         ASSETCATALOG_COMPILER_APPICON_NAME: Icon
         DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+        # The Sentry upload below reads ios/.sentryclirc, every dSYM in the
+        # folder and the sources, none of which a sandboxed script may open.
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
       configs:
         Debug:
           PROVISIONING_PROFILE_SPECIFIER: match Development me.isaacmoore.shipped
