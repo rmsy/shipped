@@ -4,8 +4,8 @@ Gate your distracting apps behind your own GitHub contributions.
 
 Shipped is an iOS app that uses Apple's Family Controls, ManagedSettings, and
 DeviceActivity frameworks to shield user-selected apps until you've met a daily
-GitHub goal you configured for yourself — a number of commits, PRs closed, and/or
-issues closed, optionally filtered by organization and repository. A thin Cloudflare
+GitHub goal you configured for yourself — a number of commits, optionally filtered
+by organization and repository. A thin Cloudflare
 Worker receives GitHub webhook events and forwards them to the device as silent APNs
 pushes carrying a compact event descriptor, so unlocks happen within seconds and work
 even when the device can't reach GitHub directly.
@@ -16,7 +16,6 @@ even when the device can't reach GitHub directly.
 | --------- | ------------------------------------------------------------------ |
 | `ios/`    | Xcode project (xcodegen), SwiftUI app + 4 extensions, fastlane.    |
 | `worker/` | Cloudflare Worker: Hono + Zod + Vitest. D1-backed device registry. |
-| `docs/`   | Apple entitlement request template & status.                       |
 | root      | pnpm workspace + husky + lint-staged + prettier.                   |
 
 ## Getting started
