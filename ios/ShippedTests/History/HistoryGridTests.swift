@@ -9,16 +9,16 @@ final class HistoryGridTests: XCTestCase {
 
     // MARK: Weeks
 
-    func testWeeksStartOnTheLocalesFirstWeekday() {
+    func testWeeksStartOnTheLocalesFirstWeekday() throws {
         let records = (0...20).map { record(daysAgo: $0, count: 5) }
         let expected = ["en_US": "2026-12-13", "en_GB": "2026-12-14", "de_DE": "2026-12-14"]
         for (identifier, start) in expected {
             var calendar = Calendar(identifier: .gregorian)
             calendar.locale = Locale(identifier: identifier)
-            let firstWeekday = HistoryCalendar.weekday(calendarWeekday: calendar.firstWeekday)
+            let firstWeekday = try XCTUnwrap(Weekday(calendarWeekday: calendar.firstWeekday))
             let grid = HistoryGrid(records: records, today: today, firstWeekday: firstWeekday)
             XCTAssertEqual(grid.weekStarts.last?.rawValue, start, identifier)
-            XCTAssertEqual(HistoryCalendar.weekday(of: grid.weekStarts[0]), firstWeekday, identifier)
+            XCTAssertEqual(grid.weekStarts[0].weekday, firstWeekday, identifier)
         }
     }
 
@@ -192,13 +192,13 @@ final class HistoryGridTests: XCTestCase {
     // MARK: Helpers
 
     private func key(daysAgo: Int) -> DayKey {
-        HistoryCalendar.adding(days: -daysAgo, to: today)!
+        today.adding(days: -daysAgo)!
     }
 
     private func record(daysAgo: Int, count: Int, goal: Int = 5, kind: DayKind = .counting) -> DayRecord {
         let day = key(daysAgo: daysAgo)
         guard daysAgo > 0 else { return DayRecord(day: day) }
-        let closedAt = HistoryCalendar.date(of: day)!.addingTimeInterval(16 * 3600)
+        let closedAt = HistoryCalendar.date(of: day, in: .gmt)!.addingTimeInterval(16 * 3600)
         return DayRecord(day: day, close: DayClose(goal: goal, counted: count, kind: kind, closedAt: closedAt))
     }
 

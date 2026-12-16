@@ -33,7 +33,7 @@ struct HistoryScreen: View {
     }
 
     private func content(today: DayKey) -> some View {
-        let firstWeekday = HistoryCalendar.weekday(calendarWeekday: calendar.firstWeekday)
+        let firstWeekday = Weekday(calendarWeekday: calendar.firstWeekday) ?? .monday
         let grid = HistoryGrid(records: model.days, today: today, firstWeekday: firstWeekday)
         let builder = HistoryDays(
             records: model.days,
@@ -41,7 +41,7 @@ struct HistoryScreen: View {
             todayCount: model.todayCount,
             goal: model.goal,
             todayKind: HistoryDays.todayKind(
-                isCountingDay: model.settings.countingDays.value.days.contains(HistoryCalendar.weekday(of: today)),
+                isCountingDay: model.settings.countingDays.value.days.contains(today.weekday),
                 subscription: model.subscription
             ),
             firstDay: grid.firstDay
