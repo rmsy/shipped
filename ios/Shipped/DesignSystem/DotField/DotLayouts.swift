@@ -154,7 +154,12 @@ enum DotLayouts {
                 dots.append((dot: dot, angle: atan2(v, x), index: dots.count))
             }
         }
-        dots.sort { $0.angle != $1.angle ? $0.angle < $1.angle : $0.index < $1.index }
+        // Points on one ray from the centre share an angle, but atan2 can
+        // differ in its last bit between platforms. Compare angles to a
+        // nanoradian, then by sampling order, so the order is the same
+        // everywhere.
+        func key(_ angle: Double) -> Double { (angle * 1e9).rounded(.down) }
+        dots.sort { key($0.angle) != key($1.angle) ? key($0.angle) < key($1.angle) : $0.index < $1.index }
         return dots.map { $0.dot }
     }
 
