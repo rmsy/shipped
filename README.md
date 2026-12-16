@@ -14,7 +14,7 @@ even when the device can't reach GitHub directly.
 
 | Path      | What                                                               |
 | --------- | ------------------------------------------------------------------ |
-| `ios/`    | Xcode project (xcodegen), SwiftUI app + 4 extensions, fastlane.    |
+| `ios/`    | Xcode project (xcodegen), SwiftUI app + 5 extensions, fastlane.    |
 | `worker/` | Cloudflare Worker: Hono + Zod + Vitest. D1-backed device registry. |
 | root      | pnpm workspace + husky + lint-staged + prettier.                   |
 

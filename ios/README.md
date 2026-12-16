@@ -27,10 +27,14 @@ beta` stops if an App Store profile lacks it.
 1. Generate an **APNs auth key** (`.p8`) in App Store Connect → Keys. Re-use
    the same key in the Cloudflare Worker (`APNS_AUTH_KEY_P8`).
 2. Create the **App Group** `group.me.isaacmoore.shipped` and enable it on
-   all 5 app IDs.
+   all 6 app IDs: the app, the three Screen Time extensions,
+   `notificationservice` and `widgets`.
 3. Enable **Push Notifications**, **Family Controls**, and **Keychain
    Sharing** capabilities on the relevant app IDs (the entitlement files in
    this repo declare them; the Apple Developer portal needs the same flags).
+4. Enable **iCloud** with **CloudKit** on `me.isaacmoore.shipped` and give it
+   the container `iCloud.me.isaacmoore.shipped`. `fastlane beta` stops if
+   the App Store profile lacks it.
 
 ## Signing
 
@@ -73,8 +77,19 @@ the shield.
 ## Running tests
 
 ```sh
-bundle exec fastlane test   # xcodebuild test via scan
+bundle exec fastlane test     # builds every target, runs SharedKitTests and ShippedTests
+bundle exec fastlane uitest   # runs ShippedUITests
 ```
 
-Or open the project and run the `SharedKit` scheme — all unit tests live in
-`SharedKitTests/`.
+Both run on this checkout's own simulator (`scripts/ios-sim.sh`), or on
+`SHIPPED_TEST_DESTINATION` when it is set, as CI does.
+
+| Target           | What it tests                                       | Scheme           |
+| ---------------- | --------------------------------------------------- | ---------------- |
+| `SharedKitTests` | SharedKit, with no host app                         | `Shipped`        |
+| `ShippedTests`   | the app target, hosted in the app                   | `Shipped`        |
+| `ShippedUITests` | the app through XCUITest, with `Shipped.storekit`   | `ShippedUITests` |
+
+`ShippedUITests/Shipped.storekit` is the StoreKit test file: the
+`ShippedUITests` scheme runs the app with it, so purchases never reach the
+App Store.

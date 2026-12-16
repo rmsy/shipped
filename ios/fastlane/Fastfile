@@ -11,16 +11,18 @@ APP_IDENTIFIERS = %w[
   me.isaacmoore.shipped.shieldaction
   me.isaacmoore.shipped.deviceactivity
   me.isaacmoore.shipped.notificationservice
+  me.isaacmoore.shipped.widgets
 ].freeze
 
 # What each App Store profile must carry for the Release build to sign and
 # work: Family Controls (Distribution) on the app and the three Screen Time
 # extensions (Apple approves it per App ID), production push where
-# project.yml sets aps-environment.
+# project.yml sets aps-environment, and the app's iCloud container.
 FAMILY_CONTROLS = { "com.apple.developer.family-controls" => true }.freeze
 PRODUCTION_PUSH = { "aps-environment" => "production" }.freeze
+ICLOUD_CONTAINER = { "com.apple.developer.icloud-container-identifiers" => ["iCloud.me.isaacmoore.shipped"] }.freeze
 REQUIRED_APPSTORE_ENTITLEMENTS = {
-  "me.isaacmoore.shipped" => FAMILY_CONTROLS.merge(PRODUCTION_PUSH),
+  "me.isaacmoore.shipped" => FAMILY_CONTROLS.merge(PRODUCTION_PUSH, ICLOUD_CONTAINER),
   "me.isaacmoore.shipped.shieldconfig" => FAMILY_CONTROLS,
   "me.isaacmoore.shipped.shieldaction" => FAMILY_CONTROLS,
   "me.isaacmoore.shipped.deviceactivity" => FAMILY_CONTROLS,
@@ -29,6 +31,24 @@ REQUIRED_APPSTORE_ENTITLEMENTS = {
 
 XCODE_PROJECT = "Shipped.xcodeproj"
 SCHEME = "Shipped"
+
+# Builds and tests a scheme on a simulator, unsigned, so it needs no
+# provisioning profiles. Every checkout tests on its own simulator
+# (scripts/ios-sim.sh), so runs in separate worktrees don't share a device.
+# CI has no such simulator and names its destination in
+# `SHIPPED_TEST_DESTINATION`. `sh` runs from the fastlane/ subdir, so paths
+# are one level up.
+def xcodebuild_test(scheme)
+  destination = ENV["SHIPPED_TEST_DESTINATION"] ||
+                "platform=iOS Simulator,id=#{sh('../../scripts/ios-sim.sh', log: false).lines.last.strip}"
+  sh(
+    "xcodebuild test " \
+    "-project ../#{XCODE_PROJECT} " \
+    "-scheme #{scheme} " \
+    "-destination '#{destination}' " \
+    "CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=''",
+  )
+end
 
 # App Store Connect API key — bypasses spaceship's interactive 2FA, which
 # can't handle hardware security keys / FIDO passkeys. Required env vars:
@@ -66,7 +86,7 @@ def verify_appstore_profiles!
 end
 
 platform :ios do
-  desc "First-time setup: fetch dev certs/profiles for all 5 bundle IDs."
+  desc "First-time setup: fetch dev certs/profiles for every bundle ID."
   lane :setup do
     match(type: "development", app_identifier: APP_IDENTIFIERS, readonly: false, api_key: asc_api_key)
   end
@@ -89,41 +109,22 @@ platform :ios do
     end
   end
 
-  desc "Run SharedKitTests."
+  desc "Build the app and every extension, then run SharedKitTests and ShippedTests."
   lane :test do
     # fastlane 2.232.2 `scan` crashes under Xcode 26.3+ because simctl's runtime
     # version reporting format changed (runtime family "iOS 26.3" vs precise
     # "26.3.1"). Tracked by fastlane PR #29951 — not released yet. When a
-    # fastlane version >= 2.233 is available, revert to the block below.
+    # fastlane version >= 2.233 is available, `scan` can replace these lanes.
     #
-    # scan(
-    #   project: XCODE_PROJECT,
-    #   scheme: "SharedKit",
-    #   destination: "generic/platform=iOS Simulator"
-    # )
-    # `sh` runs from the fastlane/ subdir, so the project path is one level up.
-    # Every checkout tests on its own simulator (scripts/ios-sim.sh), so runs in
-    # separate worktrees don't share a device. CI has no such simulator and
-    # names its destination in `SHIPPED_TEST_DESTINATION`.
-    destination = ENV["SHIPPED_TEST_DESTINATION"] ||
-                  "platform=iOS Simulator,id=#{sh('../../scripts/ios-sim.sh', log: false).lines.last.strip}"
-    # 1. Build the main app + all extensions so app-target-only compile errors
-    #    surface here rather than when the human opens Xcode. Signing is
-    #    disabled so this step doesn't depend on provisioning profiles.
-    sh(
-      "xcodebuild build " \
-      "-project ../#{XCODE_PROJECT} " \
-      "-scheme #{SCHEME} " \
-      "-destination '#{destination}' " \
-      "CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=''",
-    )
-    # 2. Run the SharedKit unit tests.
-    sh(
-      "xcodebuild test " \
-      "-project ../#{XCODE_PROJECT} " \
-      "-scheme SharedKit " \
-      "-destination '#{destination}'",
-    )
+    # Testing the Shipped scheme builds the app with all its extensions, so
+    # app-target-only compile errors surface here rather than when the human
+    # opens Xcode, then runs both unit test bundles.
+    xcodebuild_test(SCHEME)
+  end
+
+  desc "Run ShippedUITests, with the StoreKit test file."
+  lane :uitest do
+    xcodebuild_test("ShippedUITests")
   end
 
   desc "Build Release, signed for the App Store, and upload it to TestFlight."

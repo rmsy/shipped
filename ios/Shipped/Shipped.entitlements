@@ -13,6 +13,14 @@
     <string>$(APS_ENVIRONMENT)</string>
     <key>com.apple.developer.family-controls</key>
     <true/>
+    <key>com.apple.developer.icloud-container-identifiers</key>
+    <array>
+        <string>iCloud.me.isaacmoore.shipped</string>
+    </array>
+    <key>com.apple.developer.icloud-services</key>
+    <array>
+        <string>CloudKit</string>
+    </array>
     <key>com.apple.security.application-groups</key>
     <array>
         <string>group.me.isaacmoore.shipped</string>

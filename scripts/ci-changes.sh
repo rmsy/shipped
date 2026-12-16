@@ -9,7 +9,8 @@
 #   format: the format check alone, for Markdown and prettier's own settings.
 #   none: no node job.
 # ios=true|false
-#   Whether the iOS job (a macOS runner) builds the app and runs its tests.
+#   Whether the iOS jobs (macOS runners) build the app and run its unit and
+#   UI tests.
 #
 # Any path not named below, or no paths at all, runs everything. A change
 # skips a job only when every path it changes is known not to need it.
@@ -41,8 +42,9 @@ while IFS= read -r -d '' path; do
 	scripts/ci-changes.sh | scripts/ci-changes.test.sh | scripts/check-personal-paths.sh) ;;
 	# Prettier ignores ios/, so its Markdown is read by nothing.
 	ios/*.md) ;;
-	# The iOS job reads ios/ and nothing else, except the simulator script the
-	# test lane calls.
+	# The iOS jobs read ios/ and nothing else, except the simulator script
+	# the test lanes call. That covers the app, its extensions (Widgets
+	# included), both test targets and the StoreKit test file.
 	ios/* | scripts/ios-sim.sh) ios=true ;;
 	# Notes and findings: only the format check reads them.
 	docs/*) needs_node format ;;

@@ -15,6 +15,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "ios:test": "cd ios && bundle exec fastlane test",
+    "ios:uitest": "cd ios && bundle exec fastlane uitest",
     "issue:start": "scripts/issue-start.sh"
   },
   "devDependencies": {

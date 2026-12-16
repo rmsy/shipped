@@ -28,8 +28,10 @@
 	<false/>
 	<key>NSFamilyControlsUsageDescription</key>
 	<string>Shipped uses Screen Time controls to shield distracting apps until you hit your daily GitHub goal.</string>
-	<key>NSUserTrackingUsageDescription</key>
-	<string>Shipped does not track you across other apps.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Save images you share to Photos.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -39,7 +41,6 @@
 	<array>
 		<string>remote-notification</string>
 		<string>fetch</string>
-		<string>processing</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
