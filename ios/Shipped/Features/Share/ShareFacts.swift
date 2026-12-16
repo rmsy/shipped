@@ -117,10 +117,10 @@ extension ShareFacts {
         guard let first = DayKey(year: year, month: 1, day: 1),
               let december31 = DayKey(year: year, month: 12, day: 31) else { return nil }
         let last = min(december31, today.day)
-        let weekday = ShareDayMath.daysSinceWeekStart(last, firstWeekday: firstWeekday)
         guard first <= last,
-              let gridStart = ShareDayMath.adding(-weekday - 7 * (gridWeeks - 1), to: last),
-              let gridEnd = ShareDayMath.adding(6 - weekday, to: last) else { return nil }
+              let weekStart = last.weekStart(firstWeekday: firstWeekday),
+              let gridStart = weekStart.adding(days: -7 * (gridWeeks - 1)),
+              let gridEnd = weekStart.adding(days: 6) else { return nil }
 
         // One pass over the grid and the rest of the year before it.
         let grid = Stats.grid(days: days, from: min(first, gridStart), through: gridEnd, today: today)
@@ -134,44 +134,9 @@ extension ShareFacts {
     }
 }
 
-/// Calendar arithmetic on day keys, which name dates, not moments, so it is
-/// done in UTC.
+/// Where a day key, which names a date, meets a `Date`. Whole-day
+/// arithmetic on keys is `DayKey`'s own (`DayMath.swift`).
 enum ShareDayMath {
-    private static let calendar: Calendar = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .gmt
-        return calendar
-    }()
-
-    static func adding(_ days: Int, to key: DayKey) -> DayKey? {
-        guard let date = calendar.date(from: DateComponents(year: key.year, month: key.month, day: key.day)),
-              let moved = calendar.date(byAdding: .day, value: days, to: date) else { return nil }
-        let parts = calendar.dateComponents([.year, .month, .day], from: moved)
-        guard let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
-        return DayKey(year: year, month: month, day: day)
-    }
-
-    static func weekday(_ key: DayKey) -> Weekday? {
-        guard let date = calendar.date(from: DateComponents(year: key.year, month: key.month, day: key.day)) else {
-            return nil
-        }
-        return weekday(calendarWeekday: calendar.component(.weekday, from: date))
-    }
-
-    /// `Calendar`'s weekday number (1 is Sunday) as a `Weekday`.
-    static func weekday(calendarWeekday: Int) -> Weekday? {
-        let order: [Weekday] = [.sunday, .monday, .tuesday, .wednesday, .thursday, .friday, .saturday]
-        return order.indices.contains(calendarWeekday - 1) ? order[calendarWeekday - 1] : nil
-    }
-
-    /// How many days `key` is after the start of its week.
-    static func daysSinceWeekStart(_ key: DayKey, firstWeekday: Weekday) -> Int {
-        let order = Weekday.allCases
-        guard let weekday = weekday(key), let day = order.firstIndex(of: weekday),
-              let first = order.firstIndex(of: firstWeekday) else { return 0 }
-        return (day - first + 7) % 7
-    }
-
     /// Noon on `key` in `timeZone`, for showing the date.
     static func date(of key: DayKey, in timeZone: TimeZone) -> Date? {
         var calendar = Calendar(identifier: .gregorian)

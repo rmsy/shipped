@@ -26,7 +26,7 @@ struct ShareScreen: View {
             days: model.days,
             today: Stats.Today(day: day, counted: counted, goal: model.goal),
             streak: model.streak ?? 0,
-            firstWeekday: ShareDayMath.weekday(calendarWeekday: calendar.firstWeekday) ?? .monday,
+            firstWeekday: Weekday(calendarWeekday: calendar.firstWeekday) ?? .monday,
             settings: model.settings,
             timeZone: model.timeZone
         )

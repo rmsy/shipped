@@ -116,7 +116,7 @@ final class ShareFactsTests: XCTestCase {
         XCTAssertEqual(facts.day, ShareFacts.Day(day: yesterday, isToday: false, commits: 6, repos: 1))
         XCTAssertEqual(facts.card(preferring: ShareSubject.day(yesterday).card), .day)
 
-        let tomorrow = try XCTUnwrap(ShareDayMath.adding(1, to: today))
+        let tomorrow = try XCTUnwrap(today.adding(days: 1))
         XCTAssertNil(self.facts(.goalMet, subject: .day(tomorrow), counted: 5).day)
     }
 
@@ -152,18 +152,6 @@ final class ShareFactsTests: XCTestCase {
         for word in ["mona", "acme", "hello-world", "README", "Fix", "main"] {
             XCTAssertFalse(described.contains(word), word)
         }
-    }
-
-    func testDayMath() throws {
-        XCTAssertEqual(ShareDayMath.weekday(calendarWeekday: 1), .sunday)
-        XCTAssertEqual(ShareDayMath.weekday(calendarWeekday: 2), .monday)
-        XCTAssertNil(ShareDayMath.weekday(calendarWeekday: 8))
-        XCTAssertEqual(ShareDayMath.weekday(today), .thursday)
-        XCTAssertEqual(ShareDayMath.daysSinceWeekStart(today, firstWeekday: .monday), 3)
-        XCTAssertEqual(ShareDayMath.daysSinceWeekStart(today, firstWeekday: .sunday), 4)
-        XCTAssertEqual(ShareDayMath.daysSinceWeekStart(today, firstWeekday: .thursday), 0)
-        let newYear = try XCTUnwrap(DayKey(year: 2026, month: 12, day: 31))
-        XCTAssertEqual(ShareDayMath.adding(1, to: newYear), DayKey(year: 2027, month: 1, day: 1))
     }
 }
 
