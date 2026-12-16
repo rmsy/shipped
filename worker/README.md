@@ -25,14 +25,13 @@ on December 16, 2026 (#84); what each delivery carries is in
 [`docs/findings/github-events.md`](../docs/findings/github-events.md), and real
 deliveries are in [`contract/fixtures/github/`](../contract/fixtures/github/).
 
-| Permission                | Access    | Why                                                                                      |
-| ------------------------- | --------- | ---------------------------------------------------------------------------------------- |
-| Contents                  | Read-only | To be sent `push` events and read a repo's commits                                       |
-| Metadata                  | Read-only | Required by GitHub for every App                                                         |
-| Pull requests             | Read-only | Squash credit: to be sent `pull_request` events and read a merged PR's commits           |
-| Issues                    | Read-only | Not needed by v1, which counts commits only. Left over from 0.1                          |
-| Email addresses (account) | Read-only | To match co-authors to linked accounts by verified email. Not in the installation's list |
-| Members (organization)    | Read-only | To learn when someone leaves an org. Not in the installation's list                      |
+| Permission                | Access    | Why                                                                                              |
+| ------------------------- | --------- | ------------------------------------------------------------------------------------------------ |
+| Contents                  | Read-only | To be sent `push` events and read a repo's commits                                               |
+| Metadata                  | Read-only | Required by GitHub for every App                                                                 |
+| Pull requests             | Read-only | Squash credit: to be sent `pull_request` events and read a merged PR's commits                   |
+| Email addresses (account) | Read-only | To match co-authors to linked accounts by verified email. On, but not in the installation's list |
+| Members (organization)    | Read-only | To learn when someone leaves an org. On, but not in the installation's list                      |
 
 | Event                       | Why                                                                      |
 | --------------------------- | ------------------------------------------------------------------------ |
@@ -40,13 +39,13 @@ deliveries are in [`contract/fixtures/github/`](../contract/fixtures/github/).
 | `pull_request`              | A squash merge's author and commit count (`closed` and merged)           |
 | `member`                    | A collaborator removed from a repo loses access                          |
 | `organization`              | `member_removed`: someone leaves an org                                  |
-| `issues`                    | Not needed by v1. Left over from 0.1                                     |
 | `installation`              | Always sent. `created` and `deleted`: an account adds or removes the App |
 | `installation_repositories` | Always sent. Repos added to or removed from the App's reach              |
 | `github_app_authorization`  | Always sent. `revoked`: the user revokes the App's sign-in               |
 
-#84 also asked for the Installation target event, which is not in the
-installation's list either.
+The Installation target event is on too, though the installation doesn't list
+it either. The Issues permission and event, left over from 0.1, are being removed
+(December 16, 2026): v1 counts commits only.
 
 ## Schema & migrations
 
