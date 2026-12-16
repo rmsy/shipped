@@ -86,11 +86,8 @@ struct FillStage<Header: View>: View {
         self.header = header()
     }
 
-    /// Where the text rests once the goal is met: 40% up, as on the board.
-    static let metLevel = 0.4
-
     var body: some View {
-        let level = state.isGoalMet ? Self.metLevel : state.fillLevel
+        let level = state.isGoalMet ? TodayState.metTextLevel : state.fillLevel
         let cover: Double = state.isGoalMet ? 1 : 0
         GeometryReader { proxy in
             ScrollView {
