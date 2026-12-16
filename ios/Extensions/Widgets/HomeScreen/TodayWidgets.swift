@@ -112,7 +112,9 @@ struct TodayMediumView: View {
                         header
                         HomeScreenNumeral(model.counted ?? 0, color: colors.number, size: 84)
                     }
-                    .layoutPriority(1)
+                    // Its ideal width, so the rows get the rest: the header's
+                    // spacer would otherwise take the whole widget.
+                    .fixedSize(horizontal: true, vertical: false)
                     VStack(alignment: .leading, spacing: 0) {
                         rows(model, colors: colors)
                         Spacer(minLength: 4)

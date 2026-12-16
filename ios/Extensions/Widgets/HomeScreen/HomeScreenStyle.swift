@@ -73,6 +73,9 @@ struct HomeScreenFrame<Content: View>: View {
     let sentence: Text
     @ViewBuilder let content: (HomeScreenColors) -> Content
 
+    /// The largest text size a Home Screen widget lays out at.
+    static var largestTypeSize: DynamicTypeSize { .xxxLarge }
+
     @Environment(\.showsWidgetContainerBackground) private var showsBackground
     @Environment(\.widgetRenderingMode) private var renderingMode
 
@@ -84,6 +87,10 @@ struct HomeScreenFrame<Content: View>: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(sentence)
             .widgetURL(link)
+            // A widget's size is fixed: past this, the title, the mark and
+            // the caption grow until the number shrinks below them. VoiceOver
+            // reads the whole widget as one sentence at any size.
+            .dynamicTypeSize(...Self.largestTypeSize)
             .containerBackground(for: .widget) {
                 look.background
                     .modifier(Appearance(scheme: scheme))
