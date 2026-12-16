@@ -36,10 +36,13 @@ final class ShareUITests: XCTestCase {
     }
 
     /// Apple's accessibility audit on each card. The art is an image of a
-    /// fixed size, drawn the same at every text size, so it alone may skip
-    /// the Dynamic Type check; the rest of the screen must pass it all.
+    /// fixed size, drawn the same at every text size, so the text inside it
+    /// alone may skip the Dynamic Type check; the rest of the screen must
+    /// pass it all.
     @MainActor
     func testAccessibilityAudit() throws {
+        // Report every card's issues, not just the first.
+        continueAfterFailure = true
         let app = XCUIApplication()
         app.launchArguments = ["-scene", "share", "-fixture", "goalMet"]
         app.launch()
@@ -47,8 +50,12 @@ final class ShareUITests: XCTestCase {
 
         for card in ["streak", "day", "year"] {
             app.buttons["share.card.\(card)"].tap()
+            let artwork = app.descendants(matching: .any)["share.artwork"].firstMatch
+            XCTAssertTrue(artwork.waitForExistence(timeout: 5))
+            let art = artwork.frame
             try app.performAccessibilityAudit { issue in
-                issue.auditType == .dynamicType && issue.element?.identifier == "share.artwork"
+                guard issue.auditType == .dynamicType, let element = issue.element else { return false }
+                return art.contains(element.frame)
             }
         }
     }
