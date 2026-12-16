@@ -84,4 +84,18 @@ final class YouNumbersTests: XCTestCase {
         XCTAssertEqual(numbers.commitsThisYear, 6)
         XCTAssertEqual(try XCTUnwrap(numbers.averagePerDay), 3, accuracy: 0.0001)
     }
+
+    func testTodayDoesNotAddToTheStreakOnceTheSubscriptionHasEnded() {
+        let now = Date(timeIntervalSinceReferenceDate: 0)
+        func state(_ status: SubscriptionState.Status) -> SubscriptionState {
+            SubscriptionState(status: status, checkedAt: now)
+        }
+        XCTAssertTrue(YouNumbers.todayMet(isGoalMet: true, subscription: state(.active)))
+        XCTAssertTrue(YouNumbers.todayMet(isGoalMet: true, subscription: state(.gracePeriod)))
+        XCTAssertTrue(YouNumbers.todayMet(isGoalMet: true, subscription: state(.billingRetry)))
+        XCTAssertTrue(YouNumbers.todayMet(isGoalMet: true, subscription: nil))
+        XCTAssertFalse(YouNumbers.todayMet(isGoalMet: true, subscription: state(.expired)))
+        XCTAssertFalse(YouNumbers.todayMet(isGoalMet: false, subscription: state(.active)))
+        XCTAssertFalse(YouNumbers.todayMet(isGoalMet: nil, subscription: state(.active)))
+    }
 }

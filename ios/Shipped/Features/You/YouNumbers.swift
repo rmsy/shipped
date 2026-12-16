@@ -51,9 +51,16 @@ extension YouNumbers {
             days: model.days,
             today: today,
             todayCount: model.todayCount,
-            todayMet: model.isGoalMet == true,
+            todayMet: Self.todayMet(isGoalMet: model.isGoalMet, subscription: model.subscription),
             goal: model.goal,
             countingDays: model.settings.countingDays.value
         )
+    }
+
+    /// Whether today adds to the streak: its goal is met and the
+    /// subscription hasn't ended, since lapsed days neither add to nor end
+    /// a streak. A payment problem keeps Shipped working, so it still adds.
+    static func todayMet(isGoalMet: Bool?, subscription: SubscriptionState?) -> Bool {
+        isGoalMet == true && subscription?.status != .expired
     }
 }
