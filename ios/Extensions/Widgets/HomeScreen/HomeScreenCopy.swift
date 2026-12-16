@@ -91,21 +91,27 @@ enum HomeScreenCopy {
         }
     }
 
-    /// What a widget says instead of the numbers: setup isn't finished,
-    /// the subscription ended or the store couldn't be read. `nil` when it
-    /// shows the numbers.
-    static func message(_ model: WidgetModel?) -> Text? {
+    /// What a widget says instead of the numbers, and what VoiceOver reads
+    /// for it: setup isn't finished, the subscription ended or the store
+    /// couldn't be read. `nil` when it shows the numbers.
+    static func message(_ model: WidgetModel?) -> (label: Text, sentence: Text)? {
         guard let model else {
-            return Text("Open Shipped", tableName: table,
-                        comment: "Home Screen widget: today's progress couldn't be read. Tapping opens Shipped.")
+            return (Text("Open Shipped", tableName: table,
+                         comment: "Home Screen widget: today's progress couldn't be read. Tapping opens Shipped."),
+                    Text("Open Shipped to see today’s progress.", tableName: table,
+                         comment: "VoiceOver, Home Screen widget: today's progress couldn't be read."))
         }
         switch model.state {
         case .notSetUp:
-            return Text("Finish setting up", tableName: table,
-                        comment: "Home Screen widget: Shipped isn't set up on this phone yet. Tapping opens it.")
+            return (Text("Finish setting up", tableName: table,
+                         comment: "Home Screen widget: Shipped isn't set up on this phone yet. Tapping opens it."),
+                    Text("Finish setting up Shipped.", tableName: table,
+                         comment: "VoiceOver, Home Screen widget: Shipped isn't set up on this phone yet."))
         case .subscriptionEnded:
-            return Text("Subscription ended", tableName: table,
-                        comment: "Home Screen widget: the subscription ended, so apps stay unlocked.")
+            return (Text("Subscription ended", tableName: table,
+                         comment: "Home Screen widget: the subscription ended, so apps stay unlocked."),
+                    Text("Your Shipped subscription ended.", tableName: table,
+                         comment: "VoiceOver, Home Screen widget: the subscription ended."))
         case .counting, .dayOff:
             return nil
         }
@@ -115,25 +121,23 @@ enum HomeScreenCopy {
 
     /// Today's progress, or what the widget says instead.
     static func todaySentence(_ model: WidgetModel?) -> Text {
-        if let message = messageSentence(model) { return message }
-        guard let model else { return Text(verbatim: "") }
-        switch model.state {
-        case .counting(let counted, let goal):
-            if model.isGoalMet {
+        switch model?.state {
+        case .counting(let counted, let goal)?:
+            if model?.isGoalMet == true {
                 return Text("Goal met: \(counted) of \(goal) commits today.", tableName: table,
                             comment: "VoiceOver, Home Screen widget: today's commits of the goal, met.")
             }
-            return Text("\(counted) of \(goal) commits today, \(model.remaining ?? 0) to go.", tableName: table,
+            return Text("\(counted) of \(goal) commits today, \(model?.remaining ?? 0) to go.", tableName: table,
                         comment: "VoiceOver, Home Screen widget: today's commits of the goal, and how many are left.")
-        case .dayOff(let counted):
+        case .dayOff(let counted)?:
             guard counted > 0 else {
                 return Text("Day off today.", tableName: table,
                             comment: "VoiceOver, Home Screen widget: today doesn't count, and nothing is counted yet.")
             }
             return Text("Day off today, with \(counted) commits.", tableName: table,
                         comment: "VoiceOver, Home Screen widget: today doesn't count; today's commits all the same.")
-        case .notSetUp, .subscriptionEnded:
-            return Text(verbatim: "")
+        case .notSetUp?, .subscriptionEnded?, nil:
+            return message(model)?.sentence ?? Text(verbatim: "")
         }
     }
 
@@ -149,7 +153,7 @@ enum HomeScreenCopy {
     }
 
     static func streakSentence(_ model: WidgetModel?) -> Text {
-        if let message = messageSentence(model) { return message }
+        if let message = message(model) { return message.sentence }
         guard let model, model.streak > 0 else {
             return Text("No streak yet.", tableName: table, comment: "VoiceOver, Streak widget: there's no streak.")
         }
@@ -159,7 +163,7 @@ enum HomeScreenCopy {
 
     /// The days met so far this week, then today's progress.
     static func weekSentence(_ model: WidgetModel?, week: WidgetWeek?) -> Text {
-        if let message = messageSentence(model) { return message }
+        if let message = message(model) { return message.sentence }
         guard let week else { return todaySentence(model) }
         let soFar = week.countingDaysSoFar
         let days = soFar == 0
@@ -168,24 +172,5 @@ enum HomeScreenCopy {
             : Text("Goal met on \(week.metDays) of \(soFar) days this week.", tableName: table,
                    comment: "VoiceOver, This week widget: the counting days so far whose goal was met.")
         return days + Text(verbatim: " ") + todaySentence(model)
-    }
-
-    /// The sentence for `message(_:)`, or `nil` when the widget shows the
-    /// numbers.
-    private static func messageSentence(_ model: WidgetModel?) -> Text? {
-        guard let model else {
-            return Text("Open Shipped to see today’s progress.", tableName: table,
-                        comment: "VoiceOver, Home Screen widget: today's progress couldn't be read.")
-        }
-        switch model.state {
-        case .notSetUp:
-            return Text("Finish setting up Shipped.", tableName: table,
-                        comment: "VoiceOver, Home Screen widget: Shipped isn't set up on this phone yet.")
-        case .subscriptionEnded:
-            return Text("Your Shipped subscription ended.", tableName: table,
-                        comment: "VoiceOver, Home Screen widget: the subscription ended.")
-        case .counting, .dayOff:
-            return nil
-        }
     }
 }

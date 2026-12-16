@@ -24,8 +24,8 @@ final class WidgetWeekTests: XCTestCase {
                       firstWeekday: Weekday = .monday) throws -> WidgetWeek {
         let input = WidgetInput(settings: try Counting.settings(goal: 5), days: days,
                                 lastLock: LockOutcome(reason: .goalNotMet))
-        return try WidgetWeek.make(input, at: time ?? thursday(), timeZone: Counting.chicago(),
-                                   firstWeekday: firstWeekday)
+        let today = try WidgetModel.make(input, at: time ?? thursday(), timeZone: Counting.chicago())
+        return try WidgetWeek.make(input, today: today, timeZone: Counting.chicago(), firstWeekday: firstWeekday)
     }
 
     // MARK: A week with days off
@@ -56,7 +56,7 @@ final class WidgetWeekTests: XCTestCase {
     func testTodayCountsOnceItsGoalIsMet() throws {
         let week = try week([try closed("2026-12-14", 5), try closed("2026-12-16", 2, .dayOff),
                              try open("2026-12-17", 5)])
-        XCTAssertEqual(week.countingDaysSoFar, 3, "Monday, Tuesday with no record, and today")
+        XCTAssertEqual(week.countingDaysSoFar, 2, "Monday and today; Tuesday has no record")
         XCTAssertEqual(week.metDays, 2)
     }
 
@@ -83,32 +83,51 @@ final class WidgetWeekTests: XCTestCase {
         let week = try week([try closed("2026-12-15", 4, .lapsed), try open("2026-12-17", 0)])
         XCTAssertEqual(week.days[1].kind, .lapsed(counted: 4))
         XCTAssertFalse(week.days[1].isGoalMet)
-        XCTAssertEqual(week.countingDaysSoFar, 1, "only Wednesday, with no record, counted")
+        XCTAssertEqual(week.countingDaysSoFar, 0)
     }
 
     // MARK: Days with no record, or not closed
 
-    func testDaysBeforeTheFirstRecordAreBeforeStart() throws {
+    func testDaysWithNoRecordAreUnrecorded() throws {
         let week = try week([try open("2026-12-16", 1)])
         XCTAssertEqual(Array(week.days.map(\.kind).prefix(4)), [
-            .beforeStart, .beforeStart, .counting(counted: 1, goal: 5), .counting(counted: 0, goal: 5),
+            .unrecorded, .unrecorded, .counting(counted: 1, goal: 5), .counting(counted: 0, goal: 5),
         ])
         XCTAssertNil(week.days[0].counted)
-        XCTAssertEqual(week.countingDaysSoFar, 1)
+        XCTAssertEqual(week.barFraction(week.days[0]), 0)
+        XCTAssertEqual(week.countingDaysSoFar, 1, "a day with no record isn't counted as missed, as on History")
     }
 
     func testWithNoRecordsAtAllOnlyTodayShows() throws {
         let week = try week([])
         XCTAssertEqual(Array(week.days.map(\.kind).prefix(4)), [
-            .beforeStart, .beforeStart, .beforeStart, .counting(counted: 0, goal: 5),
+            .unrecorded, .unrecorded, .unrecorded, .counting(counted: 0, goal: 5),
         ])
     }
 
-    func testADayNotClosedYetCountsByTheSettings() throws {
+    func testAPastDayNotClosedYetClosesAsTheDayEndWill() throws {
         // Tuesday's record was never closed, and has two commits.
         let week = try week([try closed("2026-12-14", 5), try open("2026-12-15", 2), try open("2026-12-17", 0)])
         XCTAssertEqual(week.days[1].kind, .counting(counted: 2, goal: 5))
-        XCTAssertEqual(week.days[2].kind, .counting(counted: 0, goal: 5), "Wednesday had no record")
+        XCTAssertEqual(week.days[2].kind, .unrecorded, "Wednesday had no record")
+    }
+
+    func testAPastDayOffNotClosedYetClosesAsADayOff() throws {
+        // Monday the 21st; the week starts on Sunday the 20th, never closed.
+        let monday = try Counting.time("2026-12-21T20:00:00Z")
+        let week = try week([try open("2026-12-20", 2)], at: monday, firstWeekday: .sunday)
+        XCTAssertEqual(week.days[0].kind, .dayOff(counted: 2))
+        XCTAssertTrue(week.days[1].isToday)
+    }
+
+    func testTodayFollowsTheModel() throws {
+        let input = WidgetInput(settings: try Counting.settings(goal: 5), days: [try open("2026-12-17", 3)],
+                                lastLock: LockOutcome(reason: .goalNotMet))
+        let today = try WidgetModel.make(input, at: try thursday(), timeZone: Counting.chicago())
+        var raised = today
+        raised.state = .counting(counted: 3, goal: 8)
+        let week = try WidgetWeek.make(input, today: raised, timeZone: Counting.chicago(), firstWeekday: .monday)
+        XCTAssertEqual(week.days[3].kind, .counting(counted: 3, goal: 8))
     }
 
     func testTodayOnADayOff() throws {
@@ -126,7 +145,7 @@ final class WidgetWeekTests: XCTestCase {
         let week = try week([try closed("2026-12-14", 5), try open("2026-12-17", 3)], firstWeekday: .sunday)
         XCTAssertEqual(week.days.first?.day, try day("2026-12-13"))
         XCTAssertEqual(week.days.last?.day, try day("2026-12-19"))
-        XCTAssertEqual(week.days[0].kind, .beforeStart)
+        XCTAssertEqual(week.days[0].kind, .unrecorded)
         XCTAssertEqual(week.days[4].isToday, true)
     }
 
@@ -163,5 +182,17 @@ final class WidgetWeekTests: XCTestCase {
         XCTAssertEqual(week.days.map(\.day.rawValue), [
             "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03",
         ])
+    }
+
+    // MARK: Calendar's weekdays
+
+    func testCalendarWeekdayNumbersStartOnSunday() {
+        XCTAssertEqual((1...7).map(WidgetWeek.weekday(calendarWeekday:)),
+                       [.sunday, .monday, .tuesday, .wednesday, .thursday, .friday, .saturday])
+    }
+
+    func testSymbolIndexesStartOnSunday() {
+        XCTAssertEqual(Weekday.allCases.map(WidgetWeek.symbolIndex(of:)), [1, 2, 3, 4, 5, 6, 0])
+        XCTAssertEqual(Calendar(identifier: .gregorian).veryShortStandaloneWeekdaySymbols.count, 7)
     }
 }

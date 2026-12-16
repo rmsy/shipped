@@ -76,29 +76,15 @@ struct TodaySmallView: View {
     var body: some View {
         HomeScreenFrame(look: .brand, link: WidgetLink.today, sentence: HomeScreenCopy.todaySentence(entry.model)) {
             colors in
-            VStack(alignment: .leading, spacing: 4) {
-                HomeScreenHeader(title: HomeScreenCopy.today, colors: colors)
-                if let message = HomeScreenCopy.message(entry.model) {
-                    HomeScreenMessage(text: message, colors: colors)
-                } else if let model = entry.model {
-                    HomeScreenNumeral(model.counted, color: colors.number)
-                    caption(model)
-                        .font(.subheadline.weight(.heavy))
-                        .foregroundStyle(colors.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                }
-            }
+            HomeScreenNumberStack(header: HomeScreenHeader(title: HomeScreenCopy.today, colors: colors),
+                                  message: HomeScreenCopy.message(entry.model)?.label,
+                                  number: entry.model?.counted ?? 0, caption: caption)
         }
     }
 
-    private func caption(_ model: WidgetModel) -> Text {
-        switch model.state {
-        case .counting(_, let goal):
-            return model.isGoalMet ? HomeScreenCopy.goalMet : HomeScreenCopy.of(goal)
-        case .dayOff, .notSetUp, .subscriptionEnded:
-            return HomeScreenCopy.dayOff
-        }
+    private var caption: Text {
+        guard let model = entry.model, case .counting(_, let goal) = model.state else { return HomeScreenCopy.dayOff }
+        return model.isGoalMet ? HomeScreenCopy.goalMet : HomeScreenCopy.of(goal)
     }
 }
 
@@ -109,24 +95,23 @@ struct TodaySmallView: View {
 struct TodayMediumView: View {
     let entry: HomeScreenEntry
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .footnote) private var markSide: CGFloat = 15
 
     var body: some View {
         HomeScreenFrame(look: .light, link: WidgetLink.today,
                         sentence: HomeScreenCopy.todaysCommitsSentence(entry.model, hidesLines: entry.hidesLines)) {
             colors in
+            let header = HomeScreenHeader(title: HomeScreenCopy.today, colors: colors, isQuiet: true, markLeads: true)
             if let message = HomeScreenCopy.message(entry.model) {
                 VStack(alignment: .leading, spacing: 4) {
-                    header(colors)
-                    HomeScreenMessage(text: message, colors: colors)
+                    header
+                    HomeScreenMessage(text: message.label, colors: colors)
                 }
             } else if let model = entry.model {
                 HStack(alignment: .top, spacing: 14) {
                     VStack(alignment: .leading, spacing: 0) {
-                        header(colors)
-                        HomeScreenNumeral(model.counted, color: colors.number, size: 84)
+                        header
+                        HomeScreenNumeral(model.counted ?? 0, color: colors.number, size: 84)
                     }
-                    .frame(maxHeight: .infinity, alignment: .leading)
                     .layoutPriority(1)
                     VStack(alignment: .leading, spacing: 0) {
                         rows(model, colors: colors)
@@ -142,18 +127,6 @@ struct TodayMediumView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
             }
-        }
-    }
-
-    private func header(_ colors: HomeScreenColors) -> some View {
-        HStack(spacing: 7) {
-            GridMarkView(colors.mark)
-                .frame(width: markSide, height: markSide)
-                .widgetAccentable()
-            HomeScreenCopy.today
-                .font(.footnote.weight(.heavy))
-                .foregroundStyle(colors.secondary)
-                .lineLimit(1)
         }
     }
 
@@ -173,7 +146,7 @@ struct TodayMediumView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 5)
                     .overlay(alignment: .bottom) {
-                        colors.separator.frame(height: 1)
+                        Color.hairline.frame(height: 1)
                     }
             }
         }
@@ -184,30 +157,5 @@ struct TodayMediumView: View {
             return Text(verbatim: line)
         }
         return Text(commit.countedAt, format: .dateTime.hour().minute())
-    }
-}
-
-/// What a widget says instead of its numbers, at the foot of the widget.
-struct HomeScreenMessage: View {
-    let text: Text
-    let colors: HomeScreenColors
-
-    var body: some View {
-        text
-            .font(.headline.weight(.heavy))
-            .foregroundStyle(colors.primary)
-            .lineLimit(3)
-            .minimumScaleFactor(0.7)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-    }
-}
-
-extension WidgetModel {
-    /// Today's commits on a day with progress; 0 otherwise.
-    var counted: Int {
-        switch state {
-        case .counting(let counted, _), .dayOff(let counted): return counted
-        case .notSetUp, .subscriptionEnded: return 0
-        }
     }
 }

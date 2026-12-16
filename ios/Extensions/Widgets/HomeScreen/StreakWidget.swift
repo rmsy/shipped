@@ -24,19 +24,10 @@ struct StreakView: View {
     var body: some View {
         HomeScreenFrame(look: .dark, link: WidgetLink.today, sentence: HomeScreenCopy.streakSentence(entry.model)) {
             colors in
-            VStack(alignment: .leading, spacing: 4) {
-                HomeScreenHeader(title: HomeScreenCopy.streak, colors: colors, isQuiet: true)
-                if let message = HomeScreenCopy.message(entry.model) {
-                    HomeScreenMessage(text: message, colors: colors)
-                } else if let model = entry.model {
-                    HomeScreenNumeral(model.streak, color: colors.number)
-                    HomeScreenCopy.days(model.streak)
-                        .font(.subheadline.weight(.heavy))
-                        .foregroundStyle(colors.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                }
-            }
+            let streak = entry.model?.streak ?? 0
+            HomeScreenNumberStack(header: HomeScreenHeader(title: HomeScreenCopy.streak, colors: colors, isQuiet: true),
+                                  message: HomeScreenCopy.message(entry.model)?.label,
+                                  number: streak, caption: HomeScreenCopy.days(streak))
         }
     }
 }

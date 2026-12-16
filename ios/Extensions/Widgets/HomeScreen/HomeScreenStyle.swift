@@ -42,11 +42,6 @@ struct HomeScreenColors {
     let number: Color
     /// The commit-grid mark.
     let mark: Color
-    /// Every bar on This week but today's.
-    let bar: Color
-    /// Today's bar.
-    let todayBar: Color
-    let separator: Color
 
     init(_ look: HomeScreenLook, isPlain: Bool) {
         switch (look, isPlain) {
@@ -66,9 +61,6 @@ struct HomeScreenColors {
             number = .brandText
             mark = .brandText
         }
-        bar = .surfaceRaised
-        todayBar = .brand
-        separator = .hairline
     }
 }
 
@@ -142,25 +134,73 @@ struct HomeScreenNumeral: View {
     }
 }
 
-/// The widget's name and the commit-grid mark, on the top row.
+/// The widget's name and the commit-grid mark, on the top row: the name
+/// first and the mark at the far end, or the mark first, beside the name.
 struct HomeScreenHeader: View {
     let title: Text
     let colors: HomeScreenColors
-    /// The title at 60% on black, as the board draws Streak and This week.
+    /// The title in the secondary colour: Streak, This week and medium
+    /// Today on the board.
     var isQuiet = false
+    var markLeads = false
     @ScaledMetric(relativeTo: .footnote) private var markSide: CGFloat = 15
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 7) {
+            if markLeads { mark }
             title
                 .font(.footnote.weight(.heavy))
                 .foregroundStyle(isQuiet ? colors.secondary : colors.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Spacer(minLength: 0)
-            GridMarkView(colors.mark)
-                .frame(width: markSide, height: markSide)
-                .widgetAccentable()
+            if !markLeads { mark }
         }
+    }
+
+    private var mark: some View {
+        GridMarkView(colors.mark)
+            .frame(width: markSide, height: markSide)
+            .widgetAccentable()
+    }
+}
+
+/// A small widget's body under its header: a number with a word under it,
+/// or what the widget says instead of numbers.
+struct HomeScreenNumberStack: View {
+    let header: HomeScreenHeader
+    let message: Text?
+    let number: Int
+    let caption: Text
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            header
+            if let message {
+                HomeScreenMessage(text: message, colors: header.colors)
+            } else {
+                HomeScreenNumeral(number, color: header.colors.number)
+                caption
+                    .font(.subheadline.weight(.heavy))
+                    .foregroundStyle(header.colors.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+        }
+    }
+}
+
+/// What a widget says instead of its numbers, at the foot of the widget.
+struct HomeScreenMessage: View {
+    let text: Text
+    let colors: HomeScreenColors
+
+    var body: some View {
+        text
+            .font(.headline.weight(.heavy))
+            .foregroundStyle(colors.primary)
+            .lineLimit(3)
+            .minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
     }
 }
