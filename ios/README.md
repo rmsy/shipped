@@ -129,7 +129,8 @@ font of their own. It follows the approved design reference and Apple's HIG.
   `tint`, and flies to the next shape it is given (it cross-fades under Reduce
   Motion). It fills the space offered and scales
   the prototype's 390-point phone to it. `DotFieldGallery` steps through every
-  shape and move in debug builds; `ShippedTests/DotField/` pins each layout.
+  shape and move in debug builds (`-scene dotField` opens it);
+  `ShippedTests/DotField/` pins each layout.
 - `ShippedTests/DesignSystem/` checks every text colour against its
   backgrounds at 4.5:1 and lays out every part at the largest text size.
 
