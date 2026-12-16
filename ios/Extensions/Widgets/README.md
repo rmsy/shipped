@@ -3,22 +3,33 @@
 Paths are from `ios/`.
 
 The `Widgets` extension holds every widget, one folder per ticket
-(`Extensions/Widgets/LockScreen/` is #126), each listed in
-`WidgetsBundle.swift`. Widgets read the shared store only: no network, no
-Firebase, no Sentry.
+(`Extensions/Widgets/LockScreen/` is #126, `Extensions/Widgets/HomeScreen/`
+#127), each listed in `WidgetsBundle.swift`. Widgets read the shared store
+only: no network, no Firebase, no Sentry.
 
 - **What they show** comes from `WidgetModel` in SharedKit
-  (`Shared/Widgets/`): today's progress toward the goal, the streak, and
-  whether it is a day off, setup isn't finished or the subscription ended.
-  `WidgetInput.read(from:)` reads what it needs, and
+  (`Shared/Widgets/`): today's progress toward the goal, the streak, the
+  latest counted commits, and whether it is a day off, setup isn't finished
+  or the subscription ended. `WidgetWeek` adds the week holding today for
+  This week, starting on the locale's first weekday as History does.
+  `WidgetInput.read(from:)` reads what they need, and
   `WidgetModel.timeline(_:from:timeZone:)` gives the entries for now and for
   when today ends, so a widget moves to the next day on time by itself.
+- **The Home Screen widgets** are small Today, Today's commits (medium),
+  Streak (small) and This week (medium). Today's commits hides the commits'
+  messages until the user turns them on in the widget's settings, and shows
+  when each counted instead. Each widget keeps the board's colours whatever
+  the phone's appearance; in StandBy and the tinted and clear Home Screen
+  styles they turn plain, with the number taking the tint. Their text stops
+  growing at the xxxLarge size, since a widget's size is fixed; VoiceOver
+  reads each as one or two sentences.
 - **Reloading.** `WidgetRefresh.install(on: store)` reloads every widget
   after a write that changes what they show (today's progress, the goal, the
   kind of day, the lock's reason). It runs in the process that wrote, so
   every process that writes the store installs it once, right after opening
   the store.
-- **Tapping** opens `WidgetLink.today`; the app handles it from #201.
-  Timelines also refresh hourly, in case a writer didn't reload them.
+- **Tapping** opens `WidgetLink.today`, or `WidgetLink.history` from This
+  week; the app handles them from #201. Timelines also refresh hourly, in
+  case a writer didn't reload them.
 - **Previews** of every size and state are in each widget's folder; step
   through the timeline in the canvas.

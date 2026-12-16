@@ -1,0 +1,219 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%lld more to unlock" : {
+      "comment" : "Medium Today widget: commits left before today's goal is met and apps unlock."
+    },
+    "%lld of %lld commits today, %lld to go." : {
+      "comment" : "VoiceOver, Home Screen widget: today's commits of the goal, and how many are left.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$#@n@ today, %3$lld to go."
+          },
+          "substitutions" : {
+            "n" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commit"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commits"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld-day streak." : {
+      "comment" : "VoiceOver, Streak widget: the current streak, in days."
+    },
+    "Day off" : {
+      "comment" : "Home Screen widget: today doesn't count."
+    },
+    "Day off today, with %lld commits." : {
+      "comment" : "VoiceOver, Home Screen widget: today doesn't count; today's commits all the same.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Day off today, with %#@n@."
+          },
+          "substitutions" : {
+            "n" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commit"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commits"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Day off today." : {
+      "comment" : "VoiceOver, Home Screen widget: today doesn't count, and nothing is counted yet."
+    },
+    "Each day’s commits this week." : {
+      "comment" : "Widget gallery: what the This week widget shows."
+    },
+    "Finish setting up" : {
+      "comment" : "Home Screen widget: Shipped isn't set up on this phone yet. Tapping opens it."
+    },
+    "Finish setting up Shipped." : {
+      "comment" : "VoiceOver, Home Screen widget: Shipped isn't set up on this phone yet."
+    },
+    "Go ship!" : {
+      "comment" : "Medium Today widget: no commits yet today, where the latest would be."
+    },
+    "Goal met" : {
+      "comment" : "Home Screen widget: today's goal is met."
+    },
+    "Goal met on %lld of %lld days this week." : {
+      "comment" : "VoiceOver, This week widget: the counting days so far whose goal was met.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Goal met on %1$lld of %2$#@n@ this week."
+          },
+          "substitutions" : {
+            "n" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg day"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg days"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Goal met: %lld of %lld commits today." : {
+      "comment" : "VoiceOver, Home Screen widget: today's commits of the goal, met.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Goal met: %1$lld of %2$#@n@ today."
+          },
+          "substitutions" : {
+            "n" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commit"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commits"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Hide commit messages" : {
+      "comment" : "Medium Today widget's setting: hide the commits' messages, for Home Screens others see."
+    },
+    "Latest: %@." : {
+      "comment" : "VoiceOver, medium Today widget: the first line of the latest commit's message."
+    },
+    "No counting days yet this week." : {
+      "comment" : "VoiceOver, This week widget: no day that counts has ended this week."
+    },
+    "No streak yet." : {
+      "comment" : "VoiceOver, Streak widget: there's no streak."
+    },
+    "Open Shipped" : {
+      "comment" : "Home Screen widget: today's progress couldn't be read. Tapping opens Shipped."
+    },
+    "Open Shipped to see today’s progress." : {
+      "comment" : "VoiceOver, Home Screen widget: today's progress couldn't be read."
+    },
+    "Streak" : {
+      "comment" : "Home Screen widget: the Streak widget's name, in the gallery and on the widget."
+    },
+    "Subscription ended" : {
+      "comment" : "Home Screen widget: the subscription ended, so apps stay unlocked."
+    },
+    "This week" : {
+      "comment" : "Home Screen widget: the This week widget's name, in the gallery and on the widget."
+    },
+    "Today" : {
+      "comment" : "Home Screen widget: the Today widget's name, in the gallery and on the widget."
+    },
+    "Today’s commits" : {
+      "comment" : "Widget gallery: the medium Today widget's name, with the latest commits."
+    },
+    "Today’s commits toward your goal." : {
+      "comment" : "Widget gallery: what the small Today widget shows."
+    },
+    "Today’s count and your latest commits." : {
+      "comment" : "Widget gallery: what the medium Today widget shows."
+    },
+    "Your Shipped subscription ended." : {
+      "comment" : "VoiceOver, Home Screen widget: the subscription ended."
+    },
+    "Your streak, in days." : {
+      "comment" : "Widget gallery: what the Streak widget shows."
+    },
+    "day" : {
+      "comment" : "Streak widget, under a streak of 1: '1' day."
+    },
+    "days" : {
+      "comment" : "Streak widget, under a streak other than 1: '13' days."
+    },
+    "of %lld" : {
+      "comment" : "Small Today widget, under today's count: '3' of 5. The number is the goal."
+    }
+  },
+  "version" : "1.0"
+}

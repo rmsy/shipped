@@ -1,8 +1,8 @@
 // WidgetModel.swift
 import Foundation
 
-/// What Shipped's widgets show: today's progress toward the goal, and the
-/// streak. The Lock Screen widgets (#126) and the Home Screen widgets (#127)
+/// What Shipped's widgets show: today's progress toward the goal, the
+/// streak and the latest commits. The Lock Screen widgets (#126) and the Home Screen widgets (#127)
 /// both draw from it.
 ///
 /// Pure: the values come in as a `WidgetInput`, and the time and zone are
@@ -33,13 +33,22 @@ public struct WidgetModel: Equatable, Sendable {
     public var day: DayKey
     /// When that day ends: past it, the widget needs a new model.
     public var dayEnds: Date
+    /// The day's latest counted commits, newest first, at most
+    /// `recentLimit`; empty unless the state shows progress.
+    public var recent: [WidgetCommit]
 
-    public init(state: State, isGoalMet: Bool = false, streak: Int, day: DayKey, dayEnds: Date) {
+    /// How many of the latest commits a model keeps: the medium Today
+    /// widget's rows.
+    public static let recentLimit = 3
+
+    public init(state: State, isGoalMet: Bool = false, streak: Int, day: DayKey, dayEnds: Date,
+                recent: [WidgetCommit] = []) {
         self.state = state
         self.isGoalMet = isGoalMet
         self.streak = streak
         self.day = day
         self.dayEnds = dayEnds
+        self.recent = recent
     }
 
     /// How much is left before the goal is met; `nil` unless it is a
@@ -54,6 +63,20 @@ public struct WidgetModel: Equatable, Sendable {
     public var fractionOfGoal: Double? {
         guard case .counting(let counted, let goal) = state, goal > 0 else { return nil }
         return min(Double(counted) / Double(goal), 1)
+    }
+}
+
+/// One of the day's counted commits, as the medium Today widget lists it.
+public struct WidgetCommit: Equatable, Sendable {
+    /// The first line of its message, from the day's record on the device;
+    /// `nil` when the record has none.
+    public var line: String?
+    /// When it counted: it landed, or under "Any branch" was first pushed.
+    public var countedAt: Date
+
+    public init(line: String?, countedAt: Date) {
+        self.line = line
+        self.countedAt = countedAt
     }
 }
 
@@ -97,8 +120,9 @@ extension WidgetModel {
     public static func make(_ input: WidgetInput, at now: Date, timeZone: TimeZone) throws -> WidgetModel {
         let settings = input.settings
         let interval = try DayBoundary.day(containing: now, dayEnd: settings.dayEnd.value, timeZone: timeZone)
-        func model(_ state: State, met: Bool = false, streak: Int = 0) -> WidgetModel {
-            WidgetModel(state: state, isGoalMet: met, streak: streak, day: interval.day, dayEnds: interval.end)
+        func model(_ state: State, met: Bool = false, streak: Int = 0, recent: [WidgetCommit] = []) -> WidgetModel {
+            WidgetModel(state: state, isGoalMet: met, streak: streak, day: interval.day, dayEnds: interval.end,
+                        recent: recent)
         }
 
         switch input.lastLock?.reason {
@@ -117,13 +141,17 @@ extension WidgetModel {
         let met = try DayProgress.isGoalMet(record, settings: settings, timeZone: timeZone)
         let streak = Streaks.summary(days: input.days, today: interval.day, todayMet: met,
                                      countingDays: settings.countingDays.value).current?.length ?? 0
+        let recent = try DayProgress.countedCommits(record, settings: settings, timeZone: timeZone)
+            .sorted { ($0.countedAt, $0.commit.id) > ($1.countedAt, $1.commit.id) }
+            .prefix(recentLimit)
+            .map { WidgetCommit(line: $0.commit.messageLine, countedAt: $0.countedAt) }
         if DayProgress.isCountingDay(interval.day, settings: settings) {
             // A day already closed keeps the goal it closed with, as its
             // count and "met" do.
             let goal = record.close?.goal ?? settings.goal.value
-            return model(.counting(counted: counted, goal: goal), met: met, streak: streak)
+            return model(.counting(counted: counted, goal: goal), met: met, streak: streak, recent: recent)
         }
-        return model(.dayOff(counted: counted), streak: streak)
+        return model(.dayOff(counted: counted), streak: streak, recent: recent)
     }
 
     /// The models from `now` to the end of the next day: what a widget's
