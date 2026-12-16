@@ -337,6 +337,12 @@ Several agents work at the same time, each in its own worktree.
   it; do not change it in your pull request.
 - **Stubs name their ticket.** Wave 0 leaves stubs whose "not implemented" error names
   the ticket that replaces them. Replace your own ticket's stubs; leave the others.
+  - Each ticket's stubs are tested in their own file,
+    `ios/SharedKitTests/Contract/Stubs/Stubs<n>Tests.swift`. Delete yours when you
+    replace your stubs.
+  - If you change a stub's signature, update every caller on `main` in the same pull
+    request, even outside your "Owns". Then rebase onto `main` just before it merges,
+    to catch callers added since, and fix those too.
 
 ### UI copy
 
