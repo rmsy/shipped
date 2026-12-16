@@ -6,7 +6,7 @@ import SwiftUI
 struct OnboardingHeader: View {
     let step: OnboardingStep
     let surface: OnboardingSurface
-    /// Nil hides Back, as on the first step.
+    /// Nil hides Back, as on the first step and Go ship.
     let back: (@MainActor () -> Void)?
 
     var body: some View {

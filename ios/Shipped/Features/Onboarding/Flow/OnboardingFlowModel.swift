@@ -35,7 +35,7 @@ final class OnboardingFlowModel {
         step = OnboardingNavigation.resume(completed: progress.completed, snapshot: app.snapshot)
     }
 
-    /// Back is shown on every step but the first, as in the prototype.
+    /// Back is shown on every step but the first and Go ship.
     var canGoBack: Bool {
         OnboardingNavigation.previous(before: step, snapshot: app.snapshot) != nil
     }
