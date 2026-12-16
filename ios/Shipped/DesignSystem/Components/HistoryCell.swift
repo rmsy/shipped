@@ -1,30 +1,89 @@
 // HistoryCell.swift
 // One day on History: a 42-point square with corners of 11, shaded by its
-// level. The selected day gets a ring in the text colour. A day that met
-// the goal also gets a mark under Differentiate Without Color, so colour is
-// never the only signal; under Increase Contrast every cell gets an edge.
+// commits. Every state a day can be in has a mark as well as a colour, so
+// colour is never the only signal:
+// - today: a ring inside the cell;
+// - a day off: a short bar across its middle;
+// - a lapsed day: a slash;
+// - the goal met: a dot, under Differentiate Without Color.
+// The selected day gets a ring outside the cell in the text colour, and
+// under Increase Contrast every shaded cell gets an edge.
+//
+// The shade and the goal are separate: a day off with many commits keeps
+// its true shade, and only a day that was held to its goal and met it gets
+// the dot.
 import SwiftUI
 import SharedKit
 
 struct HistoryCell: View {
-    /// nil for a day still to come: an empty outline-free square.
+    /// nil for a day still to come or before setup: drawn as nothing.
     let level: HistoryLevel?
-    var isSelected: Bool = false
-    var side: CGFloat = Size.historyCell
+    let isGoalMet: Bool
+    /// How the day ended, for its mark: a bar for a day off, a slash for a
+    /// lapsed day, none for a counting day or one with no kind.
+    let kind: DayKind?
+    let isToday: Bool
+    let isSelected: Bool
+    let side: CGFloat
+
+    /// `isGoalMet` defaults to what the shade says, for a caller that passes
+    /// only a shade (the year art, until #215); History passes the
+    /// day's own answer.
+    init(
+        level: HistoryLevel?,
+        isGoalMet: Bool? = nil,
+        kind: DayKind? = nil,
+        isToday: Bool = false,
+        isSelected: Bool = false,
+        side: CGFloat = Size.historyCell
+    ) {
+        self.level = level
+        self.isGoalMet = isGoalMet ?? (level?.isGoalMet ?? false)
+        self.kind = kind
+        self.isToday = isToday
+        self.isSelected = isSelected
+        self.side = side
+    }
 
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
 
+    /// The colour of the marks on a cell of `level`: the text colour on the
+    /// paler shades, black on the goal-met oranges, where white would be
+    /// under 3:1 in dark.
+    static func ink(on level: HistoryLevel?) -> ColorToken {
+        level?.isGoalMet == true ? ShippedColor.onBrand : ShippedColor.textPrimary
+    }
+
     var body: some View {
-        let radius = Radius.historyCell * side / Size.historyCell
+        let scale = side / Size.historyCell
+        let radius = Radius.historyCell * scale
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let ink = Self.ink(on: level).color
         shape
             .fill(level?.color.color ?? Color.clear)
             .increasedContrastEdge(shape, when: level != nil)
             .overlay {
-                if differentiateWithoutColor, let level, level.isGoalMet {
+                if isToday {
+                    let inset = Spacing.xs * scale
+                    RoundedRectangle(cornerRadius: max(0, radius - inset), style: .continuous)
+                        .strokeBorder(ink, lineWidth: Size.selectionRing)
+                        .padding(inset)
+                }
+            }
+            .overlay {
+                if let mark = kindMark {
+                    Capsule()
+                        .fill(ink)
+                        .frame(width: mark.length * scale, height: Size.historyMarkLine)
+                        .rotationEffect(.degrees(mark.angle))
+                }
+            }
+            .overlay {
+                if differentiateWithoutColor, isGoalMet {
+                    let dot = Size.historyGoalDot * scale
                     Circle()
-                        .fill(Color.onBrand)
-                        .frame(width: side * 0.2, height: side * 0.2)
+                        .fill(ink)
+                        .frame(width: dot, height: dot)
                 }
             }
             .overlay {
@@ -37,21 +96,56 @@ struct HistoryCell: View {
             .frame(width: side, height: side)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
+
+    /// A bar across a day off, a slash across a lapsed day.
+    private var kindMark: (length: CGFloat, angle: Double)? {
+        switch kind {
+        case .dayOff: return (Size.historyDayOffBar, 0)
+        case .lapsed: return (Size.historyLapsedSlash, -45)
+        case .counting, nil: return nil
+        }
+    }
+}
+
+/// The marks inside a History cell, at its full 42 points; a smaller cell
+/// scales the lengths with its side and keeps the line.
+extension Size {
+    /// The day-off bar's and lapsed slash's thickness.
+    static let historyMarkLine: CGFloat = 3
+    /// The day-off bar's length.
+    static let historyDayOffBar: CGFloat = 17
+    /// The lapsed slash's length.
+    static let historyLapsedSlash: CGFloat = 21
+    /// The goal-met dot's diameter.
+    static let historyGoalDot: CGFloat = 8
 }
 
 #if DEBUG
 struct HistoryCellPreview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.l) {
+            // Every shade, then a day still to come.
             HStack(spacing: Spacing.xs) {
                 ForEach(HistoryLevel.allCases, id: \.self) { level in
                     HistoryCell(level: level)
                 }
                 HistoryCell(level: nil)
             }
+            // Today: short of the goal, selected; met; met on a day off.
             HStack(spacing: Spacing.xs) {
-                HistoryCell(level: .partial, isSelected: true)
-                HistoryCell(level: .met)
+                HistoryCell(level: .partial, isToday: true, isSelected: true)
+                HistoryCell(level: .met, isToday: true)
+                HistoryCell(level: .empty, kind: .dayOff, isToday: true)
+                HistoryCell(level: .high, isGoalMet: false, kind: .dayOff, isToday: true)
+            }
+            // Days off and lapsed days, from no commits to many: the shade
+            // is true, and no goal-met dot.
+            ForEach([DayKind.dayOff, .lapsed], id: \.self) { kind in
+                HStack(spacing: Spacing.xs) {
+                    ForEach(HistoryLevel.allCases, id: \.self) { level in
+                        HistoryCell(level: level, isGoalMet: false, kind: kind)
+                    }
+                }
             }
         }
     }

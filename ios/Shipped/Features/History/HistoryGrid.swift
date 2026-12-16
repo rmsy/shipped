@@ -47,20 +47,18 @@ struct HistoryDay: Identifiable, Equatable {
     }
 
     /// The cell's shade, or `nil` for a cell drawn empty. A day off or a
-    /// lapsed day never takes a goal-met shade, which says the goal was met.
+    /// lapsed day keeps its true shade; `isGoalMet`, not the shade, decides
+    /// the goal-met mark.
     var level: HistoryLevel? {
         switch kind {
         case .upcoming, .beforeInstall:
             return nil
         case .unrecorded:
             return .empty
-        case .counting:
+        case .counting, .dayOff, .lapsed:
+            // Commits against the goal in effect, whatever kind of day.
             guard let count, let goal else { return .empty }
             return HistoryLevel(commits: count, goal: goal)
-        case .dayOff, .lapsed:
-            guard let count, count > 0 else { return .empty }
-            // Shade by commits against the goal in effect, below "met".
-            return min(HistoryLevel(commits: count, goal: max(goal ?? count, 1)), .partial)
         }
     }
 

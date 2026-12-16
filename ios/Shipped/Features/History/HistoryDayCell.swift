@@ -1,13 +1,7 @@
 // HistoryDayCell.swift
-// One day of History's grid: the design system's HistoryCell, shaded by the
-// day's level, with a mark for each state the cell itself doesn't draw, so
-// no state rests on colour alone:
-// - today: a ring inside the cell;
-// - a day off: a short bar across its middle;
-// - a lapsed day: a slash;
-// - before setup and still to come: nothing, not even the empty grey.
-// A day that met its goal gets HistoryCell's own dot under Differentiate
-// Without Color.
+// One day of History's grid: the design system's HistoryCell, told the
+// day's shade, whether it met its goal, what kind of day it was and
+// whether it is today. HistoryCell draws every mark.
 import SwiftUI
 import SharedKit
 
@@ -17,37 +11,26 @@ struct HistoryDayCell: View {
     let side: CGFloat
 
     var body: some View {
-        HistoryCell(level: day.level, isSelected: isSelected, side: side)
-            .overlay { kindMark }
-            .overlay { todayMark }
+        HistoryCell(
+            level: day.level,
+            isGoalMet: day.isGoalMet,
+            kind: day.cellKind,
+            isToday: day.isToday,
+            isSelected: isSelected,
+            side: side
+        )
     }
+}
 
-    private var scale: CGFloat { side / Size.historyCell }
-
-    @ViewBuilder private var todayMark: some View {
-        if day.isToday {
-            let inset = Spacing.xs * scale
-            RoundedRectangle(cornerRadius: max(0, Radius.historyCell * scale - inset), style: .continuous)
-                .strokeBorder(.textPrimary, lineWidth: Size.selectionRing)
-                .padding(inset)
-        }
-    }
-
-    /// A bar across a day off, a slash across a lapsed day.
-    @ViewBuilder private var kindMark: some View {
-        if let mark = markShape {
-            Capsule()
-                .fill(.textSecondary)
-                .frame(width: side * mark.width, height: Size.selectionRing * 1.5)
-                .rotationEffect(.degrees(mark.angle))
-        }
-    }
-
-    private var markShape: (width: CGFloat, angle: Double)? {
-        switch day.kind {
-        case .dayOff: return (0.4, 0)
-        case .lapsed: return (0.5, -45)
-        case .upcoming, .beforeInstall, .counting, .unrecorded: return nil
+extension HistoryDay {
+    /// How the day ended, for the cell's mark; `nil` for a day with no
+    /// end to mark.
+    var cellKind: DayKind? {
+        switch kind {
+        case .counting: return .counting
+        case .dayOff: return .dayOff
+        case .lapsed: return .lapsed
+        case .upcoming, .beforeInstall, .unrecorded: return nil
         }
     }
 }
