@@ -42,6 +42,21 @@ final class HistoryTextTests: XCTestCase {
         XCTAssertEqual(HistoryText.count(day), "1 commit")
     }
 
+    func testAPastDayOffShowsNoGoal() {
+        let day = HistoryDay(day: today, kind: .dayOff, isToday: false, count: 6, goal: 5)
+        XCTAssertEqual(HistoryText.unit(day, count: 6), "commits")
+        XCTAssertEqual(HistoryText.count(day), "6 commits")
+    }
+
+    func testTodayIsLapsedWhenTheSubscriptionHasEndedUnlessItsADayOff() {
+        let ended = AppModel(source: FakeStore(.subscriptionEnded, timeZone: zone)).subscription
+        XCTAssertEqual(HistoryDays.todayKind(isCountingDay: true, subscription: ended), .lapsed)
+        XCTAssertEqual(HistoryDays.todayKind(isCountingDay: false, subscription: ended), .dayOff)
+        let active = AppModel(source: FakeStore(.threeOfFive, timeZone: zone)).subscription
+        XCTAssertEqual(HistoryDays.todayKind(isCountingDay: true, subscription: active), .counting)
+        XCTAssertEqual(HistoryDays.todayKind(isCountingDay: true, subscription: nil), .counting)
+    }
+
     func testAWeekIsSummarised() throws {
         let start = DayKey(year: 2026, month: 12, day: 7)!
         let days = (0..<7).map { offset -> HistoryDay in
@@ -62,7 +77,7 @@ final class HistoryTextTests: XCTestCase {
         XCTAssertFalse(model.settings.countingDays.value.days.contains(.thursday))
         let grid = HistoryGrid(records: model.days, today: today, firstWeekday: .sunday)
         let builder = HistoryDays(records: model.days, today: today, todayCount: 0, goal: model.goal,
-                                  todayCounts: false, firstDay: grid.firstDay)
+                                  todayKind: .dayOff, firstDay: grid.firstDay)
         let selected = try XCTUnwrap(builder.weeks(starting: grid.weekStarts).flatMap(\.days).first(where: \.isToday))
         XCTAssertEqual(HistoryText.status(selected), "Day off")
     }
