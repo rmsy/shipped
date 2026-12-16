@@ -52,6 +52,10 @@ final class StreaksTests: XCTestCase {
         Streak(first: try key(first), last: try key(last), length: length)
     }
 
+    private func ended(_ first: String, _ last: String, _ length: Int, by day: String) throws -> EndedStreak {
+        EndedStreak(streak: try streak(first, last, length), endedBy: try key(day))
+    }
+
     private func summary(_ days: [DayRecord], today: String, todayMet: Bool = false,
                          countingDays: CountingDays = .weekdays, endedSeen: String? = nil) throws -> StreakSummary {
         Streaks.summary(days: days, today: try key(today), todayMet: todayMet,
@@ -90,7 +94,7 @@ final class StreaksTests: XCTestCase {
                                  close: DayClose(goal: 3, counted: 1, kind: .counting, closedAt: closedAt)))
         let result = try summary(records, today: "2026-12-10")
         XCTAssertNil(result.current)
-        XCTAssertEqual(result.ended, try streak("2026-12-07", "2026-12-08", 2))
+        XCTAssertEqual(result.ended, try ended("2026-12-07", "2026-12-08", 2, by: "2026-12-09"))
     }
 
     func testTodayOpenAndNotMetDoesNotBreakIt() throws {
@@ -165,7 +169,7 @@ final class StreaksTests: XCTestCase {
         let records = try days(from: "2026-12-07", "M")
         let result = try summary(records, today: "2026-12-11")
         XCTAssertNil(result.current)
-        XCTAssertEqual(result.ended, try streak("2026-12-07", "2026-12-07", 1))
+        XCTAssertEqual(result.ended, try ended("2026-12-07", "2026-12-07", 1, by: "2026-12-08"))
     }
 
     func testADayThatNeverClosedIsJudgedByWhetherTheGoalWasMet() throws {
@@ -209,30 +213,57 @@ final class StreaksTests: XCTestCase {
 
     func testYesterdaysMissEndsTheStreakOnce() throws {
         let records = try days(from: "2026-12-07", "MMMx")
-        let ended = try streak("2026-12-07", "2026-12-09", 3)
-        XCTAssertEqual(try summary(records, today: "2026-12-11").ended, ended)
+        let end = try ended("2026-12-07", "2026-12-09", 3, by: "2026-12-10")
+        XCTAssertEqual(try summary(records, today: "2026-12-11").ended, end)
         // Once seen, it is not shown again.
         XCTAssertNil(try summary(records, today: "2026-12-11", endedSeen: "2026-12-09").ended)
         // An older streak's mark doesn't hide this one.
-        XCTAssertEqual(try summary(records, today: "2026-12-11", endedSeen: "2026-12-01").ended, ended)
+        XCTAssertEqual(try summary(records, today: "2026-12-11", endedSeen: "2026-12-01").ended, end)
         // Meeting today's goal doesn't hide it: it has still not been seen.
-        XCTAssertEqual(try summary(records, today: "2026-12-11", todayMet: true).ended, ended)
+        XCTAssertEqual(try summary(records, today: "2026-12-11", todayMet: true).ended, end)
     }
 
     func testAStreakEndedBeforeTheWeekendStillShows() throws {
         // Missed Friday; today is Sunday.
         let records = try days(from: "2026-12-09", "MMxo")
-        XCTAssertEqual(try summary(records, today: "2026-12-13").ended, try streak("2026-12-09", "2026-12-10", 2))
+        XCTAssertEqual(try summary(records, today: "2026-12-13").ended,
+                       try ended("2026-12-09", "2026-12-10", 2, by: "2026-12-11"))
     }
 
     func testTwoMissesStillShowTheStreakThatEnded() throws {
         let records = try days(from: "2026-12-07", "MMxx")
-        XCTAssertEqual(try summary(records, today: "2026-12-11").ended, try streak("2026-12-07", "2026-12-08", 2))
+        // The first miss ended it, not the latest.
+        XCTAssertEqual(try summary(records, today: "2026-12-11").ended,
+                       try ended("2026-12-07", "2026-12-08", 2, by: "2026-12-09"))
     }
 
     func testAMetDaySinceMeansNothingEnded() throws {
         let records = try days(from: "2026-12-07", "MMxM")
         XCTAssertNil(try summary(records, today: "2026-12-11").ended)
+    }
+
+    func testTheDayThatEndedItIsJudgedByItsOwnClose() throws {
+        // Friday met, the weekend closed as days off, Monday missed. Since
+        // then every day counts: the weekend still didn't, so Monday ended it.
+        let records = try days(from: "2026-12-11", "Moox")
+        let result = try summary(records, today: "2026-12-16", countingDays: everyDay)
+        XCTAssertEqual(result.ended, try ended("2026-12-11", "2026-12-11", 1, by: "2026-12-14"))
+    }
+
+    func testAMissOnADayThatNoLongerCountsStillNamesIt() throws {
+        // Every day counted: Friday met, Saturday missed. Weekdays only
+        // count now, but Saturday closed as counting, so it ended the streak.
+        let records = try days(from: "2026-12-11", "Mx")
+        let result = try summary(records, today: "2026-12-15")
+        XCTAssertEqual(result.ended, try ended("2026-12-11", "2026-12-11", 1, by: "2026-12-12"))
+    }
+
+    func testAnUnrecordedDayEndsItOnTheFirstDayThatCountsNow() throws {
+        // Friday met, then nothing recorded: the weekend doesn't count, so
+        // Monday ended it.
+        let records = try days(from: "2026-12-11", "M")
+        let result = try summary(records, today: "2026-12-16")
+        XCTAssertEqual(result.ended, try ended("2026-12-11", "2026-12-11", 1, by: "2026-12-14"))
     }
 
     // MARK: Input

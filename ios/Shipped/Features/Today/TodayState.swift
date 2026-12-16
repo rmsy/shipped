@@ -73,12 +73,12 @@ struct TodayState: Equatable {
         let summary = Streaks.summary(days: input.days, today: today, todayMet: isGoalMet,
                                       countingDays: input.countingDays, endedSeen: input.endedSeen)
         streak = summary.current?.length ?? 0
-        ended = summary.ended.map { streak in
+        ended = summary.ended.map { end in
             StreakEnd(
-                lastDay: streak.last,
-                length: streak.length,
-                best: summary.longest?.length ?? streak.length,
-                missed: Self.missed(after: streak.last, today: today, countingDays: input.countingDays)
+                lastDay: end.streak.last,
+                length: end.streak.length,
+                best: summary.longest?.length ?? end.streak.length,
+                missed: Self.missed(on: end.endedBy, today: today)
             )
         }
     }
@@ -111,12 +111,13 @@ struct TodayState: Equatable {
     }
 
     /// When the counting day that ended a streak was, as the headline says it.
-    private static func missed(after last: DayKey, today: DayKey, countingDays: CountingDays) -> StreakEnd.Missed {
-        guard let day = nextCountingDay(after: last, countingDays: countingDays) else { return .earlier }
-        if day == today.adding(days: -1) { return .yesterday }
+    private static func missed(on day: DayKey, today: DayKey) -> StreakEnd.Missed {
+        switch day.days(to: today) {
+        case 1: return .yesterday
         // Within the last week a weekday names it without doubt.
-        if let weekAgo = today.adding(days: -7), day > weekAgo, day < today { return .on(day) }
-        return .earlier
+        case 2..<7: return .on(day)
+        default: return .earlier
+        }
     }
 }
 

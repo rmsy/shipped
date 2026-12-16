@@ -18,6 +18,19 @@ public struct Streak: Equatable, Sendable {
     }
 }
 
+/// A streak that a missed counting day ended.
+public struct EndedStreak: Equatable, Sendable {
+    public var streak: Streak
+    /// The counting day that ended it: the first day after it judged
+    /// missed, by its own close if it has one.
+    public var endedBy: DayKey
+
+    public init(streak: Streak, endedBy: DayKey) {
+        self.streak = streak
+        self.endedBy = endedBy
+    }
+}
+
 /// Everything the screens show about streaks, from one pass over the days.
 public struct StreakSummary: Equatable, Sendable {
     /// The streak still running, if any: it counts today once today's goal
@@ -30,9 +43,9 @@ public struct StreakSummary: Equatable, Sendable {
     /// counting day is met again or its end is seen, so "Streak ended" shows
     /// on the first open after the miss even if days passed in between.
     /// Meeting today's goal doesn't clear it: the user still hasn't seen it.
-    public var ended: Streak?
+    public var ended: EndedStreak?
 
-    public init(current: Streak? = nil, longest: Streak? = nil, ended: Streak? = nil) {
+    public init(current: Streak? = nil, longest: Streak? = nil, ended: EndedStreak? = nil) {
         self.current = current
         self.longest = longest
         self.ended = ended
@@ -70,10 +83,10 @@ public enum Streaks {
     public static func summary(days: [DayRecord], today: DayKey, todayMet: Bool,
                                countingDays: CountingDays, endedSeen: DayKey? = nil) -> StreakSummary {
         func counts(_ number: Int) -> Bool { countingDays.days.contains(Weekday(dayNumber: number)) }
-        // Whether any of the days `from..<to` counts. Seven or more always
-        // hold one, since at least one weekday counts.
-        func anyCounts(from: Int, to: Int) -> Bool {
-            to - from >= 7 || (from..<to).contains(where: counts)
+        // The first of the days `from..<to` that counts, if any. Any seven
+        // days in a row hold one, since at least one weekday counts.
+        func firstCounting(from: Int, to: Int) -> Int? {
+            (from..<min(to, from + 7)).first(where: counts)
         }
 
         let todayNumber = today.dayNumber
@@ -87,22 +100,24 @@ public enum Streaks {
 
         var run: Streak?
         var longest: Streak?
-        var broken: Streak?
+        // The streak the last miss ended, and that miss's day number.
+        var broken: (streak: Streak, by: Int)?
 
         func meet(_ day: DayKey) {
             let streak = Streak(first: run?.first ?? day, last: day, length: (run?.length ?? 0) + 1)
             run = streak
             if streak.length >= longest?.length ?? 0 { longest = streak }
         }
-        func miss() {
-            broken = run ?? broken
+        // Only the first miss after a run ends it; later ones keep its day.
+        func miss(_ number: Int) {
+            if let run { broken = (run, number) }
             run = nil
         }
 
         var previous: Int?
         for (number, _, index) in ordered where number != previous {
             // A counting day with no record between two records is missed.
-            if let previous, anyCounts(from: previous + 1, to: number) { miss() }
+            if let previous, let gap = firstCounting(from: previous + 1, to: number) { miss(gap) }
             previous = number
             let record = days[index]
             switch judge(record, counts: counts(number)) {
@@ -110,16 +125,20 @@ public enum Streaks {
                 meet(record.day)
                 broken = nil
             case .missed:
-                miss()
+                miss(number)
             case .skipped:
                 break
             }
         }
-        if let previous, anyCounts(from: previous + 1, to: todayNumber) { miss() }
+        if let previous, let gap = firstCounting(from: previous + 1, to: todayNumber) { miss(gap) }
 
         if todayMet, counts(todayNumber) { meet(today) }
 
-        let ended = broken.flatMap { $0.last == endedSeen ? nil : $0 }
+        let ended = broken.flatMap { broken in
+            broken.streak.last == endedSeen ? nil : DayKey(dayNumber: broken.by).map {
+                EndedStreak(streak: broken.streak, endedBy: $0)
+            }
+        }
         return StreakSummary(current: run, longest: longest, ended: ended)
     }
 
