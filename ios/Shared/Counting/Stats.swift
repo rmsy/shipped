@@ -4,7 +4,7 @@ import Foundation
 /// The numbers Recap, After the goal, History and You show, computed from
 /// daily records so those screens do no arithmetic of their own: the 28-day
 /// baseline, the trend against it, a sustained run, the usual finish time,
-/// this week and this year so far, the repo breakdown and the grid.
+/// this week and this year so far, and the grid.
 ///
 /// Pure: no clock, store or network. The caller passes the day it is and
 /// today's progress, and every function ignores records after today.
