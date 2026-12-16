@@ -26,8 +26,10 @@ public struct StreakSummary: Equatable, Sendable {
     /// The longest streak so far. On a tie, the most recent one, so a
     /// current streak that matches the best is the best.
     public var longest: Streak?
-    /// The streak that a missed counting day ended, while no counting day
-    /// has been met since and its end has not been seen. `nil` once seen.
+    /// The streak that the last missed counting day ended, until a closed
+    /// counting day is met again or its end is seen, so "Streak ended" shows
+    /// on the first open after the miss even if days passed in between.
+    /// Meeting today's goal doesn't clear it: the user still hasn't seen it.
     public var ended: Streak?
 
     public init(current: Streak? = nil, longest: Streak? = nil, ended: Streak? = nil) {
