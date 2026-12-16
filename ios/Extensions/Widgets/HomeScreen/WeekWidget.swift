@@ -80,7 +80,8 @@ struct WeekBars: View {
 
     /// The weekday's shortest name in the user's language: "M", "T".
     private static func letter(_ weekday: Weekday, symbols: [String]) -> String {
-        let index = WidgetWeek.symbolIndex(of: weekday)
+        // Calendar's symbols start on Sunday.
+        let index = weekday.days(after: .sunday)
         return symbols.indices.contains(index) ? symbols[index] : ""
     }
 }
