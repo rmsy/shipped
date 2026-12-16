@@ -44,6 +44,13 @@ enum AuditExemptions {
             issue: 210
         ),
 
+        // Recap
+        AuditExemption(
+            scene: "recap", type: .contrast, element: "",
+            reason: "A streamed line caught inside the edge fade, where lines fade in and out by design.",
+            issue: 258
+        ),
+
         // After the goal
         AuditExemption(
             scene: "afterTheGoal", type: .dynamicType, element: #"\d+"#,
