@@ -4,8 +4,8 @@ import XCTest
 extension XCTestCase {
     /// Runs Apple's accessibility audit, every type, on what `app` is showing
     /// and fails the test once for each issue, naming its type and element.
-    /// An issue an exemption in `AuditExemptions.all` covers for `scene`, or
-    /// on an element `ignoring` returns true for, doesn't fail.
+    /// An issue an exemption in `AuditExemptions.all` covers for `scene`
+    /// doesn't fail.
     ///
     /// The audit sees only what is on screen: content scrolled out of view
     /// isn't audited.
@@ -14,30 +14,45 @@ extension XCTestCase {
         _ app: XCUIApplication,
         scene: String,
         exemptions: [AuditExemption] = AuditExemptions.all,
-        ignoring: @escaping (XCUIElement) -> Bool = { _ in false },
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
-        let findings = AuditFindings()
-        do {
-            try app.performAccessibilityAudit(for: .all) { issue in
-                // Each issue is ours to report or let pass, so XCTest records none.
-                if let element = issue.element, ignoring(element) { return true }
-                let element = AuditedElement(issue.element)
-                if !exemptions.contains(where: { $0.covers(scene: scene, type: issue.auditType, element: element) }) {
-                    findings.list.append(
-                        "\(issue.auditType.name) on \(element): \(issue.compactDescription)"
-                    )
+        var attempt = 1
+        while true {
+            let findings = AuditFindings()
+            do {
+                try app.performAccessibilityAudit(for: .all) { issue in
+                    // Each issue is ours to report or let pass, so XCTest records none.
+                    let element = AuditedElement(issue.element)
+                    if !exemptions.contains(where: { $0.covers(scene: scene, type: issue.auditType, element: element) }) {
+                        findings.list.append("\(issue.auditType.name) on \(element): \(issue.compactDescription)")
+                    }
+                    return true
                 }
-                return true
+            } catch let error as NSError where error.isAuditTimeout && attempt < auditAttempts {
+                // The simulator's first audits can time out while its
+                // accessibility services start; a later one completes.
+                attempt += 1
+                continue
+            } catch {
+                XCTFail("The accessibility audit couldn't run on \(scene): \(error)", file: file, line: line)
+                return
             }
-        } catch {
-            XCTFail("The accessibility audit couldn't run on \(scene): \(error)", file: file, line: line)
+            for finding in findings.list {
+                XCTFail("Accessibility audit, \(scene): \(finding)", file: file, line: line)
+            }
             return
         }
-        for finding in findings.list {
-            XCTFail("Accessibility audit, \(scene): \(finding)", file: file, line: line)
-        }
+    }
+}
+
+/// How many times an audit that times out is tried.
+private let auditAttempts = 3
+
+private extension NSError {
+    /// "Audit failed to complete in time".
+    var isAuditTimeout: Bool {
+        domain == "com.apple.xcode.xctest.accessibilityAudit" && code == -56
     }
 }
 

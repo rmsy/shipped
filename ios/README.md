@@ -112,11 +112,12 @@ App Store.
 `ShippedUITests/Accessibility/EverySceneAuditTests.swift` runs Apple's
 accessibility audit (`performAccessibilityAudit`, every type) on every scene
 in `SceneRegistry`, on each of its fixtures, at the default text size and at
-the largest accessibility size. It opens each scene from the `-scenes` list,
-one launch per size, so a new scene is audited without changing the test. A
-scene still showing its `ScreenStub` is skipped. The audit sees only what is
-on screen, and it can't judge whether VoiceOver reads a screen in a sensible
-order or says something useful: check that by hand.
+the largest accessibility size. It reads the scenes from the `-scenes` list
+and opens each alone with `-scene`, so a new scene is audited without
+changing the test. A scene still showing its `ScreenStub` is skipped. The
+audit sees only what is on screen, and it can't judge whether VoiceOver
+reads a screen in a sensible order or says something useful: check that by
+hand.
 
 To audit one scene, name it when running the UI tests:
 
