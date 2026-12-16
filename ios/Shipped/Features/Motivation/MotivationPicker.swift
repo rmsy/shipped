@@ -27,8 +27,9 @@ struct MotivationApproval: Equatable {
         self.quotes = quotes
     }
 
-    /// What the app shows: the lines on the Today boards, and no quotes yet.
-    static let shipping = MotivationApproval(lines: [], quotes: [])
+    /// What the app shows: the lines on the Today boards, and what Isaac
+    /// has approved on #125.
+    static let shipping = MotivationApproval(lines: [], quotes: ["agile.workingSoftware"])
 
     /// Every draft, for tests and for reviewing drafts in a debug build.
     static let everything = MotivationApproval(lines: Set(MotivationLineID.allCases),
@@ -59,7 +60,7 @@ struct MotivationApproval: Equatable {
 /// kind of its own, so it only ever gets the neutral lines.
 enum MotivationPicker {
     static func lines(for moment: MotivationMoment, approved: MotivationApproval = .shipping) -> MotivationLines {
-        let number = dayNumber(moment.day)
+        let number = moment.day.dayNumber
         return MotivationLines(
             headline: headline(moment, day: number, approved: approved),
             detail: detail(moment, day: number, approved: approved)
@@ -160,22 +161,6 @@ enum MotivationPicker {
     static func turn<Line>(of pool: [Line], day: Int) -> Line? {
         pool.isEmpty ? nil : pool[modulo(day, pool.count)]
     }
-
-    /// Days since January 1, 1970. A day key names a date, not a moment,
-    /// so no time zone is involved. (SharedKit's `DayKey.dayNumber` does the
-    /// same but isn't public yet: #206.)
-    static func dayNumber(_ day: DayKey) -> Int {
-        guard let date = gregorian.date(from: DateComponents(year: day.year, month: day.month, day: day.day)) else {
-            return 0
-        }
-        return Int((date.timeIntervalSince1970 / 86_400).rounded())
-    }
-
-    private static let gregorian: Calendar = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .gmt
-        return calendar
-    }()
 
     private static func modulo(_ value: Int, _ divisor: Int) -> Int {
         let remainder = value % divisor

@@ -188,12 +188,6 @@ final class MotivationPickerTests: XCTestCase {
                           MotivationPicker.lines(for: next, approved: .everything))
     }
 
-    func testDayNumbersCountFrom1970() throws {
-        XCTAssertEqual(MotivationPicker.dayNumber(try XCTUnwrap(DayKey(year: 1970, month: 1, day: 1))), 0)
-        XCTAssertEqual(MotivationPicker.dayNumber(try XCTUnwrap(DayKey(year: 2026, month: 12, day: 17))), 20_804)
-        XCTAssertEqual(MotivationPicker.dayNumber(try XCTUnwrap(DayKey(year: 1969, month: 12, day: 31))), -1)
-    }
-
     // MARK: - Approval
 
     func testOnlyApprovedLinesAreEverShown() throws {
@@ -218,9 +212,9 @@ final class MotivationPickerTests: XCTestCase {
         }
     }
 
-    func testOnlyTheBoardsLinesShipUntilIsaacApprovesMore() {
+    func testOnlyWhatIsaacApprovedShips() {
         XCTAssertEqual(MotivationApproval.shipping.lines, [.goShip, .remaining, .wellDone, .appsOpen])
-        XCTAssertTrue(MotivationApproval.shipping.quotes.isEmpty)
+        XCTAssertEqual(MotivationApproval.shipping.quotes, ["agile.workingSoftware"])
         XCTAssertEqual(MotivationPicker.board(count: 3, goal: 5, isGoalMet: false),
                        MotivationLines(headline: .goShip, detail: .line(.remaining)))
         XCTAssertEqual(MotivationPicker.board(count: 5, goal: 5, isGoalMet: true),
