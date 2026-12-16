@@ -1,8 +1,215 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%lld commits" : {
+      "comment" : "VoiceOver on History: a day's count, on a day with no goal.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld commit"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld commits"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld of %lld commits" : {
+      "comment" : "VoiceOver on History: a day's count against its goal.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$#@n@"
+          },
+          "substitutions" : {
+            "n" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commit"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commits"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld short" : {
+      "comment" : "History: how many commits a past day missed its goal by, as '2 short'."
+    },
+    "%lld to go" : {
+      "comment" : "History: commits still needed today, as '2 to go'."
+    },
+    "Before Shipped" : {
+      "comment" : "History: a day before the user started using the app."
+    },
+    "Commits" : {
+      "comment" : "VoiceOver on History: the chart's axis of commits, and its one series."
+    },
+    "commits after %lld" : {
+      "comment" : "History, beside the count of a day off or a lapsed day: '3' commits. The number is the count, shown before it, not here.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "commit"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "commits"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Commits each day" : {
+      "comment" : "VoiceOver on History: the grid's name as a chart."
+    },
+    "Day" : {
+      "comment" : "VoiceOver on History: the chart's axis of days."
+    },
+    "Day off" : {
+      "comment" : "History: a day the user doesn't count."
+    },
+    "Every day you ship lands here." : {
+      "comment" : "History in a new user's first week, above the grid."
+    },
+    "Goal met" : {
+      "comment" : "History: the selected day met its goal."
+    },
+    "Goal met on %lld of %lld days" : {
+      "comment" : "VoiceOver on History: the chart's summary, how many counting days met the goal.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Goal met on %1$lld of %2$#@n@"
+          },
+          "substitutions" : {
+            "n" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg day"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg days"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "History" : {
       "comment" : "Title of the History tab."
+    },
+    "No record" : {
+      "comment" : "History: a past day the app has no record of."
+    },
+    "Not counted" : {
+      "comment" : "History: a day when the subscription had lapsed."
+    },
+    "of %lld commits" : {
+      "comment" : "History, beside the selected day's count: '3' of 5 commits. The number is that day's goal.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "of %lld commit"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "of %lld commits"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Today" : {
+      "comment" : "History, above the count: the selected day is today."
+    },
+    "Week of %@: goal met on %lld of %lld days" : {
+      "comment" : "VoiceOver on History: a week of the grid. The first value is its first day, as 'December 14'.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Week of %1$@: goal met on %2$lld of %3$#@n@"
+          },
+          "substitutions" : {
+            "n" : {
+              "argNum" : 3,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg day"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg days"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Week of %@: no counting days" : {
+      "comment" : "VoiceOver on History: a week with no day that needed its goal. The value is its first day, as 'December 14'."
     }
   },
   "version" : "1.0"
