@@ -67,6 +67,25 @@ final class StoreSourceTests: XCTestCase {
         XCTAssertTrue(try source.load().setupFinished)
     }
 
+    func testKeepsTheFirstTimeTheRecapWasSeen() throws {
+        let (source, store) = try makeSource()
+        let day = try XCTUnwrap(DayKey(rawValue: "2026-12-15"))
+        let commit = CommitRecord(id: try XCTUnwrap(CommitID(rawValue: "3f9a1c07be42")), repo: "rmsy/shipped",
+                                  branch: "main", defaultBranch: "main", accounts: [406_387], receivedAt: t0)
+        try store.update(.day(day)) { $0.commits = [commit] }
+
+        try source.save(.recapSeen(day, at: t0.addingTimeInterval(60)))
+        try source.save(.recapSeen(day, at: t0.addingTimeInterval(120)))
+        XCTAssertEqual(try store.read(.day(day)).recapSeenAt, t0.addingTimeInterval(60))
+        try source.save(.recapSeen(day, at: t0.addingTimeInterval(30)))
+        XCTAssertEqual(try store.read(.day(day)).recapSeenAt, t0.addingTimeInterval(30))
+        XCTAssertEqual(try store.read(.day(day)).commits, [commit])
+
+        let other = try XCTUnwrap(DayKey(rawValue: "2026-12-16"))
+        try source.save(.recapSeen(other, at: t0))
+        XCTAssertEqual(try store.read(.day(other)).recapSeenAt, t0)
+    }
+
     func testASaveDoesNotUndoAChangeMadeSinceTheLoad() throws {
         let (source, store) = try makeSource()
         let snapshot = try source.load()
