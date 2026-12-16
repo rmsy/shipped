@@ -2,8 +2,9 @@
 # SessionStart: get a newly created worktree ready to work in.
 #
 # Claude creates the worktree and copies the files listed in .worktreeinclude.
-# This installs what a fresh checkout still lacks and creates the worktree's
-# own simulator.
+# This installs what a fresh checkout still lacks and gives back the pool
+# simulators of worktrees that are gone. It takes no simulator itself:
+# scripts/ios-sim.sh hands one out when a session first needs it.
 #
 # Does nothing in the primary checkout, and nothing once a worktree is set up.
 # Never blocks the session: a failed step is reported to Claude, and setup is
@@ -31,11 +32,10 @@ step 'pnpm install'
 # The Xcode project is generated and gitignored, so a new worktree has none.
 step 'cd ios && bundle install && xcodegen'
 scripts/ios-sim.sh --prune >>"$log" 2>&1
-step 'scripts/ios-sim.sh'
 
 if [ ${#failed[@]} -eq 0 ]; then
   touch "$marker"
-  echo "Worktree set up: dependencies installed, Xcode project generated, simulator ready."
+  echo "Worktree set up: dependencies installed, Xcode project generated."
 else
   echo "Worktree setup is incomplete. These steps failed (log: $log):"
   printf -- '- %s\n' "${failed[@]}"
