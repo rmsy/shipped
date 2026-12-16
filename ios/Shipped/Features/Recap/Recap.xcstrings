@@ -75,29 +75,6 @@
         }
       }
     },
-    "%lld commits (unit)" : {
-      "comment" : "After a big count, without the number: 'commits' after '37'.",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "commit"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "commits"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "%lld commits today" : {
       "comment" : "VoiceOver: the recap's count.",
       "localizations" : {
@@ -160,29 +137,6 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "%lld days"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "%lld days in a row (unit)" : {
-      "comment" : "Under the streak's big number, without the number: 'days in a row' after '13'.",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "day in a row"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "days in a row"
                 }
               }
             }
@@ -286,6 +240,18 @@
     },
     "Your best week yet." : {
       "comment" : "Under the week's bars, when no earlier week was bigger."
+    },
+    "commit" : {
+      "comment" : "After a big count of 1, without the number."
+    },
+    "commits" : {
+      "comment" : "After a big count, without the number: 'commits' after '37'."
+    },
+    "day in a row" : {
+      "comment" : "Under the streak's big number when it is 1, without the number."
+    },
+    "days in a row" : {
+      "comment" : "Under the streak's big number, without the number: 'days in a row' after '13'."
     },
     "to %lld in a row." : {
       "comment" : "Under '17 days': the milestone, as 'to 30 in a row.'."

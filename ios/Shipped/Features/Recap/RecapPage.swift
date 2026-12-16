@@ -145,8 +145,7 @@ private struct CountUp: View {
                 .foregroundStyle(.brandText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
-            Text("\(shown) commits (unit)", tableName: "Recap",
-                 comment: "After a big count, without the number: 'commits' after '37'.")
+            CommitsUnit(count: shown)
                 .shippedFont(.emphasis)
                 .foregroundStyle(.textSecondary)
         }

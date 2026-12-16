@@ -70,6 +70,21 @@ private struct GrowingBar: View {
     }
 }
 
+/// "commit" or "commits" after a big number shown on its own. Two strings,
+/// since a plural variation must contain its number (Xcode's String
+/// Catalog rule) and the number is drawn separately.
+struct CommitsUnit: View {
+    let count: Int
+
+    var body: some View {
+        if count == 1 {
+            Text("commit", tableName: "Recap", comment: "After a big count of 1, without the number.")
+        } else {
+            Text("commits", tableName: "Recap", comment: "After a big count, without the number: 'commits' after '37'.")
+        }
+    }
+}
+
 /// The weekday's one-letter name, as under a week's days.
 private func weekdayInitial(_ date: Date) -> Text {
     Text(date, format: .dateTime.weekday(.narrow))
@@ -99,9 +114,18 @@ struct StreakPageView: View {
                 .minimumScaleFactor(0.3)
                 .contentTransition(.numericText(value: Double(shown)))
                 .padding(.top, Spacing.xs)
-            Text("\(page.length) days in a row (unit)", tableName: "Recap",
-                 comment: "Under the streak's big number, without the number: 'days in a row' after '13'.")
-                .shippedFont(.title)
+            Group {
+                // Without the number, so two strings: a plural variation must
+                // contain its number (Xcode's String Catalog rule).
+                if page.length == 1 {
+                    Text("day in a row", tableName: "Recap",
+                         comment: "Under the streak's big number when it is 1, without the number.")
+                } else {
+                    Text("days in a row", tableName: "Recap",
+                         comment: "Under the streak's big number, without the number: 'days in a row' after '13'.")
+                }
+            }
+            .shippedFont(.title)
             weekRow
                 .padding(.top, Spacing.xl)
         }
@@ -243,8 +267,7 @@ struct WeekPageView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.3)
                 .padding(.top, Spacing.xs)
-            Text("\(page.total) commits (unit)", tableName: "Recap",
-                 comment: "After a big count, without the number: 'commits' after '37'.")
+            CommitsUnit(count: page.total)
                 .shippedFont(.title)
             bars
                 .padding(.top, Spacing.xl)
