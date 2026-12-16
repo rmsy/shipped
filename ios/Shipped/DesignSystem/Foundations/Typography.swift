@@ -3,7 +3,9 @@
 // SF Pro at a size taken from a board, and scales with Dynamic Type
 // relative to the system style named beside it. Huge numerals stop growing
 // at `maximumSize`: they are already larger than any accessibility size,
-// and the HIG lets large text scale less.
+// and the HIG lets large text scale less. The title styles keep their words
+// whole: where a word is wider than the space it has, the text shrinks
+// until that word fits, instead of breaking inside it.
 import SwiftUI
 import UIKit
 
@@ -21,6 +23,10 @@ struct ShippedTextStyle: Hashable, Sendable {
     let relativeTo: RelativeStyle
     /// The largest it grows to; nil for no limit.
     let maximumSize: CGFloat?
+    /// Whether the text shrinks to keep a long word whole rather than break
+    /// it. On for the title styles, whose words are widest at the largest
+    /// sizes; smaller text wraps as usual.
+    var keepsWordsWhole = false
 
     enum Weight: Hashable, Sendable {
         case medium, semibold, bold, heavy
@@ -116,27 +122,27 @@ extension ShippedTextStyle {
     /// A page's headline ("Need a minute?", "Yesterday didn't count."). 44 pt.
     static let headline = ShippedTextStyle(
         name: "headline", size: 44, weight: .heavy, trackingEm: -0.035,
-        relativeTo: .largeTitle, maximumSize: nil
+        relativeTo: .largeTitle, maximumSize: nil, keepsWordsWhole: true
     )
     /// A screen's title ("Settings", "GitHub accounts"). 40 pt.
     static let screenTitle = ShippedTextStyle(
         name: "screenTitle", size: 40, weight: .heavy, trackingEm: -0.035,
-        relativeTo: .largeTitle, maximumSize: nil
+        relativeTo: .largeTitle, maximumSize: nil, keepsWordsWhole: true
     )
     /// Today's line under the count ("Go ship!", "Well done!"). 34 pt.
     static let title = ShippedTextStyle(
         name: "title", size: 34, weight: .heavy, trackingEm: -0.02,
-        relativeTo: .title, maximumSize: nil
+        relativeTo: .title, maximumSize: nil, keepsWordsWhole: true
     )
     /// The shield's line ("2 more commits"). 30 pt.
     static let title2 = ShippedTextStyle(
         name: "title2", size: 30, weight: .heavy, trackingEm: -0.02,
-        relativeTo: .title2, maximumSize: nil
+        relativeTo: .title2, maximumSize: nil, keepsWordsWhole: true
     )
     /// A large row's title (an account, "Repos"), the share art's line. 26 pt.
     static let title3 = ShippedTextStyle(
         name: "title3", size: 26, weight: .heavy, trackingEm: -0.02,
-        relativeTo: .title3, maximumSize: nil
+        relativeTo: .title3, maximumSize: nil, keepsWordsWhole: true
     )
     /// "of 5 commits" beside the big count. 24 pt.
     static let countUnit = ShippedTextStyle(
@@ -205,6 +211,7 @@ extension ShippedTextStyle {
 private struct ShippedFontModifier: ViewModifier {
     let style: ShippedTextStyle
     @ScaledMetric private var size: CGFloat
+    @Environment(\.lineLimit) private var lineLimit
 
     init(style: ShippedTextStyle) {
         self.style = style
@@ -213,10 +220,33 @@ private struct ShippedFontModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let pointSize = style.capped(size)
-        content
+        let styled = content
             .font(.system(size: pointSize, weight: style.weight.font))
             .tracking(pointSize * style.trackingEm)
+        // Text under a line limit of its own, set on it or on a container
+        // around it, keeps that limit and wraps as the screen chose.
+        if style.keepsWordsWhole, lineLimit == nil {
+            styled
+                .lineLimit(Self.wholeWordsLineLimit)
+                .minimumScaleFactor(Self.wholeWordsMinimumScale)
+        } else {
+            styled
+        }
     }
+
+    // SwiftUI breaks a word that is wider than its line, and
+    // `minimumScaleFactor` alone doesn't stop it. With a line limit as well,
+    // it shrinks the whole text instead, only as far as the longest word
+    // needs, and still wraps between words.
+
+    /// More lines than any title takes at any size, so it never truncates.
+    private static let wholeWordsLineLimit = 100
+    /// The furthest a title shrinks. A word that needs more still breaks: at
+    /// the largest size on a 375-point phone, that's a word of more than
+    /// about 20 letters in `headline`. Tracking doesn't shrink with the
+    /// text, so at this floor `headline`'s -0.035em becomes -0.07em, as
+    /// tight as `display`.
+    private static let wholeWordsMinimumScale: CGFloat = 0.5
 }
 
 extension View {
