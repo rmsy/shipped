@@ -153,6 +153,8 @@ Each part documents itself in a `README.md` in its own folder.
   fixtures and opening one screen.
 - [Design system](Shipped/DesignSystem/README.md), and its
   [dot field](Shipped/DesignSystem/DotField/README.md).
+- [Recap](Shipped/Features/Recap/README.md): when the recap plays, and the
+  pages after the goal.
 - [Today](Shipped/Features/Today/README.md): cards on Today.
 - [Widgets](Extensions/Widgets/README.md).
 
