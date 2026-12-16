@@ -249,7 +249,7 @@ struct DotFieldRenderer {
             var bucketContext = context
             bucketContext.opacity *= Double(bucket % (Self.opacitySteps + 1)) / Double(Self.opacitySteps)
             if colorIndex > 0 {
-                bucketContext.fill(path, with: .color(DotPalette.fireColors[colorIndex - 1]))
+                bucketContext.fill(path, with: .color(DotPalette.fire[colorIndex - 1]))
             } else if let tint {
                 bucketContext.fill(path, with: .color(tint))
             } else {
@@ -259,27 +259,11 @@ struct DotFieldRenderer {
     }
 }
 
-/// The flame's own colours, from the prototype. ShippedColor has no fire
-/// ramp, and the flame is the only thing that uses one.
+/// The flame's colours, from the design system's fire tokens, built once.
 enum DotPalette {
-    /// The prototype's `fireColors`: deep orange to near white.
-    static let fire: [RGBA] = [
-        RGBA(0xFF6500), RGBA(0xFF7400), RGBA(0xFF8400), RGBA(0xFF9500), RGBA(0xFFA00A),
-        RGBA(0xFFB321), RGBA(0xFFC943), RGBA(0xFFDF79), RGBA(0xFFF1BD),
-    ]
+    static let fire: [Color] = ShippedColor.fire.map(\.color)
 
-    /// The glow under the lit flame: `#ff8a00`, `#ff600075` at 54%, and
-    /// `#ff500000` at the edge.
-    static let glow = Gradient(stops: [
-        Gradient.Stop(color: color(RGBA(0xFF8A00)), location: 0),
-        Gradient.Stop(color: color(RGBA(0xFF6000, alpha: Double(0x75) / 255)), location: 0.54),
-        Gradient.Stop(color: color(RGBA(0xFF5000, alpha: 0)), location: 1),
-    ])
-
-    /// `fire`, as colours, built once.
-    static let fireColors: [Color] = fire.map { DotPalette.color($0) }
-
-    static func color(_ rgba: RGBA) -> Color {
-        Color(uiColor: rgba.uiColor)
-    }
+    static let glow = Gradient(stops: zip(ShippedColor.fireGlow, ShippedColor.fireGlowStops).map { token, location in
+        Gradient.Stop(color: token.color, location: location)
+    })
 }

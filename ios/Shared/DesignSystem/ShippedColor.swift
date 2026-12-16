@@ -176,6 +176,27 @@ public enum ShippedColor {
         darkIncreasedContrast: RGBA.white.opacity(0.35)
     )
 
+    /// The flame's fire, deep orange to near white, from the onboarding
+    /// prototype: the dot field's lit flame (#107) settles each dot on one
+    /// step. Fire is light, not type, so it is the same in every
+    /// appearance and is left out of `all`'s contrast checks.
+    public static let fire: [ColorToken] = ([
+        0xFF6500, 0xFF7400, 0xFF8400, 0xFF9500, 0xFFA00A,
+        0xFFB321, 0xFFC943, 0xFFDF79, 0xFFF1BD,
+    ] as [UInt32]).enumerated().map { step, hex in
+        ColorToken("fire\(step)", light: RGBA(hex), dark: RGBA(hex))
+    }
+
+    /// The glow under a lit flame, from its core to its edge: 100%, 46%
+    /// at 54% of the way out, then nothing. Pair with `fireGlowStops`.
+    public static let fireGlow: [ColorToken] = [
+        ColorToken("fireGlowCore", light: RGBA(0xFF8A00), dark: RGBA(0xFF8A00)),
+        ColorToken("fireGlowMiddle", light: RGBA(0xFF6000, alpha: 0x75 / 255.0), dark: RGBA(0xFF6000, alpha: 0x75 / 255.0)),
+        ColorToken("fireGlowEdge", light: RGBA(0xFF5000, alpha: 0), dark: RGBA(0xFF5000, alpha: 0)),
+    ]
+    /// Where each `fireGlow` colour sits, from the centre (0) to the edge (1).
+    public static let fireGlowStops: [Double] = [0, 0.54, 1]
+
     /// Every token, for the gallery and the contrast tests.
     public static let all: [ColorToken] = [
         brand, onBrand, onBrandSecondary, brandText,
