@@ -158,6 +158,8 @@ Each part documents itself in a `README.md` in its own folder.
 - [Today](Shipped/Features/Today/README.md): cards on Today.
 - [Lines on Today](Shipped/Features/Motivation/README.md): the picker, its
   lines and quotes, and which are approved.
+- [Lock](Shared/Lock/README.md): the lock decision, closing missed days,
+  the shield and the day-end schedule.
 - [Widgets](Extensions/Widgets/README.md).
 
 A ticket that adds or changes a part writes its docs in that part's folder,

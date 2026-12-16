@@ -128,7 +128,7 @@ bundle exec fastlane beta   # TestFlight
   and websites). It also registers the day-end `DeviceActivity` schedule again
   when the day end or time zone changed. A device locks only once onboarding
   finished on it (`LockEnforcer.finishSetup`), and it has picks and a linked
-  GitHub account.
+  GitHub account. See `ios/Shared/Lock/README.md`.
 - **No alert-notification permission is requested.** The app uses only silent
   `content-available: 1` background pushes, which do not require user consent.
 
