@@ -32,7 +32,9 @@ enum SceneRegistry {
         SceneEntry("history", ticket: 115, fixtures: [
             .yearOfHistory, .threeOfFive, .threeDays, .firstDay, .dayOff, .subscriptionEnded,
         ]) { HistoryScreen() },
-        SceneEntry("you", ticket: 116, fixtures: [.threeOfFive, .firstDay]) { YouScreen() },
+        SceneEntry("you", ticket: 116, fixtures: [.yearOfHistory, .threeOfFive, .firstDay, .streakEnded]) {
+            YouScreen()
+        },
 
         // Settings and its pages
         SceneEntry("settings", ticket: 118, fixtures: [.threeOfFive, .twoAccounts]) { SettingsScreen() },
