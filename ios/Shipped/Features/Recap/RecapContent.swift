@@ -56,7 +56,7 @@ struct StreakPage: Equatable {
 
     /// The current streak, today included.
     var length: Int
-    /// Monday to Sunday.
+    /// The week's seven days, from the locale's first weekday.
     var week: [Day]
 }
 
@@ -88,7 +88,7 @@ struct WeekPage: Equatable {
 
     /// How this week ranks against earlier ones.
     enum Best: Equatable {
-        /// The biggest week since the week starting on that Monday (noon).
+        /// The biggest week since the week starting on that day (noon).
         case since(Date)
         /// Bigger than every earlier week on record.
         case onRecord
@@ -97,7 +97,7 @@ struct WeekPage: Equatable {
     }
 
     var total: Int
-    /// Monday to Sunday.
+    /// The week's seven days, from the locale's first weekday.
     var days: [Day]
     var best: Best
 }
@@ -132,11 +132,13 @@ extension RecapContent {
     ///   - days: Every day record kept, today's included.
     ///   - counted: Today's count, from `DayProgress`, when it is known;
     ///     otherwise the counted commits' weights are summed.
+    ///   - firstWeekday: The locale's first weekday, where the streak and
+    ///     week pages start their week.
     ///
     /// The lines are the commits that count (`DayProgress.countedCommits`),
     /// so they match the total; a commit a filter leaves out isn't shown.
     static func make(today: DayRecord, days: [DayRecord], settings: UserSettings, counted: Int?,
-                     appsOpenUntil: Date?, timeZone: TimeZone) -> RecapContent {
+                     appsOpenUntil: Date?, timeZone: TimeZone, firstWeekday: Weekday) -> RecapContent {
         let countedCommits = (try? DayProgress.countedCommits(today, settings: settings, timeZone: timeZone)) ?? []
         let commits = countedCommits.map(\.commit)
         let total = counted ?? countedCommits.reduce(0) { $0 + $1.weight }
@@ -148,7 +150,7 @@ extension RecapContent {
         let summary = Streaks.summary(days: days, today: today.day, todayMet: true,
                                       countingDays: settings.countingDays.value)
         let streak = summary.current?.length ?? 0
-        let week = Stats.weekSoFar(days: days, today: statsToday)
+        let week = Stats.weekSoFar(days: days, today: statsToday, firstWeekday: firstWeekday)
         if streak >= minimumStreak {
             pages.append(.streak(streakPage(length: streak, week: week, today: today.day, calendar: calendar)))
         }
@@ -257,7 +259,7 @@ extension RecapContent {
         guard week.days.filter({ ($0.count ?? 0) > 0 }).count >= 2 else { return nil }
         let best: WeekPage.Best
         switch week.best {
-        case .bestSince(let monday): best = .since(calendar.noon(monday))
+        case .bestSince(let weekStart): best = .since(calendar.noon(weekStart))
         case .bestOnRecord: best = .onRecord
         case .notBest, .firstWeek: best = .none
         }

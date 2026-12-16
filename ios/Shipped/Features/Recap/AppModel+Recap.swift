@@ -14,7 +14,8 @@ extension AppModel {
     var recapContent: RecapContent {
         guard let today else { return .unavailable(total: todayCount ?? 0) }
         return RecapContent.make(today: today, days: days, settings: settings, counted: todayCount,
-                                 appsOpenUntil: todayInterval?.end, timeZone: timeZone)
+                                 appsOpenUntil: todayInterval?.end, timeZone: timeZone,
+                                 firstWeekday: Weekday(calendarWeekday: Calendar.current.firstWeekday) ?? .monday)
     }
 
     /// Records that today's recap was seen, on every device, unless it

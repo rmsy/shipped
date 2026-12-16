@@ -17,11 +17,11 @@ final class RecapContentTests: XCTestCase {
         )
     }
 
-    private func content(_ fixture: Fixture) throws -> RecapContent {
+    private func content(_ fixture: Fixture, firstWeekday: Weekday = .monday) throws -> RecapContent {
         let snapshot = fixture.snapshot(now: Fixture.now(in: zone), timeZone: zone)
         let today = try XCTUnwrap(snapshot.days.last)
         return RecapContent.make(today: today, days: snapshot.days, settings: snapshot.settings, counted: nil,
-                                 appsOpenUntil: nil, timeZone: zone)
+                                 appsOpenUntil: nil, timeZone: zone, firstWeekday: firstWeekday)
     }
 
     // MARK: Lines
@@ -82,13 +82,13 @@ final class RecapContentTests: XCTestCase {
         ))
         snapshot.settings.repoSwitches["mona/private"] = Stamped(false, changedAt: landed)
         let recap = RecapContent.make(today: snapshot.days[today], days: snapshot.days, settings: snapshot.settings,
-                                      counted: nil, appsOpenUntil: nil, timeZone: zone)
+                                      counted: nil, appsOpenUntil: nil, timeZone: zone, firstWeekday: .monday)
         XCTAssertEqual(recap.total, 5)
         XCTAssertEqual(recap.lines.count, 5)
         XCTAssertFalse(recap.lines.contains { $0.kind == .commit(repo: "mona/private", message: "Left out") })
         // A count passed in wins.
         let counted = RecapContent.make(today: snapshot.days[today], days: snapshot.days,
-                                        settings: snapshot.settings, counted: 4, appsOpenUntil: nil, timeZone: zone)
+                                        settings: snapshot.settings, counted: 4, appsOpenUntil: nil, timeZone: zone, firstWeekday: .monday)
         XCTAssertEqual(counted.total, 4)
     }
 
@@ -120,6 +120,21 @@ final class RecapContentTests: XCTestCase {
         XCTAssertEqual(milestone.daysToGo, 20)
     }
 
+    func testTheWeekStartsOnTheLocalesFirstWeekday() throws {
+        let recap = try content(.goalMet, firstWeekday: .sunday)
+        guard case .streak(let streak) = recap.pages.first,
+              let week = recap.pages.lazy.compactMap({ if case .week(let week) = $0 { week } else { nil } }).first else {
+            return XCTFail("\(recap.pages)")
+        }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        // Sunday, December 13, to Saturday, December 19.
+        XCTAssertEqual(week.days.map { calendar.component(.weekday, from: $0.date) }, [1, 2, 3, 4, 5, 6, 7])
+        XCTAssertEqual(week.days.dropFirst().map(\.commits), [5, 7, 6, 5, nil, nil])
+        XCTAssertEqual(streak.week.map { calendar.component(.weekday, from: $0.date) }, [1, 2, 3, 4, 5, 6, 7])
+        XCTAssertEqual(streak.week[4].state, .met)
+    }
+
     func testAnEarlyFinishGetsItsPageSecond() throws {
         let recap = try content(.goalMetThirty)
         XCTAssertEqual(recap.total, 30)
@@ -141,7 +156,7 @@ final class RecapContentTests: XCTestCase {
             let snapshot = fixture.snapshot(now: Fixture.now(in: zone), timeZone: zone)
             guard let today = snapshot.days.last else { continue }
             let pages = RecapContent.make(today: today, days: snapshot.days, settings: snapshot.settings,
-                                          counted: nil, appsOpenUntil: nil, timeZone: zone).pages
+                                          counted: nil, appsOpenUntil: nil, timeZone: zone, firstWeekday: .monday).pages
             let hasStreak = pages.contains { if case .streak = $0 { true } else { false } }
             let hasMilestone = pages.contains { if case .milestone = $0 { true } else { false } }
             XCTAssertEqual(hasStreak, hasMilestone, "\(fixture)")
