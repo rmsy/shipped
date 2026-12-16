@@ -20,8 +20,10 @@ enum SceneRegistry {
             .firstDay, .threeOfFive, .goalMet, .sevenOfFive, .dayOff, .streakEnded, .passRunning,
             .appsUnreadable, .registrationFailing,
         ]) { TodayScreen() },
-        SceneEntry("recap", ticket: 113, fixtures: [.goalMet]) { RecapScreen() },
-        SceneEntry("afterTheGoal", ticket: 113, fixtures: [.goalMet]) { AfterTheGoalScreen() },
+        SceneEntry("recap", ticket: 113, fixtures: [
+            .goalMet, .goalMetOneCommit, .goalMetThirty, .goalMetFirstDay, .goalMetSeen,
+        ]) { RecapScreen() },
+        SceneEntry("afterTheGoal", ticket: 113, fixtures: [.goalMet, .goalMetThirty]) { AfterTheGoalScreen() },
         SceneEntry("share", ticket: 114, fixtures: [.goalMet, .twoAccounts, .firstDay]) {
             ShareScreen(subject: .streak)
         },

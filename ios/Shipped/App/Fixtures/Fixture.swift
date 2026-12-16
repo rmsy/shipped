@@ -25,6 +25,16 @@ enum Fixture: String, CaseIterable, Sendable {
     /// 3 of 5 today, and every day since January 1 on record: a 9-day
     /// streak, a best of 31 and 1,470 commits this year.
     case yearOfHistory
+    /// A goal of 1, met by one commit that came through the Worker's log,
+    /// so it has no message. The recap not seen yet.
+    case goalMetOneCommit
+    /// 30 commits today in three repos, the goal met at 9:32 AM, about two
+    /// hours earlier than usual. The recap not seen yet.
+    case goalMetThirty
+    /// Set up this morning, a goal of 3 met, no history: the short recap.
+    case goalMetFirstDay
+    /// 5 of 5 today, the recap already seen on another device.
+    case goalMetSeen
     /// Thursday isn't a counting day.
     case dayOff
     /// Yesterday missed the goal; the end of the streak not seen yet.
@@ -142,6 +152,38 @@ private struct FixtureBuilder {
 
         case .yearOfHistory:
             return setUp(today: 3, history: history(missed: [14, 58, 104, 148, 192, 237, 281, 325], days: 350))
+
+        case .goalMetOneCommit:
+            var snapshot = setUp(goal: 1, today: 1, history: history(missed: [14]))
+            let today = snapshot.days.count - 1
+            snapshot.days[today].commits[0].messageLine = nil
+            snapshot.days[today].goalMetAt = snapshot.days[today].commits[0].receivedAt
+            return snapshot
+
+        case .goalMetThirty:
+            var snapshot = setUp(history: history(missed: [14]))
+            let today = snapshot.days.count - 1
+            let commits = commits(daysBeforeToday: 0, count: 18, account: Self.mona, spacing: 8)
+                + commits(daysBeforeToday: 0, count: 8, account: Self.mona, repo: "mona/dotfiles", from: 18,
+                          spacing: 8)
+                + commits(daysBeforeToday: 0, count: 4, account: Self.mona, repo: "mona/site", from: 26, spacing: 8)
+            snapshot.days[today].commits = commits.sorted { $0.id < $1.id }
+            snapshot.days[today].goalMetAt = calendar.date(daysBeforeToday: 0, hour: 9, minute: 32)
+            return snapshot
+
+        case .goalMetFirstDay:
+            var snapshot = setUp(goal: 3, today: 3)
+            snapshot.settings.goal = Stamped(3, changedAt: calendar.date(daysBeforeToday: 0, hour: 9))
+            let today = snapshot.days.count - 1
+            snapshot.days[today].goalMetAt = snapshot.days[today].commits[2].receivedAt
+            return snapshot
+
+        case .goalMetSeen:
+            var snapshot = setUp(today: 5, history: history(missed: [14]))
+            let today = snapshot.days.count - 1
+            snapshot.days[today].goalMetAt = calendar.date(daysBeforeToday: 0, hour: 13, minute: 40)
+            snapshot.days[today].recapSeenAt = calendar.date(daysBeforeToday: 0, hour: 13, minute: 45)
+            return snapshot
 
         case .dayOff:
             var snapshot = setUp(today: 0, history: history(missed: [14]))
@@ -277,12 +319,13 @@ private struct FixtureBuilder {
         }
     }
 
-    /// `count` commits pushed to the default branch from 9:00 AM, 40
-    /// minutes apart.
+    /// `count` commits pushed to the default branch from 9:00 AM,
+    /// `spacing` minutes apart.
     private func commits(daysBeforeToday ago: Int, count: Int, account: GitHubUserID,
-                         repo: String = "mona/hello-world", from first: Int = 0) -> [CommitRecord] {
+                         repo: String = "mona/hello-world", from first: Int = 0,
+                         spacing: Double = 40) -> [CommitRecord] {
         (first..<first + count).map { index in
-            let time = calendar.date(daysBeforeToday: ago, hour: 9).addingTimeInterval(Double(index) * 40 * 60)
+            let time = calendar.date(daysBeforeToday: ago, hour: 9).addingTimeInterval(Double(index) * spacing * 60)
             // Unique per day, account and index: 12 lower-case hex digits.
             guard let id = CommitID(rawValue: String(format: "%04lx%04lx%04lx", ago, account, index)) else {
                 preconditionFailure("A fixture commit ID is malformed")

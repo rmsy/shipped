@@ -32,6 +32,12 @@ final class FakeStore: AppDataSource {
         case .device(let device): snapshot.device = device
         case .syncedMarkers(let markers): snapshot.syncedMarkers = markers
         case .passUse(let use): snapshot.passUses.append(use)
+        case .recapSeen(let day, let date):
+            if let index = snapshot.days.firstIndex(where: { $0.day == day }) {
+                if snapshot.days[index].recapSeenAt == nil { snapshot.days[index].recapSeenAt = date }
+            } else {
+                snapshot.days.append(DayRecord(day: day, recapSeenAt: date))
+            }
         case .setupFinished: snapshot.setupFinished = true
         }
         announce()

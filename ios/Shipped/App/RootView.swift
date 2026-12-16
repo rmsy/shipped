@@ -60,6 +60,7 @@ struct MainTabs: View {
         .onChange(of: router.tab, initial: true) { _, tab in
             Analytics.log(.tabShown(tab))
         }
+        .playsRecap()
     }
 
     @ViewBuilder private func root(of tab: AppTab) -> some View {
