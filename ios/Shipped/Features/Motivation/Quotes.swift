@@ -67,22 +67,6 @@ enum Quotes {
             link: "https://www.joelonsoftware.com/2009/09/23/the-duct-tape-programmer/"
         ),
         Quote(
-            id: "close.showUp",
-            text: "Inspiration is for amateurs—the rest of us just show up and get to work.",
-            language: "en",
-            person: "Chuck Close",
-            source: "Interview with Joe Fig, 2006, in Inside the Painter’s Studio (2009), p. 42",
-            link: "https://quoteinvestigator.com/2022/08/28/inspiration/"
-        ),
-        Quote(
-            id: "butler.habit",
-            text: "First forget inspiration. Habit is more dependable.",
-            language: "en",
-            person: "Octavia E. Butler",
-            source: "“Furor Scribendi”, in Bloodchild and Other Stories (1995), p. 141",
-            link: "https://quoteinvestigator.com/2016/06/08/habit-sustain/"
-        ),
-        Quote(
             id: "dillard.days",
             text: "How we spend our days is, of course, how we spend our lives.",
             language: "en",
@@ -117,14 +101,6 @@ enum Quotes {
         Quote(
             id: "agile.workingSoftware",
             text: "Working software is the primary measure of progress.",
-            language: "en",
-            person: "The Agile Manifesto",
-            source: "Principles behind the Agile Manifesto (2001)",
-            link: "https://agilemanifesto.org/principles.html"
-        ),
-        Quote(
-            id: "agile.sustainablePace",
-            text: "Agile processes promote sustainable development.",
             language: "en",
             person: "The Agile Manifesto",
             source: "Principles behind the Agile Manifesto (2001)",
