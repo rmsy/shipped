@@ -101,17 +101,17 @@ struct HistoryGrid: Equatable {
 
     /// True while the user has had Shipped for under a week.
     var isNew: Bool {
-        HistoryCalendar.days(from: firstDay, to: today) < Self.newUserDays
+        firstDay.days(to: today) < Self.newUserDays
     }
 
     init(records: [DayRecord], today: DayKey, firstWeekday: Weekday) {
         self.today = today
         let first = records.map(\.day).min().map { min($0, today) } ?? today
         firstDay = first
-        let firstWeek = HistoryCalendar.weekStart(of: first, firstWeekday: firstWeekday)
-        let lastWeek = HistoryCalendar.weekStart(of: today, firstWeekday: firstWeekday)
-        let count = HistoryCalendar.days(from: firstWeek, to: lastWeek) / 7 + 1
-        weekStarts = (0..<count).compactMap { HistoryCalendar.adding(days: $0 * 7, to: firstWeek) }
+        let firstWeek = first.weekStart(firstWeekday: firstWeekday) ?? first
+        let lastWeek = today.weekStart(firstWeekday: firstWeekday) ?? today
+        weekStarts = stride(from: firstWeek.dayNumber, through: lastWeek.dayNumber, by: 7)
+            .compactMap(DayKey.init(dayNumber:))
     }
 }
 
@@ -141,13 +141,13 @@ struct HistoryDays {
     /// The days of the weeks that start on `weekStarts`, a week each.
     func weeks(starting weekStarts: [DayKey]) -> [HistoryWeek] {
         guard let first = weekStarts.first, let lastStart = weekStarts.last,
-              let last = HistoryCalendar.adding(days: 6, to: lastStart) else { return [] }
+              let last = lastStart.adding(days: 6) else { return [] }
         let stats = Stats.Today(day: today, counted: todayCount ?? 0, goal: goal)
         let grid = Stats.grid(days: records, from: first, through: last, today: stats)
         let byDay = Dictionary(grid.map { ($0.day, $0) }, uniquingKeysWith: { first, _ in first })
         return weekStarts.map { start in
             let days = (0..<7).compactMap { offset -> HistoryDay? in
-                guard let key = HistoryCalendar.adding(days: offset, to: start) else { return nil }
+                guard let key = start.adding(days: offset) else { return nil }
                 return day(key, byDay[key])
             }
             return HistoryWeek(start: start, days: days)
@@ -176,74 +176,24 @@ struct HistoryDays {
     }
 }
 
-/// Whole-day arithmetic on day keys, with no time zone: each key is noon
-/// UTC on its date.
+/// A day key's conversions to and from a `Date` in a time zone. Whole-day
+/// arithmetic is `DayKey`'s own (`DayMath.swift`).
 enum HistoryCalendar {
-    private static let calendar: Calendar = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .gmt
-        return calendar
-    }()
-
-    static func date(of key: DayKey) -> Date? {
-        calendar.date(from: DateComponents(year: key.year, month: key.month, day: key.day, hour: 12))
-    }
-
-    static func key(of date: Date) -> DayKey? {
-        key(of: date, calendar: calendar)
-    }
-
-    static func adding(days: Int, to key: DayKey) -> DayKey? {
-        guard let date = date(of: key), let moved = calendar.date(byAdding: .day, value: days, to: date) else {
-            return nil
-        }
-        return self.key(of: moved)
-    }
-
-    /// Whole days from `start` to `end`; negative when `end` is earlier.
-    static func days(from start: DayKey, to end: DayKey) -> Int {
-        guard let from = date(of: start), let to = date(of: end) else { return 0 }
-        return calendar.dateComponents([.day], from: from, to: to).day ?? 0
-    }
-
-    static func weekday(of key: DayKey) -> Weekday {
-        guard let date = date(of: key) else { return .monday }
-        return weekday(calendarWeekday: calendar.component(.weekday, from: date))
-    }
-
-    /// The weekday Foundation numbers `value`: 1 is Sunday, 7 Saturday.
-    static func weekday(calendarWeekday value: Int) -> Weekday {
-        let order: [Weekday] = [.sunday, .monday, .tuesday, .wednesday, .thursday, .friday, .saturday]
-        return order[((value - 1) % 7 + 7) % 7]
-    }
-
-    /// The day that starts the week holding `key`, for weeks that start on
-    /// `firstWeekday`.
-    static func weekStart(of key: DayKey, firstWeekday: Weekday) -> DayKey {
-        let order = Weekday.allCases
-        let index = order.firstIndex(of: weekday(of: key)) ?? 0
-        let firstIndex = order.firstIndex(of: firstWeekday) ?? 0
-        let back = (index - firstIndex + 7) % 7
-        return adding(days: -back, to: key) ?? key
-    }
-
     /// The calendar day `date` falls on in `timeZone`.
     static func key(of date: Date, in timeZone: TimeZone) -> DayKey? {
-        var local = Calendar(identifier: .gregorian)
-        local.timeZone = timeZone
-        return key(of: date, calendar: local)
-    }
-
-    private static func key(of date: Date, calendar: Calendar) -> DayKey? {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        let parts = calendar(in: timeZone).dateComponents([.year, .month, .day], from: date)
         guard let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
         return DayKey(year: year, month: month, day: day)
     }
 
     /// The day as a date in `timeZone`, at noon, for formatting.
     static func date(of key: DayKey, in timeZone: TimeZone) -> Date? {
-        var local = Calendar(identifier: .gregorian)
-        local.timeZone = timeZone
-        return local.date(from: DateComponents(year: key.year, month: key.month, day: key.day, hour: 12))
+        calendar(in: timeZone).date(from: DateComponents(year: key.year, month: key.month, day: key.day, hour: 12))
+    }
+
+    private static func calendar(in timeZone: TimeZone) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar
     }
 }

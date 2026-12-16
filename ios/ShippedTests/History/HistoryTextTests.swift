@@ -60,7 +60,7 @@ final class HistoryTextTests: XCTestCase {
     func testAWeekIsSummarised() throws {
         let start = DayKey(year: 2026, month: 12, day: 7)!
         let days = (0..<7).map { offset -> HistoryDay in
-            let key = HistoryCalendar.adding(days: offset, to: start)!
+            let key = start.adding(days: offset)!
             let counting = offset < 5
             return HistoryDay(day: key, kind: counting ? .counting : .dayOff, isToday: false,
                               count: offset == 2 ? 1 : 5, goal: 5)
@@ -73,7 +73,7 @@ final class HistoryTextTests: XCTestCase {
         let model = AppModel(source: FakeStore(.dayOff, timeZone: zone))
         let now = try XCTUnwrap(HistoryCalendar.key(of: model.now, in: zone))
         XCTAssertEqual(now, today)
-        XCTAssertEqual(HistoryCalendar.weekday(of: now), .thursday)
+        XCTAssertEqual(now.weekday, .thursday)
         XCTAssertFalse(model.settings.countingDays.value.days.contains(.thursday))
         let grid = HistoryGrid(records: model.days, today: today, firstWeekday: .sunday)
         let builder = HistoryDays(records: model.days, today: today, todayCount: 0, goal: model.goal,
