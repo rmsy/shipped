@@ -40,6 +40,7 @@ private struct ShareContent: View {
 
     @Environment(Router.self) private var router
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var picked: ShareCard?
     @State private var preview: UIImage?
@@ -94,14 +95,16 @@ private struct ShareContent: View {
             .accessibilityIdentifier("share.artwork")
     }
 
-    /// The cards to pick from, as a row of tabs; stacked when the text is
-    /// too large for a row.
+    /// The cards to pick from, as a row of tabs; stacked at the
+    /// accessibility text sizes. One layout that changes shape, rather than
+    /// two views to choose between, so each tab stays the same element as
+    /// the text grows.
     private func picker(_ cards: [ShareCard], selected: ShareCard) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: Spacing.screen) { tabs(cards, selected: selected) }
-            VStack(alignment: .leading, spacing: 0) { tabs(cards, selected: selected) }
-        }
-        .frame(maxWidth: .infinity)
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(spacing: Spacing.screen))
+        return layout { tabs(cards, selected: selected) }
+            .frame(maxWidth: .infinity)
     }
 
     private func tabs(_ cards: [ShareCard], selected: ShareCard) -> some View {
