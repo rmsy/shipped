@@ -1,0 +1,31 @@
+# Design system
+
+Paths are from `ios/`.
+
+Screens draw only with the design system (#87), never with a colour, size or
+font of their own. It follows the approved design reference and Apple's HIG.
+
+- **Colours** live in SharedKit (`Shared/DesignSystem/ShippedColor.swift`), so
+  the shield and the widgets share them. Each has a light, dark and Increase
+  Contrast value. Use them as `.foregroundStyle(.textPrimary)`,
+  `.background(.brand)`, or `ShippedColor.brand.uiColor` in UIKit. Orange is
+  `brand` as a fill with `onBrand` (black) type on it; orange type on the
+  screen's background is `brandText`, which is darker in light mode. The
+  flame's fire ramp (`ShippedColor.fire`, nine steps) and its glow
+  (`fireGlow`) are the same in every appearance.
+- **Type, spacing, radii and motion** live in the app
+  (`Shipped/DesignSystem/Foundations/`): `.shippedFont(.display)`,
+  `Spacing.screen`, `Radius.card`, `.shippedAnimation(Motion.fill, value:)`.
+  Every text style scales with Dynamic Type, and every animation has its
+  Reduce Motion alternative.
+- **Parts** (`Shipped/DesignSystem/Components/`): the buttons
+  (`.buttonStyle(.shippedPrimary)`, `StackedButtons`), `ShippedList` with
+  `ValueRow` and `DetailRow`, `MessageCard`, `BigCount` and `GoalFill`,
+  `StreakCount`, `HistoryCell`, and the commit-grid mark (`GridMarkView`, or
+  `GridMark.shieldIcon()` for the shield) from SharedKit. Each has previews in
+  light, dark and the largest accessibility size, and `DesignSystemGallery`
+  shows them all on one page in debug builds.
+- **The dot field** (`Shipped/DesignSystem/DotField/`, #107): the
+  onboarding's dots. See [DotField/README.md](DotField/README.md).
+- `ShippedTests/DesignSystem/` checks every text colour against its
+  backgrounds at 4.5:1 and lays out every part at the largest text size.

@@ -84,7 +84,10 @@ targets:
     type: framework
     platform: iOS
     sources:
+      # A folder's README.md documents it (see README.md); without this it
+      # would be copied into the bundle, and two would collide.
       - path: Shared
+        excludes: ["README.md", "**/README.md"]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: me.isaacmoore.shipped.sharedkit
@@ -103,6 +106,7 @@ targets:
     platform: iOS
     sources:
       - path: Shipped
+        excludes: ["README.md", "**/README.md"]
       - path: Icon.icon
     dependencies:
       - target: SharedKit
@@ -222,6 +226,7 @@ targets:
     platform: iOS
     sources:
       - path: Extensions/ShieldConfig
+        excludes: ["README.md", "**/README.md"]
     dependencies:
       - target: SharedKit
         embed: false
@@ -261,6 +266,7 @@ targets:
     platform: iOS
     sources:
       - path: Extensions/ShieldAction
+        excludes: ["README.md", "**/README.md"]
     dependencies:
       - target: SharedKit
         embed: false
@@ -301,6 +307,7 @@ targets:
     platform: iOS
     sources:
       - path: Extensions/DeviceActivityMonitor
+        excludes: ["README.md", "**/README.md"]
     dependencies:
       - target: SharedKit
         embed: false
@@ -341,6 +348,7 @@ targets:
     platform: iOS
     sources:
       - path: Extensions/NotificationService
+        excludes: ["README.md", "**/README.md"]
     dependencies:
       - target: SharedKit
         embed: false
@@ -382,6 +390,7 @@ targets:
     platform: iOS
     sources:
       - path: Extensions/Widgets
+        excludes: ["README.md", "**/README.md"]
     dependencies:
       - target: SharedKit
         embed: false
@@ -418,6 +427,7 @@ targets:
     platform: iOS
     sources:
       - path: SharedKitTests
+        excludes: ["README.md", "**/README.md"]
     dependencies:
       - target: SharedKit
     settings:
@@ -434,6 +444,7 @@ targets:
     platform: iOS
     sources:
       - path: ShippedTests
+        excludes: ["README.md", "**/README.md"]
     dependencies:
       - target: Shipped
     settings:
@@ -451,6 +462,7 @@ targets:
     platform: iOS
     sources:
       - path: ShippedUITests
+        excludes: ["README.md", "**/README.md"]
     dependencies:
       - target: Shipped
     settings:

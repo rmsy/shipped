@@ -109,8 +109,8 @@ bundle exec fastlane beta   # TestFlight
 - **App shell (#88).** `ios/Shipped/App/` decides what shows first, owns the tabs
   and `Route`s, and gives screens `AppModel` through the environment. Each screen
   has a stub at `ios/Shipped/Features/<Feature>/` naming its ticket, and opens alone
-  with `-scene <name> -fixture <name>` in a debug build. See "App shell" in
-  `ios/README.md`.
+  with `-scene <name> -fixture <name>` in a debug build. See
+  `ios/Shipped/App/README.md`.
 - **One shared store** (`SharedStore`, #94) holds everything the app and its
   extensions share, in the app group: one file per value and per day, synced and
   device-only data in separate folders. Read it freely; change it only with
@@ -134,7 +134,7 @@ bundle exec fastlane beta   # TestFlight
 - UI: screens draw only with the design system (colours from SharedKit's
   `ShippedColor`, type, spacing, motion and shared parts from
   `ios/Shipped/DesignSystem/`); never a hex value, font size or button of their own.
-  See "Design system" in `ios/README.md`.
+  See `ios/Shipped/DesignSystem/README.md`.
 - Tests: Vitest for worker, XCTest for iOS. Every new pure function ships with unit
   tests; every external-facing handler ships with at least a happy-path and an
   error-path test.
@@ -312,6 +312,10 @@ Several agents work at the same time, each in its own worktree.
     file that your change makes out of date, or that should mention what your change
     adds, is updated in the same pull request, wherever it lives, without asking. It
     does not include code or its comments. Do not file a follow-up for such a doc.
+  - **iOS docs live in the folder they describe.** A feature, Shared module or
+    extension is documented in a `README.md` in its own folder (create it if there
+    is none), not in `ios/README.md`, which keeps only app-wide setup, tests and
+    conventions and a list of links. A new folder README adds one line to that list.
 - **Do not edit any `package.json`, the lockfile, the Gemfile, `ios/project.yml` or
   CI** unless the ticket owns them. If a dependency, target or build setting is
   missing, stop and say so.
@@ -326,7 +330,8 @@ Several agents work at the same time, each in its own worktree.
   When two tickets started together find each other, the higher-numbered one yields.
   If the overlapping pull request fixes no issue (a Dependabot bump, say), stop and
   say so. Adding a line to a shared list, such as the scene registry, the widget
-  bundle or a route mount, is not an overlap.
+  bundle, a route mount or the list of READMEs in `ios/README.md`, is not an
+  overlap.
 - **The contract is frozen** once #86 has merged: `ios/Shared/Models/` and
   `contract/`. If the contract is missing something your ticket needs, stop and raise
   it; do not change it in your pull request.
