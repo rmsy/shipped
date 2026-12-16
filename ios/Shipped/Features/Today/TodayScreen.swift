@@ -9,12 +9,13 @@ import SharedKit
 struct TodayScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(Router.self) private var router
+    @Environment(\.scenePhase) private var scenePhase
     /// Goes up each time the goal is met while Today is on screen.
     @State private var metMoments = 0
     @State private var isOnScreen = false
-    /// The ended streak "Got it" was tapped for, so it closes even before
-    /// the store has saved it.
-    @State private var dismissedEnd: DayKey?
+    /// The ended streak already shown in this launch, so a store that can't
+    /// save "seen" yet doesn't show it again on every return to Today.
+    @MainActor private static var shownEnd: DayKey?
 
     var body: some View {
         let state = TodayState(TodayInput(model: model))
@@ -25,13 +26,12 @@ struct TodayScreen: View {
             .onAppear { isOnScreen = true }
             .onDisappear { isOnScreen = false }
             .onChange(of: state.isGoalMet) { wasMet, isMet in
-                if isOnScreen, !wasMet, isMet { metMoments += 1 }
+                // A goal met while the app was in the background is the
+                // recap's to celebrate (#113), not this moment.
+                if isOnScreen, scenePhase == .active, !wasMet, isMet { metMoments += 1 }
             }
             .haptic(.goalMet, trigger: metMoments)
-            .fullScreenCover(item: endedBinding(state)) { end in
-                StreakEndedPage(end: end, day: state.day, now: model.now, timeZone: model.timeZone,
-                                todayMet: state.isGoalMet) { markSeen(end) }
-            }
+            .task(id: state.ended?.lastDay) { showStreakEnded(state.ended) }
             .testMarker("today")
     }
 
@@ -53,22 +53,11 @@ struct TodayScreen: View {
         #endif
     }
 
-    /// The streak that ended, until "Got it".
-    private func endedBinding(_ state: TodayState) -> Binding<StreakEnd?> {
-        Binding(
-            get: { state.ended.flatMap { $0.lastDay == dismissedEnd ? nil : $0 } },
-            // Only "Got it" closes it, and `markSeen` records that.
-            set: { _ in }
-        )
-    }
-
-    /// Marks the ended streak seen, on every device. If the store can't
-    /// save yet it shows again on the next launch, never twice in one.
-    private func markSeen(_ end: StreakEnd) {
-        dismissedEnd = end.lastDay
-        var markers = model.syncedMarkers
-        markers.streakEndedSeen = Stamped<DayKey?>(end.lastDay, changedAt: model.source.now)
-        try? model.save(.syncedMarkers(markers))
+    /// Opens "Streak ended" once for a streak that ended unseen.
+    private func showStreakEnded(_ end: StreakEnd?) {
+        guard let end, Self.shownEnd != end.lastDay else { return }
+        Self.shownEnd = end.lastDay
+        router.show(.streakEnded)
     }
 }
 

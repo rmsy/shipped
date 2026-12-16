@@ -72,7 +72,7 @@
       "comment" : "VoiceOver hint on Today's count once the goal is met."
     },
     "Ship today to start a new one." : {
-      "comment" : "Streak ended: the last sentence, when today's goal isn't met yet."
+      "comment" : "Streak ended: the last sentence, on a counting day whose goal isn't met yet."
     },
     "Well done!" : {
       "comment" : "Today, first line under the count once the goal is met."

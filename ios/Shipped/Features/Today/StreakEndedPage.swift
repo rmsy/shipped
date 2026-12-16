@@ -4,15 +4,47 @@ import SharedKit
 
 /// "Streak ended", from its board: once, on the first open after a missed
 /// counting day, with the streak that ended and the best one. "Got it"
-/// marks it seen for good.
+/// marks it seen for good, on every device. Today opens it (`Route.streakEnded`).
+struct StreakEndedScreen: View {
+    @Environment(AppModel.self) private var model
+    @Environment(Router.self) private var router
+    /// The streak shown, kept so the page doesn't empty as "Got it" saves.
+    @State private var shown: StreakEnd?
+
+    var body: some View {
+        let state = TodayState(TodayInput(model: model))
+        Group {
+            if let end = shown ?? state.ended {
+                StreakEndedPage(end: end, day: state.day, now: model.now, timeZone: model.timeZone,
+                                canStartToday: state.canStartStreakToday) { markSeen(end) }
+            } else {
+                // Nothing ended unseen (another device marked it): nothing to say.
+                Color.clear.onAppear { router.dismiss() }
+            }
+        }
+        .onAppear { shown = shown ?? state.ended }
+    }
+
+    /// Marks the ended streak seen and closes. If the store can't save yet,
+    /// Today shows it again on the next launch, not before.
+    private func markSeen(_ end: StreakEnd) {
+        var markers = model.syncedMarkers
+        markers.streakEndedSeen = Stamped<DayKey?>(end.lastDay, changedAt: model.source.now)
+        try? model.save(.syncedMarkers(markers))
+        router.dismiss()
+    }
+}
+
+/// The page itself, from the Streak ended board.
 struct StreakEndedPage: View {
     let end: StreakEnd
     /// Today, for the date at the top.
     let day: DayKey?
     let now: Date
     let timeZone: TimeZone
-    /// Whether today's goal is already met, so there is no "Ship today" to ask for.
-    let todayMet: Bool
+    /// Whether shipping today adds to a streak, so "Ship today" can be asked
+    /// for: not on a day off, nor once today's goal is met.
+    let canStartToday: Bool
     let gotIt: () -> Void
 
     var body: some View {
@@ -78,8 +110,8 @@ struct StreakEndedPage: View {
                    comment: "Streak ended: the longest streak so far, in days.")
         let space = Text(verbatim: " ")
         let message = ended + space + best
-        guard !todayMet else { return message }
+        guard canStartToday else { return message }
         return message + space + Text("Ship today to start a new one.", tableName: "Today",
-                                      comment: "Streak ended: the last sentence, when today's goal isn't met yet.")
+                                      comment: "Streak ended: the last sentence, on a counting day whose goal isn't met yet.")
     }
 }
