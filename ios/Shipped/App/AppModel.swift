@@ -6,7 +6,9 @@ import SharedKit
 /// Everything screens read, from the store, and the writes they ask for.
 /// Screens take it from the environment (`@Environment(AppModel.self)`) and
 /// stay free of storage and network code. It reloads when the store
-/// announces a change, so a commit an extension counts shows at once.
+/// announces a change, so a commit an extension counts shows at once, and
+/// when the time passes a moment screens change at, so they keep up while
+/// the app stays open.
 ///
 /// What it works out from the records uses SharedKit's pure functions, once
 /// per load. While one of those is still a stub, the value it gives is `nil`.
@@ -32,9 +34,17 @@ final class AppModel {
     private(set) var pass: PassAvailability?
 
     let source: AppDataSource
+    /// Waits for the clock; tests pass one that returns at once.
+    private let sleep: Sleep
+    /// Wakes `keepTime` early, to work out its wait again. Set while it
+    /// sleeps.
+    private var reschedule: (() -> Void)?
 
-    init(source: AppDataSource) {
+    typealias Sleep = @MainActor (Duration) async throws -> Void
+
+    init(source: AppDataSource, sleep: @escaping Sleep = { try await Task.sleep(for: $0) }) {
         self.source = source
+        self.sleep = sleep
         load { FirstScreen.decide($0) }
     }
 
@@ -82,12 +92,85 @@ final class AppModel {
         reload()
     }
 
-    /// Reloads each time the store announces a change, until the task is
-    /// cancelled. The root view runs it.
+    /// Reloads each time the store announces a change, and moves `now` on
+    /// each time the clock passes a moment screens change at, until the
+    /// task is cancelled. The root view runs it.
     func watchChanges() async {
+        async let clock: Void = keepTime()
+        async let clockChanges: Void = followClockChanges()
         for await _ in source.changes() {
             reload()
         }
+        _ = await (clock, clockChanges)
+    }
+
+    /// Moves `now`, and what depends on it, on at each `nextTick`, while
+    /// nothing in the store changes. A fixture's clock stands still, so its
+    /// ticks change nothing. Returns when cancelled, or when `sleep` throws
+    /// on its own.
+    func keepTime() async {
+        while !Task.isCancelled {
+            tick()
+            let wait = Self.nextTick(after: now, today: todayInterval).timeIntervalSince(now) + Self.tickMargin
+            var rescheduled = false
+            let sleeping = Task { try await sleep(.seconds(wait)) }
+            reschedule = {
+                rescheduled = true
+                sleeping.cancel()
+            }
+            let slept = await withTaskCancellationHandler {
+                await sleeping.result
+            } onCancel: {
+                sleeping.cancel()
+            }
+            reschedule = nil
+            if case .failure = slept, !rescheduled { return }
+        }
+    }
+
+    /// When the user sets the clock or the time zone changes, the next
+    /// tick is no longer where it was: work it out again.
+    private func followClockChanges() async {
+        await withDiscardingTaskGroup { group in
+            for name in [Notification.Name.NSSystemClockDidChange, .NSSystemTimeZoneDidChange] {
+                group.addTask { @MainActor in
+                    for await _ in NotificationCenter.default.notifications(named: name) {
+                        NSTimeZone.resetSystemTimeZone()
+                        self.reschedule?()
+                    }
+                }
+            }
+        }
+    }
+
+    /// Past each tick, so a clock that runs a little behind the sleep's
+    /// still reads the new side of it.
+    static let tickMargin: TimeInterval = 1
+
+    /// The next moment screens may change at, after `time`: the next
+    /// quarter hour on the clock, or the next quarter hour counted back
+    /// from today's end, whichever comes first. The first catches the hours
+    /// Today's lines change at (4 AM, noon, 5 PM), since every time zone's
+    /// offset from UTC is a whole number of quarter hours. The second
+    /// catches the day's end, which can fall on any minute, and any moment
+    /// a whole number of quarter hours before it, such as the day's last
+    /// three hours.
+    static func nextTick(after time: Date, today: DayInterval?) -> Date {
+        let quarter: TimeInterval = 15 * 60
+        let seconds = time.timeIntervalSinceReferenceDate
+        let onTheClock = Date(timeIntervalSinceReferenceDate: (seconds / quarter).rounded(.down) * quarter + quarter)
+        guard let today, today.end > time else { return onTheClock }
+        let quartersBeforeEnd = (today.end.timeIntervalSince(time) / quarter).rounded(.up) - 1
+        return min(onTheClock, today.end.addingTimeInterval(-quartersBeforeEnd * quarter))
+    }
+
+    /// Reads the source's clock and works out again what depends on the
+    /// time, without reading the store: a change there reloads on its own.
+    private func tick() {
+        let time = source.now
+        guard time != now else { return }
+        now = time
+        derive()
     }
 
     /// Reads the source and works out what screens show, assigning only
@@ -119,6 +202,8 @@ final class AppModel {
         let record = interval.map { interval in
             days.last(where: { $0.day == interval.day }) ?? DayRecord(day: interval.day)
         }
+        // A new day end moves the next tick.
+        if interval?.end != todayInterval?.end { reschedule?() }
         todayInterval = interval
         today = record
         todayCount = record.flatMap { try? DayProgress.counted($0, settings: settings, timeZone: timeZone) }

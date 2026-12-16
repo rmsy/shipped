@@ -158,7 +158,10 @@ lines in `SceneRegistry.swift`.
   Screen Time off, no GitHub account, every account to reconnect), its
   screen shows in place of the tabs.
 - **The model.** `AppModel` reads everything screens need from the store and
-  reloads when the store changes. Screens take it with
+  reloads when the store changes. Its `now` moves on at each quarter hour and
+  at today's end, so screens keep up with the time while the app stays open.
+  Read the time from `model.now`, never `Date()` or a screen's own
+  `TimelineView`, so a fixture's clock stays fixed. Screens take it with
   `@Environment(AppModel.self)`, read its values, and write with
   `model.save(_:)`; they never touch storage or the network. Values worked
   out by a SharedKit function that is still a stub (today's count, the
