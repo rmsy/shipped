@@ -8,6 +8,9 @@ final class ShareFactsTests: XCTestCase {
     private let timeZone = TimeZone(identifier: "America/Chicago") ?? .gmt
     private var days: FixtureCalendar { FixtureCalendar(timeZone: timeZone) }
     private var today: DayKey { days.day(daysBeforeToday: 0) }
+    /// Today's cell in the year grid when weeks start on Monday: the
+    /// fixtures' today is a Thursday.
+    private let thursday = (ShareFacts.gridWeeks - 1) * 7 + 3
 
     private func records(_ fixture: Fixture) -> [DayRecord] {
         fixture.snapshot(now: Fixture.now(in: timeZone), timeZone: timeZone).days
@@ -36,14 +39,35 @@ final class ShareFactsTests: XCTestCase {
     func testTheYearGridEndsWithThisWeek() throws {
         // The fixtures' today is a Thursday; yesterday shipped 6 of 5.
         let fromMonday = try XCTUnwrap(facts(.goalMet, counted: 5, firstWeekday: .monday).year).cells
-        let thursday = (ShareFacts.gridWeeks - 1) * 7 + 3
-        XCTAssertEqual(fromMonday[thursday], HistoryLevel(commits: 5, goal: 5))
-        XCTAssertEqual(fromMonday[thursday - 1], HistoryLevel(commits: 6, goal: 5))
+        XCTAssertEqual(fromMonday[thursday], ShareFacts.Year.Cell(level: .met, isGoalMet: true, kind: nil))
+        XCTAssertEqual(fromMonday[thursday - 1], ShareFacts.Year.Cell(level: .met, isGoalMet: true, kind: .counting))
         XCTAssertEqual(Array(fromMonday[(thursday + 1)...]), Array(repeating: .empty, count: 3))
 
         let fromSunday = try XCTUnwrap(facts(.goalMet, counted: 5, firstWeekday: .sunday).year).cells
-        XCTAssertEqual(fromSunday[thursday + 1], HistoryLevel(commits: 5, goal: 5))
+        XCTAssertEqual(fromSunday[thursday + 1].level, HistoryLevel(commits: 5, goal: 5))
         XCTAssertEqual(Array(fromSunday[(thursday + 2)...]), Array(repeating: .empty, count: 2))
+    }
+
+    func testTodayShortOfTheGoalHasNoGoalMark() throws {
+        let cells = try XCTUnwrap(facts(.goalMet, counted: 3).year).cells
+        XCTAssertEqual(cells[thursday], ShareFacts.Year.Cell(level: .partial, isGoalMet: false, kind: nil))
+    }
+
+    func testADayOffOrLapsedDayKeepsItsShadeButNeverMeetsTheGoal() throws {
+        // Yesterday ends with 9 commits against a goal of 5: the fullest
+        // shade, but a day that wasn't held to the goal.
+        let yesterday = days.day(daysBeforeToday: 1)
+        for kind in [DayKind.dayOff, .lapsed] {
+            let year = try XCTUnwrap(facts(.goalMet, counted: 5) { snapshot in
+                guard let index = snapshot.days.firstIndex(where: { $0.day == yesterday }) else {
+                    return XCTFail("No record yesterday")
+                }
+                snapshot.days[index].close?.counted = 9
+                snapshot.days[index].close?.kind = kind
+            }.year)
+            let cell = year.cells[thursday - 1]
+            XCTAssertEqual(cell, ShareFacts.Year.Cell(level: .high, isGoalMet: false, kind: kind), "\(kind)")
+        }
     }
 
     func testTheDayCountsEachRepoOnce() throws {

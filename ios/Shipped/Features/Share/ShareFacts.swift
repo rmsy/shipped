@@ -20,11 +20,26 @@ struct ShareFacts: Equatable, Sendable {
     }
 
     struct Year: Equatable, Sendable {
+        /// One day of the grid, as History's cell draws it.
+        struct Cell: Equatable, Sendable {
+            /// Its commits against its goal. A day off or a lapsed day keeps
+            /// its true shade.
+            var level: HistoryLevel
+            /// Whether the day was held to its goal and met it: never a day
+            /// off or a lapsed day, whatever its shade.
+            var isGoalMet: Bool
+            /// How a past day ended, for its mark; `nil` for today and for a
+            /// day with no record.
+            var kind: DayKind?
+
+            static let empty = Cell(level: .empty, isGoalMet: false, kind: nil)
+        }
+
         var year: Int
         var commits: Int
         /// The grid's cells, a column of 7 days per week, oldest week first.
         /// Days outside the year or after today are empty.
-        var cells: [HistoryLevel]
+        var cells: [Cell]
     }
 
     /// The current streak; 0 when there is none.
@@ -128,9 +143,23 @@ extension ShareFacts {
         let total = thisYear.reduce(0) { $0 + ($1.count ?? 0) }
         guard total > 0 else { return nil }
         let cells = grid.suffix(gridWeeks * 7).map { cell in
-            cell.day >= first && cell.day <= last ? cell.level : .empty
+            cell.day >= first && cell.day <= last ? Year.Cell(cell) : .empty
         }
         return Year(year: year, commits: total, cells: cells)
+    }
+}
+
+extension ShareFacts.Year.Cell {
+    /// The cell for a day of `Stats.grid`. Today has no kind there yet, so
+    /// it is read as a counting day until #238.
+    init(_ day: Stats.GridDay) {
+        self.init(level: day.level, isGoalMet: Self.isGoalMet(day), kind: day.kind)
+    }
+
+    /// Whether a day that counted met its goal, as `DayClose.met` says.
+    private static func isGoalMet(_ day: Stats.GridDay) -> Bool {
+        guard (day.kind ?? .counting) == .counting, let count = day.count, let goal = day.goal else { return false }
+        return count >= goal
     }
 }
 

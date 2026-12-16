@@ -153,7 +153,7 @@ final class LargestTextLayoutTests: XCTestCase {
     }
 
     func testHistoryCellKeepsItsSize() {
-        let size = fittedSize(HistoryCell(level: .met, isSelected: true))
+        let size = fittedSize(HistoryCell(level: .met, isGoalMet: true, isSelected: true))
         XCTAssertEqual(size.height, Size.historyCell, accuracy: 0.5)
     }
 }
