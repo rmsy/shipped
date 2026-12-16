@@ -198,6 +198,14 @@ describe("push payload validation", () => {
     expect(parsed).toEqual(ok);
   });
 
+  it("accepts co-authors who are among its accounts", () => {
+    const c = commit(1, { accounts: [406387, 9100231], coAuthors: [9100231] });
+    expect(pushPayloadSchema.parse({ ...ok, commits: [c] })).toEqual({
+      ...ok,
+      commits: [c],
+    });
+  });
+
   it("accepts an owner with an underscore and a long branch", () => {
     const c = commit(1, {
       repo: "mona_octo/side-project",
@@ -220,6 +228,14 @@ describe("push payload validation", () => {
     ],
     ["a weight of zero", { ...ok, commits: [commit(1, { weight: 0 })] }],
     ["no accounts", { ...ok, commits: [commit(1, { accounts: [] })] }],
+    [
+      "a co-author who is not one of its accounts",
+      { ...ok, commits: [commit(1, { coAuthors: [9100231] })] },
+    ],
+    [
+      "an empty co-author list",
+      { ...ok, commits: [commit(1, { coAuthors: [] })] },
+    ],
     [
       "a fractional time",
       { ...ok, commits: [commit(1, { receivedAt: T0 + 0.5 })] },
@@ -263,6 +279,16 @@ describe("push payload validation", () => {
 });
 
 describe("other formats", () => {
+  it("refuses a log commit whose co-author is not one of its accounts", () => {
+    const { message: _message, ...row } = commit(1, { coAuthors: [9100231] });
+    const body = { v: 1, asOf: T0, commits: [row], accounts: [] };
+    expect(logResponseSchema.safeParse(body).success).toBe(false);
+    const fixed = { ...row, accounts: [406387, 9100231] };
+    expect(
+      logResponseSchema.safeParse({ ...body, commits: [fixed] }).success,
+    ).toBe(true);
+  });
+
   it("refuses a register result with an unknown status", () => {
     const body = { results: [{ status: "maybe", code: "badLinkKey" }] };
     expect(registerResponseSchema.safeParse(body).success).toBe(false);

@@ -52,6 +52,7 @@ One counted commit, as both the push and the log carry it:
 | `weight`        | 1, or a squash merge's pull request commit count                                              |
 | `squash`        | Whether it is a squash merge                                                                  |
 | `accounts`      | The linked accounts it counts for: author, co-authors, or the pull request's author           |
+| `coAuthors`     | Of `accounts`, those named only in a Co-authored-by line. Left out when there are none        |
 | `message`       | The first line of the commit message, at most 100 UTF-8 bytes. Left out when blank. Push only |
 
 A commit counts on the day GitHub received the push, never the time written in
@@ -64,7 +65,9 @@ pushed. A commit pushed straight to the default branch has both times, equal.
 **A weight can rise**: a squash merge is recognised when its pull request event
 arrives, which can be after the push, so the same commit can arrive again with a
 higher weight. Every merge of two versions of a commit (push, log, iCloud) keeps
-the earliest of each time and the higher weight, and never lowers one.
+the earliest of each time and the higher weight, and never lowers one. It keeps
+every account either version names, and an account is a co-author only when no
+version names it as the author.
 
 ## Push payload
 

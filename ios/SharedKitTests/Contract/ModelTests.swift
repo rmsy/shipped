@@ -73,6 +73,16 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(try roundTrip(subscription), subscription)
     }
 
+    func testCoAuthorsAreKeptAndLeftOutWhenNone() throws {
+        var commit = try commit()
+        XCTAssertNil(try object(try ContractCoding.modelEncoder().encode(commit))["coAuthors"])
+        commit.accounts = [isaac, 9_100_231]
+        commit.coAuthors = [9_100_231]
+        XCTAssertEqual(try roundTrip(commit), commit)
+        XCTAssertEqual(try object(try ContractCoding.modelEncoder().encode(commit))["coAuthors"],
+                       .array([.int(9_100_231)]))
+    }
+
     func testDatesKeepTheirFractionInStoredModels() throws {
         let precise = Date(timeIntervalSince1970: 1_797_350_531.25)
         var record = try day()

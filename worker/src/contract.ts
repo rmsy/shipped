@@ -137,7 +137,7 @@ export const commitMessageLine = z
  * merge can arrive again with a higher `weight`. The device keeps the
  * earliest of each time and the highest weight.
  */
-export const commit = z.object({
+const commitFields = z.object({
   id: commitId,
   repo: repoName,
   /** The branch it arrived on. */
@@ -153,9 +153,29 @@ export const commit = z.object({
   squash: z.boolean(),
   /** The linked accounts it counts for: author, co-authors, or PR author. */
   accounts: z.array(githubUserId).min(1),
+  /**
+   * Of `accounts`, those named only in a Co-authored-by line: not its
+   * author, nor the pull request's author for a squash. Left out when there
+   * are none. The device stops counting these when co-authored commits are
+   * turned off.
+   */
+  coAuthors: z.array(githubUserId).min(1).optional(),
   /** First line of the commit message. Push only: never in the log. */
   message: commitMessageLine.optional(),
 });
+
+/** Every co-author is one of the commit's accounts. */
+function coAuthorsAreAccounts(c: {
+  accounts: number[];
+  coAuthors?: number[] | undefined;
+}): boolean {
+  return (c.coAuthors ?? []).every((id) => c.accounts.includes(id));
+}
+
+export const commit = commitFields.refine(
+  coAuthorsAreAccounts,
+  "every co-author is one of its accounts",
+);
 
 // ---------------------------------------------------------------------------
 // Push payload
@@ -253,7 +273,11 @@ export const logResponseSchema = z.object({
    * Commits written or changed since `since`. One entry per commit: its
    * `accounts` lists every presented account it counts for. No `message`.
    */
-  commits: z.array(commit.omit({ message: true })),
+  commits: z.array(
+    commitFields
+      .omit({ message: true })
+      .refine(coAuthorsAreAccounts, "every co-author is one of its accounts"),
+  ),
   /**
    * The accounts whose keys were valid. A key the Worker refused has no
    * entry, so the device can mark that account.
