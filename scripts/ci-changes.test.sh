@@ -23,6 +23,7 @@ expect none false .claude/settings.json .claude/hooks/verify.sh .worktreeinclude
 expect none false scripts/ci-changes.sh scripts/ci-changes.test.sh
 expect none false scripts/check-personal-paths.sh
 expect none false ios/README.md
+expect none false ios/Shipped/Features/Today/README.md ios/Extensions/Widgets/README.md
 expect format false README.md
 expect format false worker/README.md "docs/a name with spaces.md"
 expect format false .prettierignore
