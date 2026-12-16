@@ -63,7 +63,7 @@ enum HomeScreenTimeline {
     /// locale's first weekday as History's weeks do.
     private static func entry(_ model: WidgetModelEntry, input: WidgetInput,
                               hidesLines: Bool) throws -> HomeScreenEntry {
-        let firstWeekday = WidgetWeek.weekday(calendarWeekday: Calendar.current.firstWeekday)
+        let firstWeekday = Weekday(calendarWeekday: Calendar.current.firstWeekday) ?? .monday
         let week = try WidgetWeek.make(input, today: model.model, timeZone: .current, firstWeekday: firstWeekday)
         return HomeScreenEntry(date: model.date, model: model.model, week: week, hidesLines: hidesLines)
     }

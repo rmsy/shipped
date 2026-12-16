@@ -183,16 +183,4 @@ final class WidgetWeekTests: XCTestCase {
             "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03",
         ])
     }
-
-    // MARK: Calendar's weekdays
-
-    func testCalendarWeekdayNumbersStartOnSunday() {
-        XCTAssertEqual((1...7).map(WidgetWeek.weekday(calendarWeekday:)),
-                       [.sunday, .monday, .tuesday, .wednesday, .thursday, .friday, .saturday])
-    }
-
-    func testSymbolIndexesStartOnSunday() {
-        XCTAssertEqual(Weekday.allCases.map(WidgetWeek.symbolIndex(of:)), [1, 2, 3, 4, 5, 6, 0])
-        XCTAssertEqual(Calendar(identifier: .gregorian).veryShortStandaloneWeekdaySymbols.count, 7)
-    }
 }

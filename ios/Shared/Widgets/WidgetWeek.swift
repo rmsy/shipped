@@ -95,8 +95,7 @@ extension WidgetWeek {
     /// anything has run.
     public static func make(_ input: WidgetInput, today: WidgetModel, timeZone: TimeZone,
                             firstWeekday: Weekday) throws -> WidgetWeek {
-        let back = (weekdayIndex(today.day.weekday) - weekdayIndex(firstWeekday) + 7) % 7
-        guard let start = today.day.adding(days: -back), let end = start.adding(days: 6) else {
+        guard let start = today.day.weekStart(firstWeekday: firstWeekday), let end = start.adding(days: 6) else {
             return WidgetWeek(days: [])
         }
         let lapsed = input.lastLock?.reason == .subscriptionEnded
@@ -125,22 +124,5 @@ extension WidgetWeek {
             }
         }
         return WidgetWeek(days: days)
-    }
-
-    /// The weekday `Calendar` numbers `value`, where 1 is Sunday and 7 is
-    /// Saturday: a locale's first weekday.
-    public static func weekday(calendarWeekday value: Int) -> Weekday {
-        Weekday.allCases[((value + 5) % 7 + 7) % 7]
-    }
-
-    /// Where `weekday` falls in `Calendar`'s weekday symbols, which start
-    /// on Sunday: 0 for Sunday through 6 for Saturday.
-    public static func symbolIndex(of weekday: Weekday) -> Int {
-        (weekdayIndex(weekday) + 1) % 7
-    }
-
-    /// Where `weekday` falls in a week that starts on Monday, 0 to 6.
-    private static func weekdayIndex(_ weekday: Weekday) -> Int {
-        Weekday.allCases.firstIndex(of: weekday) ?? 0
     }
 }
