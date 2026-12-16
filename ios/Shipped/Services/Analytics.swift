@@ -8,16 +8,31 @@ import FirebaseAnalytics
 enum AnalyticsEvent: Equatable {
     /// A tab became visible.
     case tabShown(AppTab)
+    /// An onboarding step came on screen, on arriving or on resuming.
+    case onboardingStepShown(OnboardingStep)
+    /// An onboarding step was finished; Go ship is finished by picking a tab.
+    case onboardingStepCompleted(OnboardingStep)
+    /// The app went to the background during onboarding, on this step.
+    case onboardingLeft(OnboardingStep)
+    /// The first real commit counted, on Go ship. Once per install.
+    case activated
 
     var name: String {
         switch self {
         case .tabShown: return "tab_shown"
+        case .onboardingStepShown: return "onboarding_step_shown"
+        case .onboardingStepCompleted: return "onboarding_step_completed"
+        case .onboardingLeft: return "onboarding_left"
+        case .activated: return "activated"
         }
     }
 
     var parameters: [String: AnalyticsValue] {
         switch self {
         case .tabShown(let tab): return ["tab": .name(tab.rawValue)]
+        case .onboardingStepShown(let step), .onboardingStepCompleted(let step), .onboardingLeft(let step):
+            return ["step": .name(step.rawValue), "step_number": .count(step.number)]
+        case .activated: return [:]
         }
     }
 }

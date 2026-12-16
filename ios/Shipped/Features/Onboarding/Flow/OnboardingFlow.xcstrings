@@ -1,8 +1,56 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Onboarding" : {
-      "comment" : "Title of the onboarding flow, shown until it is built."
+    "%lld of %lld" : {
+      "comment" : "Onboarding: the step number beside the progress dots, as '5 of 13'."
+    },
+    "Back" : {
+      "comment" : "Onboarding: the button that goes to the step before."
+    },
+    "Choose apps" : {
+      "comment" : "Onboarding placeholder: step 10's name, until #111 builds it."
+    },
+    "Connect GitHub" : {
+      "comment" : "Onboarding placeholder: step 5's name, until #110 builds it."
+    },
+    "Continue" : {
+      "comment" : "Onboarding: the button on a step not built yet, which goes to the next step."
+    },
+    "Daily goal" : {
+      "comment" : "Onboarding placeholder: step 6's name, until #110 builds it."
+    },
+    "Notifications" : {
+      "comment" : "Onboarding placeholder: step 11's name, until #111 builds it."
+    },
+    "Paywall" : {
+      "comment" : "Onboarding placeholder: step 12's name, until #52 builds it."
+    },
+    "Practice: day two" : {
+      "comment" : "Onboarding placeholder: step 4's name, until #109 builds it."
+    },
+    "Practice: locked" : {
+      "comment" : "Onboarding placeholder: step 2's name, until #109 builds it."
+    },
+    "Practice: unlocked" : {
+      "comment" : "Onboarding placeholder: step 3's name, until #109 builds it."
+    },
+    "Screen Time" : {
+      "comment" : "Onboarding placeholder: step 9's name, until #111 builds it."
+    },
+    "Setup" : {
+      "comment" : "Onboarding: what the progress at the top of each step measures."
+    },
+    "Step %lld of %lld" : {
+      "comment" : "Onboarding: the progress, read by VoiceOver, as 'Step 5 of 13'."
+    },
+    "What’s distracting you?" : {
+      "comment" : "Onboarding placeholder: step 1's name, until #109 builds it."
+    },
+    "Which days count?" : {
+      "comment" : "Onboarding placeholder: step 8's name, until #110 builds it."
+    },
+    "Your promise" : {
+      "comment" : "Onboarding placeholder: step 7's name, until #110 builds it."
     }
   },
   "version" : "1.0"

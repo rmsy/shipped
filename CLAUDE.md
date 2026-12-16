@@ -111,6 +111,12 @@ bundle exec fastlane beta   # TestFlight
   has a stub at `ios/Shipped/Features/<Feature>/` naming its ticket, and opens alone
   with `-scene <name> -fixture <name>` in a debug build. See
   `ios/Shipped/App/README.md`.
+- **Onboarding (#108).** `Features/Onboarding/Flow/` runs the 13 steps, saves
+  progress on this device after each, and skips steps already satisfied. Step
+  tickets register their view in `OnboardingSteps.swift`. Setup is finished
+  (`.setupFinished`) when the paywall step completes, not before, so nothing
+  locks earlier; Go ship stays until a tab is picked. See
+  `ios/Shipped/Features/Onboarding/README.md`.
 - **One shared store** (`SharedStore`, #94) holds everything the app and its
   extensions share, in the app group: one file per value and per day, synced and
   device-only data in separate folders. Read it freely; change it only with
