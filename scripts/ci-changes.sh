@@ -44,6 +44,8 @@ while IFS= read -r -d '' path; do
 	scripts/flag-conflicts.sh) ;;
 	# Its own workflow, which only the format check reads.
 	.github/workflows/conflicts.yml) needs_node format ;;
+	# Run by hand: it checks ios-sim.sh against a fake simctl.
+	scripts/ios-sim.test.sh) ;;
 	# Prettier ignores ios/, so its Markdown is read by nothing.
 	ios/*.md) ;;
 	# The iOS jobs read ios/ and nothing else, except the simulator script

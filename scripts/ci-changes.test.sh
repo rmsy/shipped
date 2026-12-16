@@ -21,6 +21,7 @@ expect full true
 expect none false CLAUDE.md
 expect none false .claude/settings.json .claude/hooks/verify.sh .worktreeinclude
 expect none false scripts/ci-changes.sh scripts/ci-changes.test.sh
+expect none false scripts/ios-sim.test.sh
 expect none false scripts/check-personal-paths.sh
 expect none false scripts/flag-conflicts.sh
 expect format false .github/workflows/conflicts.yml scripts/flag-conflicts.sh

@@ -84,8 +84,9 @@ bundle exec fastlane test     # builds every target, runs SharedKitTests and Shi
 bundle exec fastlane uitest   # runs ShippedUITests
 ```
 
-Both run on this checkout's own simulator (`scripts/ios-sim.sh`), or on
-`SHIPPED_TEST_DESTINATION` when it is set. CI makes its simulator with the
+Both run on the simulator this checkout holds from the shared pool
+(`scripts/ios-sim.sh`; see "Worktrees" in `CLAUDE.md`), or on
+`SHIPPED_TEST_DESTINATION` when it is set. CI gets its simulator from the
 same script and slims it with simslim.
 
 CI builds first, so it can cache what it built, and then tests without

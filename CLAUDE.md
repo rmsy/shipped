@@ -10,7 +10,7 @@ compact event descriptor.
 - `/ios` — Xcode project (generated via xcodegen from `project.yml`), Swift sources,
   extensions, fastlane. See `ios/README.md`.
 - `/worker` — Cloudflare Worker (Hono + Zod + Vitest). See `worker/README.md`.
-- `/scripts` — the project board, per-worktree simulator and CI helper scripts.
+- `/scripts` — the project board, simulator pool and CI helper scripts.
 - `/contract` (from #86) — the wire formats the app and the Worker share, with the JSON fixtures
   both test suites decode. See `contract/README.md`.
 - `/docs/findings` — what a device or network check found, one Markdown file per check.
@@ -188,7 +188,7 @@ For every ticket, in order:
 4. **Verify**:
    - JS/TS: `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`.
    - Swift: `pnpm ios:test`, which builds the app and runs the SharedKit and app
-     unit tests on this worktree's own simulator, and `pnpm ios:uitest` when the
+     unit tests on this worktree's simulator, and `pnpm ios:uitest` when the
      change has UI or UI tests.
    - Anything visible: run the app in this worktree's simulator and look at it.
    - Accessibility: a pull request that adds or changes a screen passes the
@@ -290,14 +290,24 @@ an open pull request doesn't block the next one. The primary checkout stays on
   `fix/23-…` before the first commit.
 - The `SessionStart` hook (`.claude/hooks/worktree-bootstrap.sh`) runs `pnpm install`,
   `bundle install` and `xcodegen` the first time a session starts in a new worktree,
-  and creates the worktree's simulator. The first Xcode build there is a full build.
-- **Simulators**: every worktree has its own, named `Shipped-wt-<worktree>`.
-  `scripts/ios-sim.sh` prints its UDID, creating it on first use. Use that simulator
-  for `simctl` install, launch, push and screenshot, never the one that happens to be
-  booted: other sessions are using theirs at the same time.
+  and gives back the simulators of worktrees that are gone. The first Xcode build
+  there is a full build.
+- **Simulators** come from a pool, `Shipped-sim-1`, `Shipped-sim-2` and so on, that
+  every checkout shares, one checkout at a time. Claude Desktop asks Isaac before
+  Claude first drives a simulator and remembers his answer by its UDID, so a reused
+  simulator never asks again. `scripts/ios-sim.sh` prints the UDID of this
+  checkout's simulator (`--name` prints its name), taking a free one or adding one to
+  the pool. Ask it each time rather than reusing an old answer: a simulator left
+  shut down and unasked for two hours can go to another checkout. Use that
+  simulator for `simctl` install, launch, push and screenshot, and name it when you
+  use Claude's simulator tools, never the one that happens to be booted: other
+  sessions are using theirs at the same time. It may still have another checkout's
+  build installed, so install yours first. Never delete or recreate a pool
+  simulator, which would bring the prompt back; `scripts/ios-sim.sh --release`
+  gives yours back early.
 - **simslim** keeps those simulators light enough to run several at once. When it is
   installed (`brew install mobai-app/tap/simslim`), `scripts/ios-sim.sh` slims each
-  new simulator with the profile in `ios/simslim.json`, which keeps Screen Time
+  simulator it adds with the profile in `ios/simslim.json`, which keeps Screen Time
   (`family`) and push (`com.apple.apsd`) running. CI's iOS jobs make and slim theirs
   the same way. If a test needs a service the profile turns off, `simslim enable
   <udid> <category>` turns it back on for that boot; add it to the profile only if
