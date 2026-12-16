@@ -15,19 +15,28 @@ name: Shipped
 options:
   bundleIdPrefix: me.isaacmoore.shipped
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "18.0"
+  developmentLanguage: en
   createIntermediateGroups: true
   defaultConfig: Debug
   groupSortPosition: top
   generateEmptyDirectories: true
 
+# Exact versions, so every checkout, CI run and release build resolves the
+# same code (#64). Package.resolved lives in the generated, gitignored
+# project, so a range here would resolve afresh in each one. Bump on purpose.
 packages:
   Sentry:
     url: https://github.com/getsentry/sentry-cocoa
-    from: "8.0.0"
+    exactVersion: "8.58.4"
   Firebase:
     url: https://github.com/firebase/firebase-ios-sdk
-    from: "12.0.0"
+    exactVersion: "12.19.3"
+  # Main app only: extensions read the subscription state from the shared
+  # store, never RevenueCat.
+  RevenueCat:
+    url: https://github.com/RevenueCat/purchases-ios-spm
+    exactVersion: "5.110.0"
 
 configs:
   Debug: debug
@@ -37,7 +46,7 @@ settings:
   base:
     DEVELOPMENT_TEAM: N6KVBQWA3D
     SWIFT_VERSION: "5.9"
-    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "18.0"
     CODE_SIGN_STYLE: Manual
     CURRENT_PROJECT_VERSION: "1"
     MARKETING_VERSION: "0.1.0"
@@ -49,6 +58,10 @@ settings:
     SUPPORTS_MACCATALYST: NO
     SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
     SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
+    # String Catalogs: Xcode extracts every localizable string into the
+    # target's .xcstrings, with English as the development language.
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    SWIFT_EMIT_LOC_STRINGS: YES
   configs:
     # Each signed target sets its own identity and match profile in its
     # `configs`: xcodegen's app preset sets CODE_SIGN_IDENTITY at target
@@ -98,6 +111,7 @@ targets:
       - target: ShieldAction
       - target: DeviceActivityMonitor
       - target: NotificationService
+      - target: Widgets
       - package: Sentry
         product: Sentry
       - package: Firebase
@@ -107,9 +121,9 @@ targets:
       - package: Firebase
         product: FirebaseRemoteConfig
       - package: Firebase
-        product: FirebaseInAppMessaging-Beta
-      - package: Firebase
         product: FirebaseAppCheck
+      - package: RevenueCat
+        product: RevenueCat
     info:
       path: Shipped/Info.plist
       properties:
@@ -129,13 +143,15 @@ targets:
         UIBackgroundModes:
           - remote-notification
           - fetch
-          - processing
         BGTaskSchedulerPermittedIdentifiers:
           - me.isaacmoore.shipped.refresh
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         NSFamilyControlsUsageDescription: "Shipped uses Screen Time controls to shield distracting apps until you hit your daily GitHub goal."
-        NSUserTrackingUsageDescription: "Shipped does not track you across other apps."
+        # Share's "Save Image" writes to Photos, and crashes without this.
+        NSPhotoLibraryAddUsageDescription: "Save images you share to Photos."
+        # The emergency pass shows its hour as a Live Activity (Widgets).
+        NSSupportsLiveActivities: true
         # Only Apple's own encryption (HTTPS, CryptoKit), so TestFlight and
         # App Store builds skip the export compliance question.
         ITSAppUsesNonExemptEncryption: false
@@ -148,6 +164,11 @@ targets:
           - group.me.isaacmoore.shipped
         keychain-access-groups:
           - $(AppIdentifierPrefix)me.isaacmoore.shipped
+        # iCloud sync (#105): CloudKit's private database in one container.
+        com.apple.developer.icloud-container-identifiers:
+          - iCloud.me.isaacmoore.shipped
+        com.apple.developer.icloud-services:
+          - CloudKit
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: me.isaacmoore.shipped
@@ -349,6 +370,43 @@ targets:
           CODE_SIGN_IDENTITY: "Apple Distribution"
 
   # -------------------------------------------------------------------------
+  # Widgets extension — the Home and Lock Screen widgets and the emergency
+  # pass's Live Activity. WidgetsBundle.swift lists them, one line each.
+  # -------------------------------------------------------------------------
+  Widgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Extensions/Widgets
+    dependencies:
+      - target: SharedKit
+        embed: false
+    info:
+      path: Extensions/Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: Shipped Widgets
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Extensions/Widgets/Widgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.me.isaacmoore.shipped
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: me.isaacmoore.shipped.widgets
+        PRODUCT_NAME: Widgets
+      configs:
+        Debug:
+          PROVISIONING_PROFILE_SPECIFIER: match Development me.isaacmoore.shipped.widgets
+          CODE_SIGN_IDENTITY: "Apple Development"
+        Release:
+          PROVISIONING_PROFILE_SPECIFIER: match AppStore me.isaacmoore.shipped.widgets
+          CODE_SIGN_IDENTITY: "Apple Distribution"
+
+  # -------------------------------------------------------------------------
   # XCTest target for SharedKit — pure unit tests, no host app needed.
   # -------------------------------------------------------------------------
   SharedKitTests:
@@ -364,6 +422,39 @@ targets:
         PRODUCT_NAME: SharedKitTests
         GENERATE_INFOPLIST_FILE: YES
 
+  # -------------------------------------------------------------------------
+  # Unit tests for the app target, hosted in the app.
+  # -------------------------------------------------------------------------
+  ShippedTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: ShippedTests
+    dependencies:
+      - target: Shipped
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: me.isaacmoore.shipped.tests
+        PRODUCT_NAME: ShippedTests
+        GENERATE_INFOPLIST_FILE: YES
+
+  # -------------------------------------------------------------------------
+  # UI tests: XCUITest drives the app. Its scheme runs with the StoreKit
+  # test file (Shipped.storekit), so purchases never reach the App Store.
+  # -------------------------------------------------------------------------
+  ShippedUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: ShippedUITests
+    dependencies:
+      - target: Shipped
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: me.isaacmoore.shipped.uitests
+        PRODUCT_NAME: ShippedUITests
+        GENERATE_INFOPLIST_FILE: YES
+
 schemes:
   Shipped:
     build:
@@ -377,6 +468,7 @@ schemes:
       config: Debug
       targets:
         - SharedKitTests
+        - ShippedTests
     archive:
       config: Release
   SharedKit:
@@ -388,3 +480,16 @@ schemes:
       config: Debug
       targets:
         - SharedKitTests
+  ShippedUITests:
+    build:
+      targets:
+        Shipped: all
+        ShippedUITests: [test]
+    run:
+      config: Debug
+      executable: Shipped
+      storeKitConfiguration: ShippedUITests/Shipped.storekit
+    test:
+      config: Debug
+      targets:
+        - ShippedUITests

@@ -30,6 +30,9 @@ expect format false .gitignore README.md
 expect none true ios/Shipped/App.swift
 expect none true ios/project.yml ios/README.md
 expect none true ios/fastlane/Fastfile ios/Gemfile.lock
+expect none true ios/Extensions/Widgets/WidgetsBundle.swift ios/Extensions/Widgets/Info.plist
+expect none true ios/ShippedTests/ShippedTests.swift ios/ShippedUITests/LaunchTests.swift
+expect none true ios/ShippedUITests/Shipped.storekit ios/Shipped/Shipped.entitlements
 expect none true scripts/ios-sim.sh
 expect format true ios/simslim.json README.md
 expect full false worker/src/index.ts

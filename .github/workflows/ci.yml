@@ -71,10 +71,18 @@ jobs:
       - if: needs.changes.outputs.node == 'full'
         run: pnpm test
 
+  # The unit tests (`test`) and the UI tests (`uitest`) run as two jobs side
+  # by side, so a slow or stuck UI test neither holds up nor hides the unit
+  # test result.
   ios:
     needs: changes
     if: needs.changes.outputs.ios == 'true'
     runs-on: macos-15
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [test, uitest]
     defaults:
       run:
         working-directory: ios
@@ -92,6 +100,6 @@ jobs:
 
       - run: brew install xcodegen
       - run: xcodegen
-      - run: bundle exec fastlane test
+      - run: bundle exec fastlane ${{ matrix.lane }}
         env:
           SHIPPED_TEST_DESTINATION: platform=iOS Simulator,name=iPhone 16,OS=latest

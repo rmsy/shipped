@@ -62,6 +62,7 @@ pnpm test                   # run all JS/TS tests
 pnpm typecheck              # typecheck all JS/TS packages
 pnpm format                 # prettier --write across repo
 pnpm ios:test               # fastlane test, from the root
+pnpm ios:uitest             # fastlane uitest, from the root
 pnpm issue:start <n>        # set issue n to In Progress on the board
 
 # Worker
@@ -72,7 +73,8 @@ pnpm --filter worker deploy:prod # wrangler deploy (prod)
 # iOS — from /ios
 xcodegen                    # generate Shipped.xcodeproj from project.yml
 bundle exec fastlane match development
-bundle exec fastlane test   # build the app, run the SharedKit tests on this checkout's simulator
+bundle exec fastlane test   # build the app, run SharedKitTests and ShippedTests on this checkout's simulator
+bundle exec fastlane uitest # run ShippedUITests, with the StoreKit test file, on that simulator
 bundle exec fastlane beta   # TestFlight
 ```
 
@@ -95,7 +97,7 @@ bundle exec fastlane beta   # TestFlight
 
 - TypeScript: strict; Zod validates every external input (GitHub webhook body, HTTP
   request bodies). Never trust unvalidated JSON.
-- Swift: iOS 16 minimum, SwiftUI for all UI, `Codable` models in the Shared module.
+- Swift: iOS 18 minimum, SwiftUI for all UI, `Codable` models in the Shared module.
   No force-unwraps in production code paths.
 - Tests: Vitest for worker, XCTest for iOS. Every new pure function ships with unit
   tests; every external-facing handler ships with at least a happy-path and an
@@ -135,8 +137,9 @@ For every ticket, in order:
    below).
 4. **Verify**:
    - JS/TS: `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`.
-   - Swift: `pnpm ios:test`, which builds the app and runs the SharedKit tests on
-     this worktree's own simulator.
+   - Swift: `pnpm ios:test`, which builds the app and runs the SharedKit and app
+     unit tests on this worktree's own simulator, and `pnpm ios:uitest` when the
+     change has UI or UI tests.
    - Anything visible: run the app in this worktree's simulator and look at it.
    - If a change depends on real Screen Time shielding and couldn't be checked on a
      device, say so in the pull request.
@@ -352,6 +355,9 @@ step.
   build-phase scripts all go in `project.yml`. Third-party installers (Sentry
   wizard, etc.) patch the pbxproj by default — port their changes into
   `project.yml` and re-run `xcodegen`.
+- **Swift packages are pinned to exact versions** in `project.yml` (#64), because
+  `Package.resolved` lives in the gitignored, generated project. Bump one on
+  purpose, in its own change; Dependabot can't.
 - **Sentry is linked + initialised in the main `Shipped` app only.** The
   `ShieldAction`, `ShieldConfig`, and `DeviceActivityMonitor` extensions run
   under a ~6 MB memory cap, and sentry-cocoa's minimum footprint is ≥1 MB

@@ -6,6 +6,7 @@ app_identifier [
   "me.isaacmoore.shipped.shieldconfig",
   "me.isaacmoore.shipped.shieldaction",
   "me.isaacmoore.shipped.deviceactivity",
-  "me.isaacmoore.shipped.notificationservice"
+  "me.isaacmoore.shipped.notificationservice",
+  "me.isaacmoore.shipped.widgets"
 ]
 username "rmsy@me.com"
