@@ -1,3 +1,7 @@
+// 0.1 design, kept only because the 0.1 screens in ios/Shipped/Views still
+// draw with it. Nothing new may use it. It goes when #88 deletes those
+// screens (follow-up: #151).
+
 import SwiftUI
 import SharedKit
 
