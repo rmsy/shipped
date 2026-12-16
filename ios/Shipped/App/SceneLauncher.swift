@@ -91,7 +91,9 @@ struct FixtureRoot: View {
     }
 }
 
-/// `-scenes`: every scene and its fixtures. Tap one to open it.
+/// `-scenes`: every scene and its fixtures. Tap one to open it. The
+/// accessibility audit (`ShippedUITests/Accessibility/`) walks this list by
+/// its identifiers.
 struct SceneList: View {
     @State private var open: Opened?
 
@@ -106,6 +108,7 @@ struct SceneList: View {
             List {
                 Section {
                     Text(verbatim: "\(SceneRegistry.manifest.count) scenes and fixtures")
+                        .accessibilityIdentifier("scenes.count")
                 }
                 ForEach(SceneRegistry.all) { entry in
                     Section {
@@ -115,6 +118,7 @@ struct SceneList: View {
                             } label: {
                                 Text(verbatim: fixture.rawValue)
                             }
+                            .accessibilityIdentifier("scenes.open.\(entry.name)/\(fixture.rawValue)")
                         }
                     } header: {
                         Text(verbatim: "\(entry.name) (#\(entry.ticket))")
@@ -131,6 +135,7 @@ struct SceneList: View {
                     } label: {
                         Text(verbatim: "Close scene")
                     }
+                    .accessibilityIdentifier("scenes.close")
                     .buttonStyle(.borderedProminent)
                     .padding()
                 }

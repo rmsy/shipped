@@ -107,6 +107,33 @@ bundle exec fastlane uitest without_building:true
 `ShippedUITests` scheme runs the app with it, so purchases never reach the
 App Store.
 
+### Accessibility audit
+
+`ShippedUITests/Accessibility/EverySceneAuditTests.swift` runs Apple's
+accessibility audit (`performAccessibilityAudit`, every type) on every scene
+in `SceneRegistry`, on each of its fixtures, at the default text size and at
+the largest accessibility size. It opens each scene from the `-scenes` list,
+one launch per size, so a new scene is audited without changing the test. A
+scene still showing its `ScreenStub` is skipped. The audit sees only what is
+on screen, and it can't judge whether VoiceOver reads a screen in a sensible
+order or says something useful: check that by hand.
+
+To audit one scene, name it when running the UI tests:
+
+```sh
+TEST_RUNNER_AUDIT_SCENE=today bundle exec fastlane uitest
+```
+
+Each failure names the scene, the audit type and the element, by its
+accessibility identifier or, when it has none, its label. Fix it when you
+can. When you can't, file an issue and add an `AuditExemption` to
+`ShippedUITests/Accessibility/AuditExemptions.swift`, naming the scene, the
+audit type, the element, the reason and the issue. An exemption with no issue
+fails the test. Remove the exemption with the fix.
+
+`assertAccessible(app, scene:)` in `AccessibilityAudit.swift` runs the same
+audit on whatever a UI test is showing, such as a sheet a flow opens.
+
 ## Design system
 
 Screens draw only with the design system (#87), never with a colour, size or

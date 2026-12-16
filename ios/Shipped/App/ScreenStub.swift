@@ -19,6 +19,8 @@ struct ScreenStub: View {
                      comment: "On a screen not built yet: the GitHub issue that builds it, as '#112'.")
                     .shippedFont(.detail)
                     .foregroundStyle(.textSecondary)
+                    // The accessibility audit skips a scene that shows this.
+                    .accessibilityIdentifier("screen.stub")
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(Spacing.screen)
