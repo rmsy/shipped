@@ -39,12 +39,12 @@ extension Stats {
     public static func usualFinish(on weekday: Weekday, days: [DayRecord], today: DayKey,
                                    timeZone: TimeZone) -> UsualFinish? {
         let history = StatsHistory(days)
-        let todayNumber = StatsCalendar.number(today)
+        let todayNumber = today.dayNumber
         var samples: [Int] = []
         for number in (todayNumber - finishWeeks * 7)..<todayNumber {
             guard let record = history.record(number), record.close?.kind == .counting,
-                  let metAt = record.goalMetAt, StatsCalendar.weekday(record.day) == weekday,
-                  let minutes = StatsCalendar.minutes(of: metAt, on: record.day, timeZone: timeZone) else {
+                  let metAt = record.goalMetAt, record.day.weekday == weekday,
+                  let minutes = minutesIntoDay(of: metAt, on: record.day, timeZone: timeZone) else {
                 continue
             }
             samples.append(minutes)
@@ -60,11 +60,26 @@ extension Stats {
     /// today's weekday. `nil` when there is no usual finish yet.
     public static func compareFinish(goalMetAt: Date, today: DayKey, days: [DayRecord],
                                      timeZone: TimeZone) -> FinishComparison? {
-        guard let usual = usualFinish(on: StatsCalendar.weekday(today), days: days, today: today,
+        guard let usual = usualFinish(on: today.weekday, days: days, today: today,
                                       timeZone: timeZone),
-              let minutes = StatsCalendar.minutes(of: goalMetAt, on: today, timeZone: timeZone) else {
+              let minutes = minutesIntoDay(of: goalMetAt, on: today, timeZone: timeZone) else {
             return nil
         }
         return FinishComparison(usual: usual, minutes: minutes)
+    }
+
+    /// Where a time falls on a day: minutes after midnight at the start of
+    /// `day`, in `timeZone`. A time after midnight but before the day ended
+    /// is past 1440, so 1:30 AM the next morning is 1530.
+    static func minutesIntoDay(of time: Date, on day: DayKey, timeZone: TimeZone) -> Int? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: time)
+        guard let year = parts.year, let month = parts.month, let date = parts.day,
+              let hour = parts.hour, let minute = parts.minute,
+              let local = DayKey(year: year, month: month, day: date) else {
+            return nil
+        }
+        return day.days(to: local) * 24 * 60 + hour * 60 + minute
     }
 }

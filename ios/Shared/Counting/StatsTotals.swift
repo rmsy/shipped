@@ -32,15 +32,15 @@ extension Stats {
     /// Each day from `from` through `through`, oldest first. Empty when
     /// `from` is after `through`.
     public static func grid(days: [DayRecord], from: DayKey, through: DayKey, today: Today) -> [GridDay] {
-        grid(StatsHistory(days), from: StatsCalendar.number(from), through: StatsCalendar.number(through),
+        grid(StatsHistory(days), from: from.dayNumber, through: through.dayNumber,
              today: today)
     }
 
     static func grid(_ history: StatsHistory, from: Int, through: Int, today: Today) -> [GridDay] {
         guard from <= through else { return [] }
-        let todayNumber = StatsCalendar.number(today.day)
+        let todayNumber = today.day.dayNumber
         return (from...through).compactMap { number in
-            guard let key = StatsCalendar.key(number) else { return nil }
+            guard let key = DayKey(dayNumber: number) else { return nil }
             if number == todayNumber {
                 return GridDay(day: key, count: today.counted, goal: today.goal)
             }
@@ -83,23 +83,24 @@ extension Stats {
     /// Earlier weeks count in full; weeks with no record count as 0.
     public static func weekSoFar(days: [DayRecord], today: Today) -> WeekSoFar {
         let history = StatsHistory(days)
-        let todayNumber = StatsCalendar.number(today.day)
-        let monday = StatsCalendar.weekStart(todayNumber)
-        let week = grid(history, from: monday, through: monday + 6, today: today)
+        let todayNumber = today.day.dayNumber
+        func monday(_ number: Int) -> Int { DayKey.weekStart(ofDayNumber: number, firstWeekday: .monday) }
+        let thisMonday = monday(todayNumber)
+        let week = grid(history, from: thisMonday, through: thisMonday + 6, today: today)
         let total = week.reduce(0) { $0 + ($1.count ?? 0) }
 
         var earlier: [Int: Int] = [:]
-        for number in history.numbers where number < monday {
-            earlier[StatsCalendar.weekStart(number), default: 0] += history.close(number)?.counted ?? 0
+        for number in history.numbers where number < thisMonday {
+            earlier[monday(number), default: 0] += history.close(number)?.counted ?? 0
         }
-        return WeekSoFar(days: week, total: total, best: best(total: total, thisWeek: monday, earlier: earlier))
+        return WeekSoFar(days: week, total: total, best: best(total: total, thisWeek: thisMonday, earlier: earlier))
     }
 
     private static func best(total: Int, thisWeek: Int, earlier: [Int: Int]) -> BestWeek {
         guard !earlier.isEmpty else { return .firstWeek }
         guard total > 0 else { return .notBest }
         guard let beaten = earlier.filter({ $0.value >= total }).keys.max() else { return .bestOnRecord }
-        guard beaten < thisWeek - 7, let key = StatsCalendar.key(beaten) else { return .notBest }
+        guard beaten < thisWeek - 7, let key = DayKey(dayNumber: beaten) else { return .notBest }
         return .bestSince(key)
     }
 
@@ -129,8 +130,8 @@ extension Stats {
     /// today alone.
     public static func yearSoFar(days: [DayRecord], today: Today) -> YearSoFar {
         let history = StatsHistory(days)
-        let todayNumber = StatsCalendar.number(today.day)
-        let januaryFirst = DayKey(year: today.day.year, month: 1, day: 1).map(StatsCalendar.number) ?? todayNumber
+        let todayNumber = today.day.dayNumber
+        let januaryFirst = DayKey(year: today.day.year, month: 1, day: 1).map(\.dayNumber) ?? todayNumber
         let thisYear = history.numbers.filter { $0 >= januaryFirst && $0 < todayNumber }
         let total = thisYear.reduce(today.counted) { $0 + (history.close($1)?.counted ?? 0) }
         let firstDay = max(januaryFirst, min(history.numbers.min() ?? todayNumber, todayNumber))
@@ -185,8 +186,8 @@ extension Stats {
     public static func repoBreakdown(days: [DayRecord], from: DayKey, through: DayKey,
                                      counts: (CommitRecord) -> Bool) -> RepoBreakdown {
         let history = StatsHistory(days)
-        let start = StatsCalendar.number(from)
-        let end = StatsCalendar.number(through)
+        let start = from.dayNumber
+        let end = through.dayNumber
         guard start <= end else { return RepoBreakdown(repos: [], total: 0, previousTotal: 0) }
         let length = end - start + 1
 

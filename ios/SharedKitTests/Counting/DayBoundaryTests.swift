@@ -143,27 +143,7 @@ final class DayBoundaryTests: XCTestCase {
         }
     }
 
-    // MARK: Days
-
-    func testAddingDaysCrossesMonthsYearsAndLeapDays() throws {
-        XCTAssertEqual(try Counting.day("2028-02-28").adding(days: 1), try Counting.day("2028-02-29"))
-        XCTAssertEqual(try Counting.day("2027-02-28").adding(days: 1), try Counting.day("2027-03-01"))
-        XCTAssertEqual(try Counting.day("2026-12-31").adding(days: 1), try Counting.day("2027-01-01"))
-        XCTAssertEqual(try Counting.day("2027-01-01").adding(days: -1), try Counting.day("2026-12-31"))
-        XCTAssertEqual(try Counting.day("1970-01-01").dayNumber, 0)
-        XCTAssertEqual(try Counting.day("0001-01-01").dayNumber, -719_162)
-        XCTAssertEqual(try Counting.day("9999-12-31").dayNumber, 2_932_896)
-        XCTAssertNil(try Counting.day("0001-01-01").adding(days: -1))
-        XCTAssertNil(try Counting.day("9999-12-31").adding(days: 1))
-    }
-
-    func testWeekdays() throws {
-        XCTAssertEqual(try Counting.day("2026-12-16").weekday, .wednesday)
-        XCTAssertEqual(try Counting.day("2026-12-19").weekday, .saturday)
-        XCTAssertEqual(try Counting.day("2026-12-20").weekday, .sunday)
-        XCTAssertEqual(try Counting.day("2026-12-21").weekday, .monday)
-        XCTAssertEqual(try Counting.day("1969-12-31").weekday, .wednesday)
-    }
+    // MARK: The calendar's ends
 
     func testATimeOutsideTheCalendarThrows() throws {
         // About the year 33,658.

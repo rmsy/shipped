@@ -69,19 +69,19 @@ public enum Streaks {
     ///     (`SyncedMarkers.streakEndedSeen`), so "Streak ended" shows once.
     public static func summary(days: [DayRecord], today: DayKey, todayMet: Bool,
                                countingDays: CountingDays, endedSeen: DayKey? = nil) -> StreakSummary {
-        func counts(_ number: Int) -> Bool { countingDays.days.contains(StatsCalendar.weekday(number)) }
+        func counts(_ number: Int) -> Bool { countingDays.days.contains(Weekday(dayNumber: number)) }
         // Whether any of the days `from..<to` counts. Seven or more always
         // hold one, since at least one weekday counts.
         func anyCounts(from: Int, to: Int) -> Bool {
             to - from >= 7 || (from..<to).contains(where: counts)
         }
 
-        let todayNumber = StatsCalendar.number(today)
+        let todayNumber = today.dayNumber
         // Walk the records, not the calendar, so one stray old record costs
         // nothing. Merging leaves one record a day; if not, a closed one
         // sorts first and the rest are skipped.
         let ordered = days.indices
-            .map { (number: StatsCalendar.number(days[$0].day), openFirst: days[$0].close == nil ? 1 : 0, index: $0) }
+            .map { (number: days[$0].day.dayNumber, openFirst: days[$0].close == nil ? 1 : 0, index: $0) }
             .filter { $0.number < todayNumber }
             .sorted { ($0.number, $0.openFirst) < ($1.number, $1.openFirst) }
 

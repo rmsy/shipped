@@ -74,7 +74,7 @@ public enum Stats {
     /// left out because it isn't over. `nil` when none of the 28 is a closed
     /// counting day.
     public static func baseline(days: [DayRecord], today: DayKey) -> Baseline? {
-        baseline(StatsHistory(days), before: StatsCalendar.number(today), length: baselineDays)
+        baseline(StatsHistory(days), before: today.dayNumber, length: baselineDays)
     }
 
     static func baseline(_ history: StatsHistory, before today: Int, length: Int) -> Baseline? {
@@ -85,7 +85,7 @@ public enum Stats {
             guard let counted = history.countingDayCount(number) else { continue }
             total += counted
             count += 1
-            let weekday = StatsCalendar.weekday(number)
+            let weekday = Weekday(dayNumber: number)
             let sofar = weekdayTotals[weekday] ?? (0, 0)
             weekdayTotals[weekday] = (sofar.total + counted, sofar.count + 1)
         }
@@ -135,7 +135,7 @@ public enum Stats {
     /// This week (the 7 days before today) against the 28-day baseline.
     /// Today is left out because it isn't over.
     public static func trend(days: [DayRecord], today: DayKey) -> TrendResult {
-        trend(StatsHistory(days), before: StatsCalendar.number(today))
+        trend(StatsHistory(days), before: today.dayNumber)
     }
 
     static func trend(_ history: StatsHistory, before today: Int) -> TrendResult {
@@ -167,7 +167,7 @@ public enum Stats {
     /// little data.
     public static func isSustainedRun(days: [DayRecord], today: DayKey) -> Bool {
         let history = StatsHistory(days)
-        let number = StatsCalendar.number(today)
+        let number = today.dayNumber
         return (0..<sustainedRunWeeks).allSatisfy { week in
             guard case .trend(let found) = Self.trend(history, before: number - week * 7) else { return false }
             return found.direction == .rising
@@ -181,7 +181,7 @@ struct StatsHistory {
     private let byNumber: [Int: DayRecord]
 
     init(_ days: [DayRecord]) {
-        byNumber = Dictionary(days.map { (StatsCalendar.number($0.day), $0) }, uniquingKeysWith: { $1 })
+        byNumber = Dictionary(days.map { ($0.day.dayNumber, $0) }, uniquingKeysWith: { $1 })
     }
 
     var numbers: Dictionary<Int, DayRecord>.Keys { byNumber.keys }
