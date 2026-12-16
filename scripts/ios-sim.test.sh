@@ -10,7 +10,7 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/ios-sim-test.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 
 # The fake xcrun: `simctl list devices -j`, `simctl create <name> <type>`
-# (booted state "Shutdown"), `simctl delete <udid>`. A fake simslim does
+# (state "Shutdown", never booted), `simctl delete <udid>`. A fake simslim does
 # nothing, so a real one on this machine isn't run on fake devices.
 mkdir "$tmp/bin"
 export FAKE_DEVICES="$tmp/devices.json"
@@ -51,6 +51,10 @@ set_state() {
   jq --arg udid "$1" --arg state "$2" '(.devices[][] | select(.udid == $udid) | .state) = $state' \
     "$FAKE_DEVICES" >"$tmp/next.json" && mv "$tmp/next.json" "$FAKE_DEVICES"
 }
+set_last_used() {
+  jq --arg udid "$1" --arg at "$2" '(.devices[][] | select(.udid == $udid) | .lastUsedAt) = $at' \
+    "$FAKE_DEVICES" >"$tmp/next.json" && mv "$tmp/next.json" "$FAKE_DEVICES"
+}
 expect() {
   if [ "$2" = "$3" ]; then
     echo "ok: $1"
@@ -77,6 +81,11 @@ d=$(sim d)
 expect "a gone checkout's simulator goes to the next one" "$b" "$d"
 
 touch -t 200001010000 "$SHIPPED_SIM_HOLDS/$c"
+set_last_used "$c" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+expect "a simulator booted lately stays held, however old its hold" \
+  Shipped-sim-3 "$(name_of "$(sim e)")"
+sim e --release
+set_last_used "$c" 2000-01-01T00:00:00Z
 set_state "$c" Booted
 e=$(sim e)
 expect "a booted simulator stays held, however idle" Shipped-sim-3 "$(name_of "$e")"

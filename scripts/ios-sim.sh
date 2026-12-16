@@ -48,13 +48,14 @@ case "$mode" in
 esac
 
 # "<udid> <name> <minutes since its last boot> <available> <state>" for every
-# simulator whose name starts with $1. Our names have no spaces; the state
+# simulator whose name starts with $1. Xcode 27 calls the last boot
+# lastUsedAt; older ones lastBootedAt. Our names have no spaces; the state
 # ("Booted", "Shutdown") is last.
 simulators() {
   xcrun simctl list devices -j |
     jq -r --arg prefix "$1" '
       .devices[][] | select(.name | startswith($prefix))
-      | (try (.lastBootedAt | sub("\\.[0-9]+"; "") | fromdateiso8601) catch 0) as $booted
+      | (try (.lastBootedAt // .lastUsedAt | sub("\\.[0-9]+"; "") | fromdateiso8601) catch 0) as $booted
       | "\(.udid) \(.name) \((now - $booted) / 60 | floor) \(.isAvailable != false) \(.state)"'
 }
 
