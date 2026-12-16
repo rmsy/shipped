@@ -1,0 +1,9 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Cards" : {
+      "comment" : "Placeholder for the cards on Today, shown until they are built."
+    }
+  },
+  "version" : "1.0"
+}

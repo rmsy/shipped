@@ -1,0 +1,15 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "GitHub isn't connected" : {
+      "comment" : "Title of the screen shown when no GitHub account is linked."
+    },
+    "Reconnect GitHub" : {
+      "comment" : "Title of the screen shown when every GitHub account needs reconnecting."
+    },
+    "Screen Time access is off" : {
+      "comment" : "Title of the screen shown when Screen Time access was turned off."
+    }
+  },
+  "version" : "1.0"
+}

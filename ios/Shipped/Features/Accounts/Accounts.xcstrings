@@ -1,0 +1,9 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "GitHub accounts" : {
+      "comment" : "Title of the GitHub accounts screen in Settings."
+    }
+  },
+  "version" : "1.0"
+}

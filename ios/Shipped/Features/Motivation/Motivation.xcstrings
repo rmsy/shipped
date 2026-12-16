@@ -1,0 +1,9 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Today's line" : {
+      "comment" : "Placeholder for the line under Today's count, shown until it is built."
+    }
+  },
+  "version" : "1.0"
+}

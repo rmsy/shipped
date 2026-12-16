@@ -1,0 +1,9 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Emergency pass" : {
+      "comment" : "Title of the Emergency pass screen."
+    }
+  },
+  "version" : "1.0"
+}

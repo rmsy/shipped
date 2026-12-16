@@ -1,0 +1,9 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Help and feedback" : {
+      "comment" : "Title of the Help and feedback screen."
+    }
+  },
+  "version" : "1.0"
+}

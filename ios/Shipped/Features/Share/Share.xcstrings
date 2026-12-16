@@ -1,0 +1,9 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Share" : {
+      "comment" : "Title of the Share screen."
+    }
+  },
+  "version" : "1.0"
+}

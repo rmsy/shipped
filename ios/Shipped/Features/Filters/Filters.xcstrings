@@ -1,0 +1,9 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "What counts" : {
+      "comment" : "Title of the What counts screen in Settings."
+    }
+  },
+  "version" : "1.0"
+}

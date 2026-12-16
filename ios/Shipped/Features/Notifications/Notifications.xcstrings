@@ -1,0 +1,9 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Notifications" : {
+      "comment" : "Title of the Notifications screen in Settings."
+    }
+  },
+  "version" : "1.0"
+}

@@ -1,0 +1,9 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Welcome back" : {
+      "comment" : "Title of the welcome back screen on a new device."
+    }
+  },
+  "version" : "1.0"
+}

@@ -1,0 +1,119 @@
+// FixtureTests.swift
+import XCTest
+import SharedKit
+@testable import Shipped
+
+@MainActor
+final class FixtureTests: XCTestCase {
+    private let zones = ["America/Chicago", "Pacific/Auckland", "UTC"].compactMap(TimeZone.init(identifier:))
+
+    func testEveryFixtureIsOnThursdayDecember17() {
+        for zone in zones {
+            let now = Fixture.now(in: zone)
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = zone
+            let parts = calendar.dateComponents([.year, .month, .day, .hour, .weekday], from: now)
+            XCTAssertEqual([parts.year, parts.month, parts.day, parts.hour, parts.weekday], [2026, 12, 17, 14, 5])
+        }
+    }
+
+    func testDaysAreInOrderWithUniqueCommits() {
+        for zone in zones {
+            for fixture in Fixture.allCases {
+                let snapshot = fixture.snapshot(now: Fixture.now(in: zone), timeZone: zone)
+                let keys = snapshot.days.map(\.day)
+                XCTAssertEqual(keys, keys.sorted(), "\(fixture)")
+                XCTAssertEqual(Set(keys).count, keys.count, "\(fixture)")
+                for day in snapshot.days {
+                    let ids = day.commits.map(\.id)
+                    XCTAssertEqual(Set(ids).count, ids.count, "\(fixture) \(day.day)")
+                }
+            }
+        }
+    }
+
+    func testTodayIsTheLastDayAndStillOpen() throws {
+        let snapshot = Fixture.threeOfFive.snapshot(now: Fixture.now(in: .current), timeZone: .current)
+        let today = try XCTUnwrap(snapshot.days.last)
+        XCTAssertEqual(today.day, DayKey(year: 2026, month: 12, day: 17))
+        XCTAssertNil(today.close)
+        XCTAssertEqual(today.commits.count, 3)
+        XCTAssertTrue(snapshot.days.dropLast().allSatisfy { $0.close != nil })
+    }
+
+    func testStreakEndedMissedYesterday() throws {
+        let snapshot = Fixture.streakEnded.snapshot(now: Fixture.now(in: .current), timeZone: .current)
+        let yesterday = try XCTUnwrap(snapshot.days.dropLast().last?.close)
+        XCTAssertEqual(yesterday.kind, .counting)
+        XCTAssertFalse(yesterday.met)
+    }
+
+    func testDayOffDoesNotCountThursday() {
+        let snapshot = Fixture.dayOff.snapshot(now: Fixture.now(in: .current), timeZone: .current)
+        XCTAssertFalse(snapshot.settings.countingDays.value.days.contains(.thursday))
+    }
+
+    func testPassRunningIsRunningNow() throws {
+        let now = Fixture.now(in: .current)
+        let use = try XCTUnwrap(Fixture.passRunning.snapshot(now: now, timeZone: .current).passUses.first)
+        XCTAssertLessThan(use.startedAt, now)
+        XCTAssertGreaterThan(use.endsAt, now)
+        XCTAssertEqual(use.endsAt.timeIntervalSince(use.startedAt), 60 * 60)
+    }
+
+    func testFixturesRoundTripThroughTheContract() throws {
+        let encoder = JSONEncoder()
+        let decoder = JSONDecoder()
+        for fixture in Fixture.allCases {
+            let snapshot = fixture.snapshot(now: Fixture.now(in: .current), timeZone: .current)
+            let settings = try decoder.decode(UserSettings.self, from: encoder.encode(snapshot.settings))
+            XCTAssertEqual(settings, snapshot.settings, "\(fixture)")
+            let days = try decoder.decode([DayRecord].self, from: encoder.encode(snapshot.days))
+            XCTAssertEqual(days, snapshot.days, "\(fixture)")
+        }
+    }
+}
+
+@MainActor
+final class SceneRegistryTests: XCTestCase {
+    func testNamesAreUnique() {
+        let names = SceneRegistry.all.map(\.name)
+        XCTAssertEqual(Set(names).count, names.count)
+    }
+
+    func testEverySceneHasAFixture() {
+        for entry in SceneRegistry.all {
+            XCTAssertFalse(entry.fixtures.isEmpty, entry.name)
+        }
+    }
+
+    func testEveryFixtureIsOpenedBySomeScene() {
+        let used = Set(SceneRegistry.all.flatMap(\.fixtures))
+        XCTAssertEqual(used, Set(Fixture.allCases))
+    }
+
+    func testEveryScreenCanBeOpenedAlone() {
+        let screens: Set<String> = [
+            "onboarding", "secondDevice", "today", "history", "you",
+            "recap", "afterTheGoal", "share", "settings", "settingsGoal", "settingsDays", "settingsDayEnd",
+            "settingsLockedApps", "accounts", "whatCounts", "notifications", "emergencyPass", "subscription",
+            "paywall", "help", "reconnectGitHub", "gitHubNotConnected", "screenTimeOff", "cards", "motivation",
+        ]
+        let missing = screens.subtracting(SceneRegistry.all.map(\.name))
+        XCTAssertTrue(missing.isEmpty, "\(missing)")
+    }
+
+    func testNamesSurviveTheManifest() {
+        // The UI test splits the manifest on "," and "/".
+        let names = SceneRegistry.all.map(\.name) + Fixture.allCases.map(\.rawValue)
+        for name in names {
+            XCTAssertTrue(!name.isEmpty && name.allSatisfy { $0.isLetter || $0.isNumber }, name)
+        }
+    }
+
+    func testTheManifestListsEveryPair() {
+        let pairs = SceneRegistry.all.reduce(0) { $0 + $1.fixtures.count }
+        XCTAssertEqual(SceneRegistry.manifest.count, pairs)
+        XCTAssertTrue(SceneRegistry.manifest.contains("today/threeOfFive"))
+    }
+}

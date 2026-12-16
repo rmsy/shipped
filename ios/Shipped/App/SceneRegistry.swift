@@ -1,0 +1,97 @@
+// SceneRegistry.swift
+// Debug builds only. Every screen the scene launcher can open alone, with
+// the fixtures its UI test opens it on. A screen ticket adds or changes its
+// own lines here; that is not an overlap with another ticket.
+#if DEBUG
+import SwiftUI
+
+enum SceneRegistry {
+    @MainActor static let all: [SceneEntry] = [
+        // Set up
+        SceneEntry("onboarding", ticket: 108, fixtures: [.notSetUp], inNavigationStack: false) { OnboardingFlow() },
+        SceneEntry("secondDevice", ticket: 106, fixtures: [.secondDevice], inNavigationStack: false) {
+            SecondDeviceFlow()
+        },
+        SceneEntry("paywall", ticket: 52, fixtures: [.notSetUp, .subscriptionEnded]) { PaywallScreen() },
+
+        // Every day
+        SceneEntry("today", ticket: 112, fixtures: [
+            .firstDay, .threeOfFive, .goalMet, .dayOff, .streakEnded, .passRunning,
+            .appsUnreadable, .registrationFailing,
+        ]) { TodayScreen() },
+        SceneEntry("recap", ticket: 113, fixtures: [.goalMet]) { RecapScreen() },
+        SceneEntry("afterTheGoal", ticket: 113, fixtures: [.goalMet]) { AfterTheGoalScreen() },
+        SceneEntry("share", ticket: 114, fixtures: [.goalMet]) { ShareScreen(subject: .streak) },
+        SceneEntry("cards", ticket: 122, fixtures: [.threeOfFive]) { TodayCards() },
+        SceneEntry("motivation", ticket: 125, fixtures: [.threeOfFive, .goalMet]) { MotivationLine() },
+
+        // History and You
+        SceneEntry("history", ticket: 115, fixtures: [.threeOfFive, .firstDay]) { HistoryScreen() },
+        SceneEntry("you", ticket: 116, fixtures: [.threeOfFive, .firstDay]) { YouScreen() },
+
+        // Settings and its pages
+        SceneEntry("settings", ticket: 118, fixtures: [.threeOfFive, .twoAccounts]) { SettingsScreen() },
+        SceneEntry("settingsGoal", ticket: 118, fixtures: [.threeOfFive]) { SettingsPageScreen(page: .goal) },
+        SceneEntry("settingsDays", ticket: 118, fixtures: [.threeOfFive]) { SettingsPageScreen(page: .days) },
+        SceneEntry("settingsDayEnd", ticket: 118, fixtures: [.threeOfFive]) { SettingsPageScreen(page: .dayEnd) },
+        SceneEntry("settingsLockedApps", ticket: 118, fixtures: [.threeOfFive]) {
+            SettingsPageScreen(page: .lockedApps)
+        },
+        SceneEntry("whatCounts", ticket: 119, fixtures: [.twoAccounts]) { WhatCountsScreen() },
+        SceneEntry("notifications", ticket: 120, fixtures: [.threeOfFive]) { NotificationSettingsScreen() },
+        SceneEntry("accounts", ticket: 104, fixtures: [.twoAccounts, .reconnectGitHub]) { AccountsScreen() },
+        SceneEntry("emergencyPass", ticket: 101, fixtures: [.threeOfFive, .passRunning]) { EmergencyPassScreen() },
+        SceneEntry("subscription", ticket: 124, fixtures: [.threeOfFive, .subscriptionEnded]) {
+            SubscriptionScreen()
+        },
+        SceneEntry("help", ticket: 67, fixtures: [.threeOfFive]) { HelpScreen() },
+
+        // When something is off
+        SceneEntry("reconnectGitHub", ticket: 123, fixtures: [.reconnectGitHub]) {
+            ProblemScreen(problem: .reconnectGitHub)
+        },
+        SceneEntry("gitHubNotConnected", ticket: 123, fixtures: [.gitHubNotConnected]) {
+            ProblemScreen(problem: .gitHubNotConnected)
+        },
+        SceneEntry("screenTimeOff", ticket: 123, fixtures: [.screenTimeOff]) {
+            ProblemScreen(problem: .screenTimeOff)
+        },
+
+        // Tools
+        SceneEntry("designSystem", ticket: 87, fixtures: [.threeOfFive]) { DesignSystemGallery() },
+    ]
+
+    @MainActor static func entry(named name: String) -> SceneEntry? {
+        all.first { $0.name == name }
+    }
+
+    /// Every scene and fixture pair, as "scene/fixture", for the UI test.
+    @MainActor static var manifest: [String] {
+        all.flatMap { entry in entry.fixtures.map { "\(entry.name)/\($0.rawValue)" } }
+    }
+}
+
+/// One screen the launcher can open.
+struct SceneEntry: Identifiable {
+    let name: String
+    /// The ticket that builds the screen.
+    let ticket: Int
+    /// The fixtures the UI test opens it on; the first is the default.
+    let fixtures: [Fixture]
+    /// Whether it opens as the root of a navigation stack, as a tab or a
+    /// pushed screen does. A flow with a stack of its own doesn't.
+    let inNavigationStack: Bool
+    let make: @MainActor () -> AnyView
+
+    var id: String { name }
+
+    init<Content: View>(_ name: String, ticket: Int, fixtures: [Fixture], inNavigationStack: Bool = true,
+                        @ViewBuilder _ make: @escaping @MainActor () -> Content) {
+        self.name = name
+        self.ticket = ticket
+        self.fixtures = fixtures
+        self.inNavigationStack = inNavigationStack
+        self.make = { AnyView(make()) }
+    }
+}
+#endif

@@ -125,4 +125,100 @@ font of their own. It follows the approved design reference and Apple's HIG.
 
 The 0.1 palettes, ring and year grid in `Shipped/DesignSystem/Legacy/`,
 `Shared/DesignSystem/Palette.swift` and `Shared/DesignSystem/CommitGridData.swift`
-stay only until the 0.1 screens are gone (#151). Nothing new uses them.
+are left over from the 0.1 screens, which #88 removed; #151 removes them.
+Nothing new uses them.
+
+## App shell
+
+`Shipped/App/` holds the app's frame (#88). Screen tickets fill in their own
+folder under `Shipped/Features/` and never edit the shell, except for their
+lines in `SceneRegistry.swift`.
+
+- **What shows first** is decided in one place, `FirstScreen.decide`: setup
+  not finished on this device shows onboarding, unless iCloud brought an
+  account another device connected, which shows the second-device flow;
+  otherwise the three tabs. A flow stays until it calls
+  `AppModel.finishSetup()`. While a problem applies (`Problem.current`:
+  Screen Time off, no GitHub account, every account to reconnect), its
+  screen shows in place of the tabs.
+- **The model.** `AppModel` reads everything screens need from the store and
+  reloads when the store changes. Screens take it with
+  `@Environment(AppModel.self)`, read its values, and write with
+  `model.save(_:)`; they never touch storage or the network. Values worked
+  out by a SharedKit function that is still a stub (today's count, the
+  streak, the pass) are `nil` until that ticket lands. The live source,
+  `StoreSource`, is a stub until #94, so until then a live build always
+  shows onboarding; fixtures show everything else.
+- **Routes.** `Route` names every pushed or presented screen. A screen opens
+  one with `@Environment(Router.self)` and `router.show(.settings)`, and
+  closes it with `router.dismiss()`; the route decides whether it is pushed,
+  a sheet or full screen, and `RouteScreen` maps it to the feature's view.
+- **Fixtures** (`Shipped/App/Fixtures/`, debug builds only): named data for
+  every state a screen draws, all on Thursday, December 17, 2026 at 2:00 PM.
+  A ticket that needs another state adds a case to `Fixture`.
+- **Remote Config, analytics and haptics** go through
+  `Services/RemoteFlags.swift` (typed keys, in the environment),
+  `Services/Analytics.swift` (typed events that can carry no names or
+  emails) and `Services/Haptics.swift` (`.haptic(.goalMet, trigger:)`).
+
+### Opening one screen
+
+In a debug build, launch arguments open any registered screen alone, on a
+fixture, with no onboarding and no network:
+
+| Arguments | Opens |
+| --- | --- |
+| `-scene today -fixture goalMet` | that scene on that fixture (the scene's first fixture if none is named) |
+| `-fixture secondDevice` | the whole app on that fixture |
+| `-scenes` | the list of every scene and fixture, to open one from |
+
+In Xcode, add them under the scheme's Run > Arguments; from the command line,
+`xcrun simctl launch "$(scripts/ios-sim.sh)" me.isaacmoore.shipped -scene today -fixture goalMet`.
+A preview does the same with `.onFixture(_:)`. Fixtures exist in debug
+builds only, so wrap such a preview in `#if DEBUG`, or the Release build
+fails:
+
+```swift
+#if DEBUG
+#Preview { TodayScreen().onFixture(.threeOfFive) }
+#endif
+```
+
+A screen registers in `Shipped/App/SceneRegistry.swift`, one line with its
+name, its ticket and the fixtures it should open on.
+`ShippedUITests/Scenes/SceneLaunchTests.swift` reads the list from the app
+and opens every scene on each of its fixtures, so a new line is tested
+without changing the test.
+
+## Strings and formatting
+
+No user-facing string is hard-coded. Each feature folder has its own String
+Catalog, named after the folder (`Features/Today/Today.xcstrings`), so two
+tickets never edit the same catalog; the shell's is `App/App.xcstrings`.
+Name the catalog as the table, and give every string a comment that says
+where it shows:
+
+```swift
+Text("Go ship!", tableName: "Today", comment: "Today, before the goal is met.")
+String(localized: "Reconnect GitHub", table: "Problems", comment: "Button on the reconnect screen.")
+```
+
+A folder split between tickets (Onboarding's steps) gets one catalog per
+ticket's folder, such as `Onboarding/Practice/OnboardingPractice.xcstrings`.
+Debug-only screens use `Text(verbatim:)`.
+
+Dates, times, numbers and plurals always come from the locale, never from a
+pattern of our own:
+
+- **Counts and plurals**: interpolate the number into the string
+  (`Text("\(count) more commits", tableName: "Today", comment: …)`) and give
+  the catalog entry plural variations; never choose between two strings in
+  code. `DesignSystem.xcstrings`' "of %lld commits" is an example.
+- **Numbers**: `Text(total, format: .number)` (1,482 in English, 1.482 in
+  German).
+- **Dates and times**: `Text(date, format: .dateTime.weekday(.wide))` for
+  "Thursday", `.dateTime.hour().minute()` for a time, so the 12- or 24-hour
+  clock follows the user's setting. Read days through `AppModel.timeZone`,
+  which a fixture fixes.
+- **Durations**: `Duration.seconds(n).formatted(.units(allowed: [.hours, .minutes], width: .wide))`.
+- **Lists**: `names.formatted(.list(type: .and))`.

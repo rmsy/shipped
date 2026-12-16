@@ -1,0 +1,290 @@
+// Fixture.swift
+// Debug builds only: previews, tests and the scene launcher.
+#if DEBUG
+import Foundation
+import FamilyControls
+import SharedKit
+
+/// Named data for opening any screen without the rest of the app: the scene
+/// launcher's `-fixture <name>`, previews and UI tests. Every fixture is on
+/// Thursday, December 17, 2026 at 2:00 PM in the device's time zone, with
+/// the day ending at 4:00 AM and Monday to Friday counting.
+///
+/// A screen ticket that needs another state adds a case here.
+enum Fixture: String, CaseIterable, Sendable {
+    /// A new install: nothing set up, no data. Onboarding.
+    case notSetUp
+    /// Set up this morning, nothing shipped yet, no history.
+    case firstDay
+    /// 3 of 5 commits today, a 13-day streak.
+    case threeOfFive
+    /// 5 of 5 today, the recap not seen yet.
+    case goalMet
+    /// Thursday isn't a counting day.
+    case dayOff
+    /// Yesterday missed the goal; the end of the streak not seen yet.
+    case streakEnded
+    /// Two linked accounts, today's commits from both.
+    case twoAccounts
+    /// The emergency pass started 20 minutes ago.
+    case passRunning
+    /// The subscription ended three days ago.
+    case subscriptionEnded
+    /// Data from iCloud, nothing set up on this device.
+    case secondDevice
+    /// The only account needs reconnecting.
+    case reconnectGitHub
+    /// The only account was removed.
+    case gitHubNotConnected
+    /// Screen Time access turned off after setup.
+    case screenTimeOff
+    /// The picked apps can't be read back, as on a restored phone.
+    case appsUnreadable
+    /// Registering this device with the Worker keeps failing.
+    case registrationFailing
+
+    static func now(in timeZone: TimeZone) -> Date {
+        FixtureCalendar(timeZone: timeZone).date(daysBeforeToday: 0, hour: 14, minute: 0)
+    }
+
+    func snapshot(now: Date, timeZone: TimeZone) -> AppSnapshot {
+        let builder = FixtureBuilder(calendar: FixtureCalendar(timeZone: timeZone), now: now)
+        return builder.snapshot(for: self)
+    }
+}
+
+/// Days counted back from the fixtures' Thursday.
+struct FixtureCalendar {
+    let timeZone: TimeZone
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar
+    }
+
+    func date(daysBeforeToday: Int, hour: Int, minute: Int = 0) -> Date {
+        let thursday = DateComponents(year: 2026, month: 12, day: 17, hour: hour, minute: minute)
+        guard let base = calendar.date(from: thursday),
+              let date = calendar.date(byAdding: .day, value: -daysBeforeToday, to: base) else {
+            preconditionFailure("A fixture date is out of range")
+        }
+        return date
+    }
+
+    func day(daysBeforeToday: Int) -> DayKey {
+        let date = date(daysBeforeToday: daysBeforeToday, hour: 12)
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        guard let year = parts.year, let month = parts.month, let day = parts.day,
+              let key = DayKey(year: year, month: month, day: day) else {
+            preconditionFailure("A fixture day is out of range")
+        }
+        return key
+    }
+
+    func weekday(daysBeforeToday: Int) -> Weekday {
+        // Calendar's weekday: 1 is Sunday.
+        let index = calendar.component(.weekday, from: date(daysBeforeToday: daysBeforeToday, hour: 12))
+        let order: [Weekday] = [.sunday, .monday, .tuesday, .wednesday, .thursday, .friday, .saturday]
+        return order[index - 1]
+    }
+}
+
+private struct FixtureBuilder {
+    let calendar: FixtureCalendar
+    let now: Date
+
+    static let thisDevice = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xD0, 0x01))
+    static let otherDevice = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xD0, 0x02))
+    static let mona: GitHubUserID = 1001
+    static let monaAtWork: GitHubUserID = 1002
+
+    private static let messages = [
+        "Fix the date picker on small screens",
+        "Add tests for the empty state",
+        "Tidy up the README",
+        "Handle a missing avatar",
+        "Bump the linter",
+        "Rename the settings model",
+        "Cache the repo list",
+    ]
+
+    func snapshot(for fixture: Fixture) -> AppSnapshot {
+        switch fixture {
+        case .notSetUp:
+            var snapshot = AppSnapshot.empty
+            snapshot.device = DeviceSetup(deviceID: Self.thisDevice)
+            return snapshot
+
+        case .firstDay:
+            var snapshot = setUp(goal: 3)
+            snapshot.settings.goal = Stamped(3, changedAt: calendar.date(daysBeforeToday: 0, hour: 9))
+            return snapshot
+
+        case .threeOfFive:
+            return setUp(today: 3, history: history(missed: [14]))
+
+        case .goalMet:
+            var snapshot = setUp(today: 5, history: history(missed: [14]))
+            snapshot.days[snapshot.days.count - 1].goalMetAt = calendar.date(daysBeforeToday: 0, hour: 13, minute: 40)
+            return snapshot
+
+        case .dayOff:
+            var snapshot = setUp(today: 0, history: history(missed: [14]))
+            snapshot.settings.countingDays = Stamped(
+                CountingDays([.monday, .tuesday, .wednesday, .friday]) ?? .weekdays,
+                changedAt: calendar.date(daysBeforeToday: 30, hour: 9)
+            )
+            return snapshot
+
+        case .streakEnded:
+            return setUp(today: 0, history: history(missed: [1]))
+
+        case .twoAccounts:
+            var snapshot = setUp(today: 3, history: history(missed: [14]))
+            snapshot.settings.accounts.append(account(Self.monaAtWork, "mona-at-acme"))
+            let today = snapshot.days.count - 1
+            snapshot.days[today].commits = commits(daysBeforeToday: 0, count: 2, account: Self.mona)
+                + commits(daysBeforeToday: 0, count: 2, account: Self.monaAtWork, repo: "acme/web", from: 2)
+            return snapshot
+
+        case .passRunning:
+            var snapshot = setUp(today: 1, history: history(missed: [14]))
+            let started = now.addingTimeInterval(-20 * 60)
+            snapshot.passUses = [PassUse(
+                week: calendar.day(daysBeforeToday: 3),
+                startedAt: started,
+                endsAt: started.addingTimeInterval(60 * 60),
+                usedOn: Self.thisDevice
+            )]
+            return snapshot
+
+        case .subscriptionEnded:
+            var snapshot = setUp(today: 0, history: history(missed: [], lapsed: 1...3))
+            snapshot.subscription = SubscriptionState(
+                status: .expired,
+                expiresAt: calendar.date(daysBeforeToday: 3, hour: 9),
+                checkedAt: now
+            )
+            return snapshot
+
+        case .secondDevice:
+            var snapshot = setUp(today: 3, history: history(missed: [14]), connectedBy: Self.otherDevice)
+            snapshot.device = DeviceSetup(deviceID: Self.thisDevice)
+            snapshot.setupFinished = false
+            return snapshot
+
+        case .reconnectGitHub:
+            var snapshot = setUp(today: 3, history: history(missed: [14]))
+            snapshot.settings.accounts[0].state = .needsReconnect
+            return snapshot
+
+        case .gitHubNotConnected:
+            var snapshot = setUp(today: 0, history: history(missed: [14]))
+            snapshot.settings.accounts[0].removedAt = calendar.date(daysBeforeToday: 1, hour: 18)
+            return snapshot
+
+        case .screenTimeOff:
+            var snapshot = setUp(today: 3, history: history(missed: [14]))
+            snapshot.device?.screenTimeAllowed = false
+            return snapshot
+
+        case .appsUnreadable:
+            var snapshot = setUp(today: 3, history: history(missed: [14]))
+            snapshot.deviceMarkers.lastLock = LockOutcome(reason: .appsUnreadable)
+            return snapshot
+
+        case .registrationFailing:
+            var snapshot = setUp(today: 3, history: history(missed: [14]))
+            snapshot.deviceMarkers.registrationError = .githubUnreachable
+            return snapshot
+        }
+    }
+
+    /// A device that finished setup, with one account, a goal of 5 and an
+    /// active yearly subscription.
+    private func setUp(goal: Int = 5, today: Int = 0, history: [DayRecord] = [],
+                       connectedBy: UUID = FixtureBuilder.thisDevice) -> AppSnapshot {
+        var settings = UserSettings.initial
+        settings.goal = Stamped(goal, changedAt: calendar.date(daysBeforeToday: 60, hour: 9))
+        settings.notifications = Stamped(.bigMoments, changedAt: calendar.date(daysBeforeToday: 60, hour: 9))
+        settings.accounts = [account(Self.mona, "mona", connectedBy: connectedBy)]
+
+        var device = DeviceSetup(deviceID: Self.thisDevice, screenTimeAllowed: true)
+        device.appSelection = try? JSONEncoder().encode(FamilyActivitySelection())
+        device.notifyOnThisDevice = true
+
+        var markers = DeviceMarkers()
+        markers.lastCatchUpAt = now.addingTimeInterval(-5 * 60)
+        markers.lastRegisteredAt = calendar.date(daysBeforeToday: 0, hour: 9)
+
+        let todayRecord = DayRecord(
+            day: calendar.day(daysBeforeToday: 0),
+            commits: commits(daysBeforeToday: 0, count: today, account: Self.mona)
+        )
+
+        return AppSnapshot(
+            settings: settings,
+            days: history + [todayRecord],
+            passUses: [],
+            subscription: SubscriptionState(
+                status: .active,
+                expiresAt: calendar.date(daysBeforeToday: -300, hour: 9),
+                checkedAt: now
+            ),
+            device: device,
+            deviceMarkers: markers,
+            syncedMarkers: SyncedMarkers(),
+            setupFinished: true
+        )
+    }
+
+    /// The 40 days before today, oldest first. Counting days (Monday to
+    /// Friday) meet a goal of 5, except those `missed` days ago, which ship
+    /// 2; other days are days off with nothing shipped. `lapsed` days were
+    /// in a lapsed subscription.
+    private func history(missed: Set<Int>, lapsed: ClosedRange<Int>? = nil) -> [DayRecord] {
+        (1...40).reversed().map { ago in
+            let counting = CountingDays.weekdays.days.contains(calendar.weekday(daysBeforeToday: ago))
+            let kind: DayKind = lapsed?.contains(ago) == true ? .lapsed : (counting ? .counting : .dayOff)
+            let shipped = kind == .counting ? (missed.contains(ago) ? 2 : 5 + ago % 3) : 0
+            let dayCommits = commits(daysBeforeToday: ago, count: shipped, account: Self.mona)
+            let closedAt = calendar.date(daysBeforeToday: ago - 1, hour: 4)
+            return DayRecord(
+                day: calendar.day(daysBeforeToday: ago),
+                commits: dayCommits,
+                goalMetAt: shipped >= 5 ? dayCommits[4].receivedAt : nil,
+                recapSeenAt: shipped >= 5 ? dayCommits[4].receivedAt.addingTimeInterval(60) : nil,
+                close: DayClose(goal: 5, counted: shipped, kind: kind, closedAt: closedAt)
+            )
+        }
+    }
+
+    /// `count` commits pushed to the default branch from 9:00 AM, 40
+    /// minutes apart.
+    private func commits(daysBeforeToday ago: Int, count: Int, account: GitHubUserID,
+                         repo: String = "mona/hello-world", from first: Int = 0) -> [CommitRecord] {
+        (first..<first + count).map { index in
+            let time = calendar.date(daysBeforeToday: ago, hour: 9).addingTimeInterval(Double(index) * 40 * 60)
+            // Unique per day, account and index: 12 lower-case hex digits.
+            guard let id = CommitID(rawValue: String(format: "%04lx%04lx%04lx", ago, account, index)) else {
+                preconditionFailure("A fixture commit ID is malformed")
+            }
+            return CommitRecord(
+                id: id,
+                repo: repo,
+                branch: "main",
+                defaultBranch: "main",
+                accounts: [account],
+                receivedAt: time,
+                landedAt: time,
+                messageLine: Self.messages[index % Self.messages.count]
+            )
+        }
+    }
+
+    private func account(_ id: GitHubUserID, _ login: String, connectedBy: UUID = FixtureBuilder.thisDevice) -> LinkedAccount {
+        let linked = calendar.date(daysBeforeToday: 60, hour: 9)
+        return LinkedAccount(id: id, login: login, linkedAt: linked, connectedBy: connectedBy, changedAt: linked)
+    }
+}
+#endif

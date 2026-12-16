@@ -96,6 +96,11 @@ bundle exec fastlane beta   # TestFlight
   `GoalEvaluator` and the rest) is gone (#86). Every shared module has a stub at its
   final path that throws `NotImplemented` naming its ticket (#94 to #105), so until
   wave 1 fills them the app builds but counts and locks nothing.
+- **App shell (#88).** `ios/Shipped/App/` decides what shows first, owns the tabs
+  and `Route`s, and gives screens `AppModel` through the environment. Each screen
+  has a stub at `ios/Shipped/Features/<Feature>/` naming its ticket, and opens alone
+  with `-scene <name> -fixture <name>` in a debug build. See "App shell" in
+  `ios/README.md`.
 - **No alert-notification permission is requested.** The app uses only silent
   `content-available: 1` background pushes, which do not require user consent.
 

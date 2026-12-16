@@ -1,0 +1,9 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Paywall" : {
+      "comment" : "Title of the paywall, shown until it is built."
+    }
+  },
+  "version" : "1.0"
+}
