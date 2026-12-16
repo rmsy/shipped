@@ -27,15 +27,16 @@ struct YouNumbers: Equatable {
     ///   - todayCount: Today's count so far, or `nil` if it couldn't be
     ///     worked out.
     ///   - todayMet: Whether today's goal is met now.
+    ///   - goal: The goal in effect now.
     ///   - countingDays: Which days count now.
-    init(days: [DayRecord], today: DayKey, todayCount: Int?, todayMet: Bool, countingDays: CountingDays) {
+    init(days: [DayRecord], today: DayKey, todayCount: Int?, todayMet: Bool, goal: Int,
+         countingDays: CountingDays) {
         let streaks = Streaks.summary(days: days, today: today, todayMet: todayMet, countingDays: countingDays)
         currentStreak = streaks.current?.length ?? 0
         longestStreak = streaks.longest?.length
 
         guard let todayCount else { return }
-        // The year's total doesn't read the goal.
-        let year = Stats.yearSoFar(days: days, today: Stats.Today(day: today, counted: todayCount, goal: 0))
+        let year = Stats.yearSoFar(days: days, today: Stats.Today(day: today, counted: todayCount, goal: goal))
         commitsThisYear = year.total
         averagePerDay = year.days > 1 ? year.perDay : nil
     }
@@ -50,7 +51,8 @@ extension YouNumbers {
             days: model.days,
             today: today,
             todayCount: model.todayCount,
-            todayMet: model.isGoalMet ?? false,
+            todayMet: model.isGoalMet == true,
+            goal: model.goal,
             countingDays: model.settings.countingDays.value
         )
     }
