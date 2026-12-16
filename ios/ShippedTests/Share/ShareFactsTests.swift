@@ -15,9 +15,9 @@ final class ShareFactsTests: XCTestCase {
 
     private func facts(_ fixture: Fixture, subject: ShareSubject = .streak, counted: Int, streak: Int = 10,
                        firstWeekday: Weekday = .monday,
-                       counts: (CommitRecord) -> Bool = { _ in true }) -> ShareFacts {
-        ShareFacts.fixture(fixture, subject: subject, counted: counted, streak: streak, firstWeekday: firstWeekday,
-                           timeZone: timeZone, counts: counts)
+                       adjust: (inout AppSnapshot) throws -> Void = { _ in }) rethrows -> ShareFacts {
+        try ShareFacts.fixture(fixture, subject: subject, counted: counted, streak: streak,
+                               firstWeekday: firstWeekday, timeZone: timeZone, adjust: adjust)
     }
 
     func testAMetDayHasAllThreeCards() throws {
@@ -48,8 +48,64 @@ final class ShareFactsTests: XCTestCase {
 
     func testTheDayCountsEachRepoOnce() throws {
         XCTAssertEqual(facts(.twoAccounts, counted: 4).day?.repos, 2)
-        let one = facts(.twoAccounts, counted: 2, counts: { $0.repo != "acme/web" })
-        XCTAssertEqual(one.day?.repos, 1)
+    }
+
+    func testAFilteredRepoIsNotCounted() throws {
+        let repoOff = facts(.twoAccounts, counted: 2) { snapshot in
+            snapshot.settings.repoSwitches["acme/web"] = Stamped<Bool?>(false, changedAt: .distantPast)
+        }
+        XCTAssertEqual(repoOff.day?.repos, 1)
+
+        let ownerOff = facts(.twoAccounts, counted: 2) { snapshot in
+            snapshot.settings.ownerSwitches["acme"] = Stamped(false, changedAt: .distantPast)
+        }
+        XCTAssertEqual(ownerOff.day?.repos, 1)
+    }
+
+    func testABranchCommitCountsByItsRepoRule() throws {
+        // A push to a feature branch today that hasn't landed: it counts
+        // only where the repo's rule is "Any branch".
+        func withBranchPush(_ snapshot: inout AppSnapshot) throws {
+            let today = snapshot.days.count - 1
+            var commit = try XCTUnwrap(snapshot.days[today].commits.first)
+            commit.id = try XCTUnwrap(CommitID(rawValue: "feedfacecafe"))
+            commit.repo = "mona/side-project"
+            commit.branch = "feature"
+            commit.landedAt = nil
+            snapshot.days[today].commits.append(commit)
+        }
+        XCTAssertEqual(try facts(.goalMet, counted: 5, adjust: withBranchPush).day?.repos, 1)
+
+        let anyBranch = try facts(.goalMet, counted: 6) { snapshot in
+            try withBranchPush(&snapshot)
+            snapshot.settings.repoBranchRules["mona/side-project"] =
+                Stamped<BranchRule?>(.anyBranch, changedAt: .distantPast)
+        }
+        XCTAssertEqual(anyBranch.day?.repos, 2)
+    }
+
+    func testAPastDaysReposStayWithinItsClose() throws {
+        // Yesterday ended with 6 commits in one repo. Settings changed since
+        // can't make it none, or more repos than commits.
+        let yesterday = days.day(daysBeforeToday: 1)
+        let allOff = facts(.goalMet, subject: .day(yesterday), counted: 5) { snapshot in
+            snapshot.settings.ownerSwitches["mona"] = Stamped(false, changedAt: .distantPast)
+        }
+        XCTAssertEqual(allOff.day, ShareFacts.Day(day: yesterday, isToday: false, commits: 6, repos: 1))
+
+        let moreRepos = try facts(.goalMet, subject: .day(yesterday), counted: 5) { snapshot in
+            let index = try XCTUnwrap(snapshot.days.firstIndex { $0.day == yesterday })
+            let first = try XCTUnwrap(snapshot.days[index].commits.first)
+            snapshot.days[index].close?.counted = 2
+            for (number, repo) in ["mona/one", "mona/two"].enumerated() {
+                var commit = first
+                commit.id = try XCTUnwrap(CommitID(rawValue: "0000000000a\(number)"))
+                commit.repo = repo
+                snapshot.days[index].commits.append(commit)
+            }
+        }
+        XCTAssertEqual(moreRepos.day?.commits, 2)
+        XCTAssertEqual(moreRepos.day?.repos, 2)
     }
 
     func testAPastDayUsesItsClose() throws {
@@ -111,18 +167,22 @@ final class ShareFactsTests: XCTestCase {
 
 extension ShareFacts {
     /// The facts for a fixture on its Thursday, with today's count and the
-    /// streak given, against a goal of 5.
+    /// streak given, against a goal of 5. `adjust` changes the fixture's
+    /// records or settings first.
     static func fixture(_ fixture: Fixture, subject: ShareSubject = .streak, counted: Int, streak: Int = 10,
                         firstWeekday: Weekday = .monday, timeZone: TimeZone,
-                        counts: (CommitRecord) -> Bool = { _ in true }) -> ShareFacts {
+                        adjust: (inout AppSnapshot) throws -> Void = { _ in }) rethrows -> ShareFacts {
         let calendar = FixtureCalendar(timeZone: timeZone)
+        var snapshot = fixture.snapshot(now: Fixture.now(in: timeZone), timeZone: timeZone)
+        try adjust(&snapshot)
         return make(
             subject: subject,
-            days: fixture.snapshot(now: Fixture.now(in: timeZone), timeZone: timeZone).days,
+            days: snapshot.days,
             today: Stats.Today(day: calendar.day(daysBeforeToday: 0), counted: counted, goal: 5),
             streak: streak,
             firstWeekday: firstWeekday,
-            counts: counts
+            settings: snapshot.settings,
+            timeZone: timeZone
         )
     }
 }
