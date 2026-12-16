@@ -243,7 +243,7 @@ final class StatsTests: XCTestCase {
     // MARK: - This week
 
     func testWeekSoFarWithNoHistory() {
-        let week = Stats.weekSoFar(days: [], today: Stats.Today(day: today, counted: 3, goal: 5))
+        let week = Stats.weekSoFar(days: [], today: Stats.Today(day: today, counted: 3, goal: 5), firstWeekday: .monday)
         XCTAssertEqual(week.total, 3)
         XCTAssertEqual(week.best, .firstWeek)
         XCTAssertEqual(week.days.map(\.count), [nil, nil, 3, nil, nil, nil, nil])
@@ -253,7 +253,7 @@ final class StatsTests: XCTestCase {
 
     func testWeekSoFarWithThreeDays() throws {
         let days = try history(3) { [3: 9, 2: 5, 1: 4][$0] ?? 0 }
-        let week = Stats.weekSoFar(days: days, today: Stats.Today(day: today, counted: 3, goal: 5))
+        let week = Stats.weekSoFar(days: days, today: Stats.Today(day: today, counted: 3, goal: 5), firstWeekday: .monday)
         XCTAssertEqual(week.days.map(\.count), [5, 4, 3, nil, nil, nil, nil])
         XCTAssertEqual(week.total, 12)
         XCTAssertEqual(week.best, .bestOnRecord)
@@ -265,13 +265,31 @@ final class StatsTests: XCTestCase {
             try totals.enumerated().map { index, total in closed(try ago(9 + index * 7), total) }
         }
         let now = Stats.Today(day: today, counted: 12, goal: 5)
-        XCTAssertEqual(Stats.weekSoFar(days: try weeks([10, 8, 20]), today: now).best,
+        XCTAssertEqual(Stats.weekSoFar(days: try weeks([10, 8, 20]), today: now, firstWeekday: .monday).best,
                        .bestSince(try key("2026-11-23")))
-        XCTAssertEqual(Stats.weekSoFar(days: try weeks([10, 8, 11]), today: now).best, .bestOnRecord)
-        XCTAssertEqual(Stats.weekSoFar(days: try weeks([12]), today: now).best, .notBest)
-        XCTAssertEqual(Stats.weekSoFar(days: try weeks([15, 1]), today: now).best, .notBest)
-        XCTAssertEqual(Stats.weekSoFar(days: try weeks([1]), today: Stats.Today(day: today, counted: 0, goal: 5)).best,
-                       .notBest)
+        XCTAssertEqual(Stats.weekSoFar(days: try weeks([10, 8, 11]), today: now, firstWeekday: .monday).best, .bestOnRecord)
+        XCTAssertEqual(Stats.weekSoFar(days: try weeks([12]), today: now, firstWeekday: .monday).best, .notBest)
+        XCTAssertEqual(Stats.weekSoFar(days: try weeks([15, 1]), today: now, firstWeekday: .monday).best, .notBest)
+        let nothingToday = Stats.Today(day: today, counted: 0, goal: 5)
+        XCTAssertEqual(Stats.weekSoFar(days: try weeks([1]), today: nothingToday, firstWeekday: .monday).best, .notBest)
+    }
+
+    func testWeekSoFarStartsOnTheFirstWeekdayGiven() throws {
+        // Saturday 12-12: 6, Sunday 12-13: 7, Monday 12-14: 1, today: 3.
+        let days = [closed(try ago(4), 6), closed(try ago(3), 7), closed(try ago(2), 1)]
+        let week = Stats.weekSoFar(days: days, today: Stats.Today(day: today, counted: 3, goal: 5),
+                                   firstWeekday: .sunday)
+        XCTAssertEqual(week.days.first?.day.rawValue, "2026-12-13")
+        XCTAssertEqual(week.days.last?.day.rawValue, "2026-12-19")
+        XCTAssertEqual(week.days.map(\.count), [7, 1, nil, 3, nil, nil, nil])
+        XCTAssertEqual(week.total, 11)
+        XCTAssertEqual(week.best, .bestOnRecord)
+        // Monday weeks put Sunday in last week, which then beats this one.
+        let monday = Stats.weekSoFar(days: days, today: Stats.Today(day: today, counted: 3, goal: 5),
+                                     firstWeekday: .monday)
+        XCTAssertEqual(monday.days.map(\.count), [1, nil, 3, nil, nil, nil, nil])
+        XCTAssertEqual(monday.total, 4)
+        XCTAssertEqual(monday.best, .notBest)
     }
 
     func testWeekSoFarCountsDaysOffAndLapsedWeeks() throws {
@@ -280,7 +298,7 @@ final class StatsTests: XCTestCase {
         let days = [closed(try ago(2), 4, kind: .lapsed), closed(try ago(1), 6, kind: .dayOff),
                     closed(try ago(10), 10, kind: .dayOff), closed(try ago(11), 10, kind: .dayOff)]
             + (try (3...9).map { closed(try ago($0), 0, kind: .lapsed) })
-        let week = Stats.weekSoFar(days: days, today: Stats.Today(day: today, counted: 9, goal: 5))
+        let week = Stats.weekSoFar(days: days, today: Stats.Today(day: today, counted: 9, goal: 5), firstWeekday: .monday)
         XCTAssertEqual(week.days.map(\.kind), [.lapsed, .dayOff, nil, nil, nil, nil, nil])
         XCTAssertEqual(week.total, 19)
         XCTAssertEqual(week.best, .bestSince(try key("2026-11-30")))
@@ -288,7 +306,7 @@ final class StatsTests: XCTestCase {
 
     func testWeekSoFarOverAYear() throws {
         let days = try history(365) { $0 == 100 ? 50 : 2 }
-        let week = Stats.weekSoFar(days: days, today: Stats.Today(day: today, counted: 20, goal: 5))
+        let week = Stats.weekSoFar(days: days, today: Stats.Today(day: today, counted: 20, goal: 5), firstWeekday: .monday)
         XCTAssertEqual(week.total, 24)
         // 100 days ago was in the week of Monday, September 7.
         XCTAssertEqual(week.best, .bestSince(try key("2026-09-07")))

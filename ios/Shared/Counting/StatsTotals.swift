@@ -66,7 +66,8 @@ extension Stats {
 
     /// The week (Monday to Sunday) that today is in.
     public struct WeekSoFar: Equatable, Sendable {
-        /// Monday to Sunday; days after today have no count.
+        /// The week's seven days, from its first weekday; days after today
+        /// have no count.
         public var days: [GridDay]
         /// Every commit counted this week, days off included.
         public var total: Int
@@ -80,20 +81,21 @@ extension Stats {
     }
 
     /// This week so far, today included, and the best week since when.
-    /// Earlier weeks count in full; weeks with no record count as 0.
-    public static func weekSoFar(days: [DayRecord], today: Today) -> WeekSoFar {
+    /// Earlier weeks count in full; weeks with no record count as 0. Weeks
+    /// start on `firstWeekday`: pass the locale's, from `Calendar.firstWeekday`
+    /// through `Weekday(calendarWeekday:)`, so the week matches History's.
+    public static func weekSoFar(days: [DayRecord], today: Today, firstWeekday: Weekday) -> WeekSoFar {
         let history = StatsHistory(days)
-        let todayNumber = today.day.dayNumber
-        func monday(_ number: Int) -> Int { DayKey.weekStart(ofDayNumber: number, firstWeekday: .monday) }
-        let thisMonday = monday(todayNumber)
-        let week = grid(history, from: thisMonday, through: thisMonday + 6, today: today)
+        func weekStart(_ number: Int) -> Int { DayKey.weekStart(ofDayNumber: number, firstWeekday: firstWeekday) }
+        let thisWeek = weekStart(today.day.dayNumber)
+        let week = grid(history, from: thisWeek, through: thisWeek + 6, today: today)
         let total = week.reduce(0) { $0 + ($1.count ?? 0) }
 
         var earlier: [Int: Int] = [:]
-        for number in history.numbers where number < thisMonday {
-            earlier[monday(number), default: 0] += history.close(number)?.counted ?? 0
+        for number in history.numbers where number < thisWeek {
+            earlier[weekStart(number), default: 0] += history.close(number)?.counted ?? 0
         }
-        return WeekSoFar(days: week, total: total, best: best(total: total, thisWeek: thisMonday, earlier: earlier))
+        return WeekSoFar(days: week, total: total, best: best(total: total, thisWeek: thisWeek, earlier: earlier))
     }
 
     private static func best(total: Int, thisWeek: Int, earlier: [Int: Int]) -> BestWeek {
