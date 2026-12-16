@@ -1,4 +1,3 @@
-// WidgetsBundle.swift
 import SwiftUI
 import WidgetKit
 
@@ -8,5 +7,9 @@ import WidgetKit
 struct WidgetsBundle: WidgetBundle {
     var body: some Widget {
         LockScreenWidget()
+        TodayWidget()
+        TodaysCommitsWidget()
+        StreakWidget()
+        WeekWidget()
     }
 }

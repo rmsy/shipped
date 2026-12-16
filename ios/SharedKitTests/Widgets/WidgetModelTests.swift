@@ -178,6 +178,61 @@ final class WidgetModelTests: XCTestCase {
         XCTAssertEqual(entries[1].model.streak, 1)
     }
 
+    // MARK: The latest commits
+
+    /// A commit with a message, pushed straight to the default branch at
+    /// `time`.
+    private func commit(_ number: Int, _ line: String?, at time: String,
+                        repo: String = "rmsy/shipped") throws -> CommitRecord {
+        let time = try Counting.time(time)
+        return CommitRecord(id: try Counting.id(number), repo: repo, branch: "main", defaultBranch: "main",
+                            accounts: [Counting.isaac], receivedAt: time, landedAt: time, messageLine: line)
+    }
+
+    func testTheLatestCommitsNewestFirst() throws {
+        let record = DayRecord(day: try Counting.day("2026-12-17"), commits: [
+            try commit(1, "Add the practice run", at: "2026-12-17T15:00:00Z"),
+            try commit(2, "Fix shield copy", at: "2026-12-17T19:00:00Z"),
+            try commit(3, nil, at: "2026-12-17T17:00:00Z"),
+            try commit(4, "Verify installation IDs", at: "2026-12-17T18:00:00Z"),
+        ])
+        let model = try model([record])
+        XCTAssertEqual(model.recent, [
+            WidgetCommit(line: "Fix shield copy", countedAt: try Counting.time("2026-12-17T19:00:00Z")),
+            WidgetCommit(line: "Verify installation IDs", countedAt: try Counting.time("2026-12-17T18:00:00Z")),
+            WidgetCommit(line: nil, countedAt: try Counting.time("2026-12-17T17:00:00Z")),
+        ], "at most three, and a commit without a message keeps its place")
+    }
+
+    func testTheLatestCommitsAreOnlyThoseThatCount() throws {
+        var settings = try Counting.settings(goal: 5)
+        settings.repoSwitches["rmsy/private"] = Stamped(false, changedAt: try Counting.time("2026-12-01T00:00:00Z"))
+        let record = DayRecord(day: try Counting.day("2026-12-17"), commits: [
+            try commit(1, "Counts", at: "2026-12-17T15:00:00Z"),
+            try commit(2, "Left out", at: "2026-12-17T19:00:00Z", repo: "rmsy/private"),
+            // Pushed yesterday: it counts on Wednesday, not today.
+            try commit(3, "Yesterday", at: "2026-12-16T19:00:00Z"),
+        ])
+        let input = WidgetInput(settings: settings, days: [record], lastLock: LockOutcome(reason: .goalNotMet))
+        let model = try WidgetModel.make(input, at: try thursday(), timeZone: Counting.chicago())
+        XCTAssertEqual(model.recent.map(\.line), ["Counts"])
+    }
+
+    func testNoCommitsWithoutProgressToShow() throws {
+        let record = DayRecord(day: try Counting.day("2026-12-17"),
+                               commits: [try commit(1, "Hidden", at: "2026-12-17T15:00:00Z")])
+        XCTAssertEqual(try model([record], lock: .notSetUp).recent, [])
+        XCTAssertEqual(try model([record], lock: .subscriptionEnded).recent, [])
+    }
+
+    func testADayOffKeepsItsLatestCommits() throws {
+        let saturday = try Counting.time("2026-12-19T20:00:00Z")
+        let record = DayRecord(day: try Counting.day("2026-12-19"),
+                               commits: [try commit(1, "Weekend fix", at: "2026-12-19T19:00:00Z")])
+        let model = try model([record], lock: .dayOff, at: saturday)
+        XCTAssertEqual(model.recent.map(\.line), ["Weekend fix"])
+    }
+
     // MARK: Reading the store
 
     func testReadsTheStore() throws {

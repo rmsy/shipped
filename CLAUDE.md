@@ -117,8 +117,9 @@ bundle exec fastlane beta   # TestFlight
   `write` or `update`, which hold a lock across processes. Day records are
   add-only. Its `didChange` notification reaches every process. The app reads it
   through `StoreSource`.
-- **Widgets** (#126) draw from `WidgetModel` in `ios/Shared/Widgets/` and read
-  the store only. `WidgetRefresh.install(on: store)` reloads them after a write
+- **Widgets** (#126 Lock Screen, #127 Home Screen) draw from `WidgetModel`
+  (and `WidgetWeek` for This week) in `ios/Shared/Widgets/` and read the
+  store only. `WidgetRefresh.install(on: store)` reloads them after a write
   that changes what they show; every process that writes calls it once after
   opening the store. Until #201 wires it up, nothing does, and widgets reload
   hourly.
