@@ -39,12 +39,6 @@ enum AuditExemptions {
 
         // Today
         AuditExemption(
-            scene: "today", type: .contrast,
-            element: #"Go ship!|Well done!|\d+ more commits? and your apps unlock\.|Your apps are open .*"#,
-            reason: "The lines under the count fail contrast, probably read against the canvas or the moving fill.",
-            issue: 209
-        ),
-        AuditExemption(
             scene: "today", type: .dynamicType, element: #"\d+"#,
             reason: "The big count stops growing at its maximum size, on purpose (#87).",
             issue: 210

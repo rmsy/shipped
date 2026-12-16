@@ -21,7 +21,7 @@ struct TodayScreen: View {
         let state = TodayState(TodayInput(model: model))
         content(state)
             .background(.canvas)
-            .overlay(alignment: .bottom) { debugControls }
+            .modifier(DebugControlsInset())
             .toolbar(.hidden, for: .navigationBar)
             .onAppear { isOnScreen = true }
             .onDisappear { isOnScreen = false }
@@ -47,17 +47,27 @@ struct TodayScreen: View {
         }
     }
 
-    @ViewBuilder private var debugControls: some View {
-        #if DEBUG
-        TodayDebugControls()
-        #endif
-    }
-
     /// Opens "Streak ended" once for a streak that ended unseen.
     private func showStreakEnded(_ end: StreakEnd?) {
         guard let end, Self.shownEnd != end.lastDay else { return }
         Self.shownEnd = end.lastDay
         router.show(.streakEnded)
+    }
+}
+
+/// Debug builds: the fixture controls under Today, in their own strip at
+/// the bottom. An overlay would cover the lines under the count, which
+/// sit at the bottom on a low fill, a day off or a large text size; the
+/// accessibility audit then reads the lines against the buttons and fails
+/// their contrast (#209). Release builds get nothing, not even an empty
+/// inset.
+private struct DebugControlsInset: ViewModifier {
+    func body(content: Content) -> some View {
+        #if DEBUG
+        content.safeAreaInset(edge: .bottom, spacing: 0) { TodayDebugControls() }
+        #else
+        content
+        #endif
     }
 }
 
