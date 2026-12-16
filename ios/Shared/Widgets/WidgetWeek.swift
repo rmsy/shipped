@@ -4,17 +4,18 @@ import Foundation
 /// its commits and how it went. Weeks start on the locale's first weekday,
 /// as on History.
 ///
-/// Pure, like `WidgetModel`: the values, the time, the zone and the first
-/// weekday are passed in. A day that has ended answers from its `close`; one
-/// not closed yet (today, or a day the day end hasn't reached) is worked out
-/// by the settings in effect now, as it will close.
+/// Pure, like `WidgetModel`: the values and the first weekday are passed in,
+/// and today comes from the entry's `WidgetModel`, so today's bar always
+/// agrees with today's number. Past days come from `Stats.grid`, as History
+/// draws them.
 public struct WidgetWeek: Equatable, Sendable {
     public struct Day: Equatable, Sendable, Identifiable {
         public enum Kind: Equatable, Sendable {
             /// After today.
             case upcoming
-            /// Before the first day Shipped kept a record of.
-            case beforeStart
+            /// A past day with no record of how it ended, before Shipped
+            /// started or since.
+            case unrecorded
             /// A day that needed its goal, today included while it counts.
             case counting(counted: Int, goal: Int)
             /// A day the user doesn't count.
@@ -35,11 +36,10 @@ public struct WidgetWeek: Equatable, Sendable {
 
         public var id: DayKey { day }
 
-        /// The day's commits; `nil` for a day after today or before Shipped
-        /// started.
+        /// The day's commits; `nil` for a day after today or with no record.
         public var counted: Int? {
             switch kind {
-            case .upcoming, .beforeStart: return nil
+            case .upcoming, .unrecorded: return nil
             case .counting(let counted, _), .dayOff(let counted), .lapsed(let counted): return counted
             }
         }
@@ -52,10 +52,17 @@ public struct WidgetWeek: Equatable, Sendable {
     }
 
     /// Seven days, from the first day of the week.
-    public var days: [Day]
+    public let days: [Day]
+    /// The most commits any day had, or any counting day asked for: the
+    /// height of a full bar.
+    private let tallest: Int
 
     public init(days: [Day]) {
         self.days = days
+        tallest = days.map { day -> Int in
+            if case .counting(let counted, let goal) = day.kind { return max(counted, goal) }
+            return day.counted ?? 0
+        }.max() ?? 0
     }
 
     /// The counting days so far: those that have ended, and today once its
@@ -72,59 +79,64 @@ public struct WidgetWeek: Equatable, Sendable {
         days.filter(\.isGoalMet).count
     }
 
-    /// How tall each day's bar is, from 0 to 1: its commits against the most
-    /// any day this week had, or the most any counting day asked for, so a
-    /// day that met its goal never looks short beside one that didn't.
+    /// How tall the day's bar is, from 0 to 1, against the week's tallest,
+    /// so a day that met its goal never looks short beside one that didn't.
     public func barFraction(_ day: Day) -> Double {
-        guard let counted = day.counted else { return 0 }
-        let tallest = days.map { day -> Int in
-            if case .counting(let counted, let goal) = day.kind { return max(counted, goal) }
-            return day.counted ?? 0
-        }.max() ?? 0
-        return tallest > 0 ? min(Double(counted) / Double(tallest), 1) : 0
+        guard let counted = day.counted, tallest > 0 else { return 0 }
+        return min(Double(counted) / Double(tallest), 1)
     }
 }
 
 extension WidgetWeek {
-    /// The week holding `now`'s day, for weeks that start on `firstWeekday`.
-    public static func make(_ input: WidgetInput, at now: Date, timeZone: TimeZone,
+    /// The week holding `today`'s day, for weeks that start on
+    /// `firstWeekday`. A past day not closed yet is closed as the day end
+    /// will close it, as `WidgetModel.timeline` closes today for its next
+    /// entry, so a bar doesn't vanish when the day turns over before
+    /// anything has run.
+    public static func make(_ input: WidgetInput, today: WidgetModel, timeZone: TimeZone,
                             firstWeekday: Weekday) throws -> WidgetWeek {
-        let settings = input.settings
-        let today = try DayBoundary.day(containing: now, dayEnd: settings.dayEnd.value, timeZone: timeZone).day
-        let records = Dictionary(input.days.map { ($0.day, $0) }, uniquingKeysWith: { first, _ in first })
-        let firstRecord = input.days.map(\.day).min()
-        let back = weekdayIndex(today.weekday) - weekdayIndex(firstWeekday)
-        let start = today.adding(days: -((back % 7 + 7) % 7)) ?? today
-
-        let days = try (0..<7).compactMap { offset -> Day? in
-            guard let day = start.adding(days: offset) else { return nil }
-            if day > today { return Day(day: day, kind: .upcoming) }
-            guard let record = records[day] else {
-                // No record: before Shipped started, or a day it never wrote
-                // to, which closes with nothing counted.
-                if day < (firstRecord ?? today) { return Day(day: day, kind: .beforeStart) }
-                return Day(day: day, kind: openKind(counted: 0, day: day, settings: settings), isToday: day == today)
+        let back = (weekdayIndex(today.day.weekday) - weekdayIndex(firstWeekday) + 7) % 7
+        guard let start = today.day.adding(days: -back), let end = start.adding(days: 6) else {
+            return WidgetWeek(days: [])
+        }
+        let lapsed = input.lastLock?.reason == .subscriptionEnded
+        let records = try input.days.map { record -> DayRecord in
+            guard record.close == nil, record.day < today.day, record.day >= start else { return record }
+            let ends = try DayBoundary.interval(of: record.day, dayEnd: input.settings.dayEnd.value,
+                                                timeZone: timeZone).end
+            return try DayProgress.closeDay(record, settings: input.settings, timeZone: timeZone,
+                                            closedAt: ends, subscriptionLapsed: lapsed)
+        }
+        let todayKind: Day.Kind
+        switch today.state {
+        case .counting(let counted, let goal): todayKind = .counting(counted: counted, goal: goal)
+        case .dayOff(let counted): todayKind = .dayOff(counted: counted)
+        case .notSetUp, .subscriptionEnded: todayKind = .counting(counted: 0, goal: input.settings.goal.value)
+        }
+        let stats = Stats.Today(day: today.day, counted: 0, goal: 0)
+        let days = Stats.grid(days: records, from: start, through: end, today: stats).map { grid -> Day in
+            if grid.day == today.day { return Day(day: grid.day, kind: todayKind, isToday: true) }
+            if grid.day > today.day { return Day(day: grid.day, kind: .upcoming) }
+            guard let counted = grid.count, let kind = grid.kind else { return Day(day: grid.day, kind: .unrecorded) }
+            switch kind {
+            case .counting: return Day(day: grid.day, kind: .counting(counted: counted, goal: grid.goal ?? counted))
+            case .dayOff: return Day(day: grid.day, kind: .dayOff(counted: counted))
+            case .lapsed: return Day(day: grid.day, kind: .lapsed(counted: counted))
             }
-            if let close = record.close {
-                let kind: Day.Kind
-                switch close.kind {
-                case .counting: kind = .counting(counted: close.counted, goal: close.goal)
-                case .dayOff: kind = .dayOff(counted: close.counted)
-                case .lapsed: kind = .lapsed(counted: close.counted)
-                }
-                return Day(day: day, kind: kind, isToday: day == today)
-            }
-            let counted = try DayProgress.counted(record, settings: settings, timeZone: timeZone)
-            return Day(day: day, kind: openKind(counted: counted, day: day, settings: settings), isToday: day == today)
         }
         return WidgetWeek(days: days)
     }
 
-    /// A day not closed yet, by the settings in effect now.
-    private static func openKind(counted: Int, day: DayKey, settings: UserSettings) -> Day.Kind {
-        DayProgress.isCountingDay(day, settings: settings)
-            ? .counting(counted: counted, goal: settings.goal.value)
-            : .dayOff(counted: counted)
+    /// The weekday `Calendar` numbers `value`, where 1 is Sunday and 7 is
+    /// Saturday: a locale's first weekday.
+    public static func weekday(calendarWeekday value: Int) -> Weekday {
+        Weekday.allCases[((value + 5) % 7 + 7) % 7]
+    }
+
+    /// Where `weekday` falls in `Calendar`'s weekday symbols, which start
+    /// on Sunday: 0 for Sunday through 6 for Saturday.
+    public static func symbolIndex(of weekday: Weekday) -> Int {
+        (weekdayIndex(weekday) + 1) % 7
     }
 
     /// Where `weekday` falls in a week that starts on Monday, 0 to 6.

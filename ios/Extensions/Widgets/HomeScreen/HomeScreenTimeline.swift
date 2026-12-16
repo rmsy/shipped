@@ -38,28 +38,34 @@ enum HomeScreenTimeline {
     static func snapshot(isPreview: Bool, hidesLines: Bool) -> HomeScreenEntry {
         let now = Date.now
         guard !isPreview else { return .example(at: now, hidesLines: hidesLines) }
-        return entries(from: now, hidesLines: hidesLines)[0]
+        do {
+            let input = try WidgetInput.read(from: SharedStore.open())
+            return try entry(WidgetModelEntry(date: now, model: WidgetModel.make(input, at: now, timeZone: .current)),
+                             input: input, hidesLines: hidesLines)
+        } catch {
+            return HomeScreenEntry(date: now, model: nil, week: nil, hidesLines: hidesLines)
+        }
     }
 
     /// Never empty: when the store can't be read, one entry with no model.
     private static func entries(from now: Date, hidesLines: Bool) -> [HomeScreenEntry] {
         do {
             let input = try WidgetInput.read(from: SharedStore.open())
-            let firstWeekday = firstWeekday(of: .current)
-            return try WidgetModel.timeline(input, from: now, timeZone: .current).map { entry in
-                let week = try WidgetWeek.make(input, at: entry.date, timeZone: .current, firstWeekday: firstWeekday)
-                return HomeScreenEntry(date: entry.date, model: entry.model, week: week, hidesLines: hidesLines)
+            return try WidgetModel.timeline(input, from: now, timeZone: .current).map {
+                try entry($0, input: input, hidesLines: hidesLines)
             }
         } catch {
             return [HomeScreenEntry(date: now, model: nil, week: nil, hidesLines: hidesLines)]
         }
     }
 
-    /// The locale's first weekday, as History starts its weeks.
-    private static func firstWeekday(of calendar: Calendar) -> Weekday {
-        // Calendar numbers Sunday 1 to Saturday 7; `allCases` starts on
-        // Monday.
-        Weekday.allCases[(calendar.firstWeekday + 5) % 7]
+    /// `model`'s entry, with the week holding its day, starting on the
+    /// locale's first weekday as History's weeks do.
+    private static func entry(_ model: WidgetModelEntry, input: WidgetInput,
+                              hidesLines: Bool) throws -> HomeScreenEntry {
+        let firstWeekday = WidgetWeek.weekday(calendarWeekday: Calendar.current.firstWeekday)
+        let week = try WidgetWeek.make(input, today: model.model, timeZone: .current, firstWeekday: firstWeekday)
+        return HomeScreenEntry(date: model.date, model: model.model, week: week, hidesLines: hidesLines)
     }
 }
 

@@ -51,6 +51,14 @@ public struct WidgetModel: Equatable, Sendable {
         self.recent = recent
     }
 
+    /// Today's commits; `nil` unless the state shows progress.
+    public var counted: Int? {
+        switch state {
+        case .counting(let counted, _), .dayOff(let counted): return counted
+        case .notSetUp, .subscriptionEnded: return nil
+        }
+    }
+
     /// How much is left before the goal is met; `nil` unless it is a
     /// counting day.
     public var remaining: Int? {

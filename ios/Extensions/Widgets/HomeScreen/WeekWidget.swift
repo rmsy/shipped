@@ -19,7 +19,7 @@ struct WeekWidget: Widget {
 
 /// The board's This week: "This week" and the mark, then a bar a day with
 /// its weekday's letter. Today's bar is orange and the others grey, as on
-/// the board; a day still to come, or before Shipped started, is a stub.
+/// the board; a day still to come, or with no record, is a stub.
 struct WeekView: View {
     let entry: HomeScreenEntry
 
@@ -29,7 +29,7 @@ struct WeekView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HomeScreenHeader(title: HomeScreenCopy.thisWeek, colors: colors, isQuiet: true)
                 if let message = HomeScreenCopy.message(entry.model) {
-                    HomeScreenMessage(text: message, colors: colors)
+                    HomeScreenMessage(text: message.label, colors: colors)
                 } else if let week = entry.week {
                     WeekBars(week: week, colors: colors)
                         .padding(.top, 8)
@@ -48,6 +48,7 @@ struct WeekBars: View {
     private static let corner: CGFloat = 4
 
     var body: some View {
+        let symbols = Calendar.current.veryShortStandaloneWeekdaySymbols
         HStack(alignment: .bottom, spacing: 8) {
             ForEach(week.days) { day in
                 VStack(spacing: 5) {
@@ -57,7 +58,7 @@ struct WeekBars: View {
                             .frame(height: height)
                             .frame(maxHeight: .infinity, alignment: .bottom)
                     }
-                    Text(verbatim: Self.letter(day.day.weekday))
+                    Text(verbatim: Self.letter(day.day.weekday, symbols: symbols))
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(colors.secondary)
                         .lineLimit(1)
@@ -71,17 +72,15 @@ struct WeekBars: View {
     @ViewBuilder private func bar(_ day: WidgetWeek.Day) -> some View {
         let shape = RoundedRectangle(cornerRadius: Self.corner, style: .continuous)
         if day.isToday {
-            shape.fill(colors.todayBar).widgetAccentable()
+            shape.fill(.brand).widgetAccentable()
         } else {
-            shape.fill(colors.bar)
+            shape.fill(.surfaceRaised)
         }
     }
 
     /// The weekday's shortest name in the user's language: "M", "T".
-    private static func letter(_ weekday: Weekday) -> String {
-        let symbols = Calendar.current.veryShortStandaloneWeekdaySymbols
-        // Calendar's symbols start on Sunday; `allCases` on Monday.
-        let index = ((Weekday.allCases.firstIndex(of: weekday) ?? 0) + 1) % 7
+    private static func letter(_ weekday: Weekday, symbols: [String]) -> String {
+        let index = WidgetWeek.symbolIndex(of: weekday)
         return symbols.indices.contains(index) ? symbols[index] : ""
     }
 }
