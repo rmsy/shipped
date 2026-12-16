@@ -21,18 +21,19 @@ granted:
   `read`.
 - **Events**: `issues`, `member`, `organization`, `pull_request` and `push`.
 
-Three things #84 asked for are not in either list:
+Three things #84 asked for are not in either list, although Isaac confirmed on
+December 16, 2026 that all three are on in the App's settings:
 
 - **Email addresses** (an account permission) and **Members** (an organization
-  permission) do not appear under `permissions`. These deliveries can't tell
-  whether GitHub leaves account and organization permissions out of a personal
-  account's installation, or whether they were not granted. Check the App's
-  "Permissions & events" page, and the user token's scopes when #89 calls
-  `GET /user/emails`.
+  permission) do not appear under `permissions`. So this personal account's
+  installation lists only its repository permissions, and the Worker can't learn from
+  an `installation` delivery whether these were granted. #89 finds out when it
+  calls `GET /user/emails` with the user's token.
 - **Installation target** does not appear under `events`.
 
-One thing is there that #84 did not ask for: the **Issues** permission and event.
-v1 counts commits only, so the App could drop both and ask users for less.
+One thing was there that #84 did not ask for: the **Issues** permission and
+event. v1 counts commits only, so Isaac is removing both (December 16, 2026).
+Later deliveries should no longer list them.
 
 ## Installation created and deleted
 
