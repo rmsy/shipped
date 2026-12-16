@@ -98,6 +98,16 @@ jobs:
           working-directory: ios
           bundler-cache: true
 
+      # Swift packages (Firebase, Sentry and what they pull in) take about two
+      # minutes to fetch from scratch. Package.resolved is not committed, so
+      # the key is project.yml, which pins every package; an older cache still
+      # saves part of the download when it changes.
+      - uses: actions/cache@v6
+        with:
+          path: ~/Library/Developer/Xcode/DerivedData/Shipped-*/SourcePackages
+          key: spm-${{ runner.os }}-${{ hashFiles('ios/project.yml') }}
+          restore-keys: spm-${{ runner.os }}-
+
       - run: brew install xcodegen
       - run: xcodegen
       - run: bundle exec fastlane ${{ matrix.lane }}
