@@ -12,12 +12,25 @@ final class SceneLaunchTests: XCTestCase {
     /// fixtures is rendered by `SceneRenderTests`, in seconds.
     @MainActor
     func testASceneOpensAlone() {
-        let app = XCUIApplication()
-        app.launchArguments = ["-scene", "today", "-fixture", "goalMet"]
-        app.launch()
+        let app = launch(scene: "today", fixture: "goalMet")
         XCTAssertTrue(app.descendants(matching: .any)["scene.today"].waitForExistence(timeout: 15))
         XCTAssertFalse(app.staticTexts["launch-problem"].exists)
         XCTAssertFalse(app.tabBars.firstMatch.exists)
+    }
+
+    /// A lone scene follows its fixture's changes, so a simulated commit
+    /// shows at once.
+    @MainActor
+    func testASimulatedCommitCountsInALoneScene() {
+        let app = launch(scene: "today", fixture: "threeOfFive")
+        let count = app.descendants(matching: .any)["today.count"]
+        XCTAssertTrue(count.waitForExistence(timeout: 15))
+        XCTAssertTrue(count.label.hasPrefix("3 "), count.label)
+
+        app.buttons["Simulate commit"].tap()
+        let four = NSPredicate(format: "label BEGINSWITH %@", "4 ")
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: four, evaluatedWith: count)], timeout: 5), .completed,
+                       count.label)
     }
 
     @MainActor
@@ -53,8 +66,18 @@ final class SceneLaunchTests: XCTestCase {
 
     @MainActor
     private func launch(fixture: String) -> XCUIApplication {
+        launch(arguments: ["-fixture", fixture])
+    }
+
+    @MainActor
+    private func launch(scene: String, fixture: String) -> XCUIApplication {
+        launch(arguments: ["-scene", scene, "-fixture", fixture])
+    }
+
+    @MainActor
+    private func launch(arguments: [String]) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-fixture", fixture]
+        app.launchArguments = arguments
         app.launch()
         return app
     }
