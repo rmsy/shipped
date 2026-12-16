@@ -449,9 +449,10 @@ extension CloudSync: CKSyncEngineDelegate {
     }
 
     /// Runs the lock decision when a merge changed what it reads: a setting,
-    /// or today's record.
+    /// a pass use (a pass started on another device unlocks this one), or
+    /// today's record.
     private func decideLock(after outcome: SyncMergeOutcome) {
-        let settingsChanged = outcome.settingsChanged
+        let settingsChanged = outcome.settingsChanged || outcome.passUsesChanged
         var todayChanged = false
         if !outcome.daysChanged.isEmpty, let settings = try? replica?.store.read(.settings),
            let today = try? DayBoundary.day(containing: Date(), dayEnd: settings.dayEnd.value, timeZone: .current) {

@@ -168,9 +168,12 @@ public struct SyncMergeOutcome: Equatable, Sendable {
     public var daysChanged: Set<DayKey> = []
     /// Whether a setting or linked account changed here.
     public var settingsChanged = false
+    /// Whether a pass use arrived: a pass started on another device unlocks
+    /// this one too.
+    public var passUsesChanged = false
 
     /// Whether the store changed.
-    public var changedStore: Bool { !daysChanged.isEmpty || settingsChanged || otherChanged }
+    public var changedStore: Bool { !daysChanged.isEmpty || settingsChanged || passUsesChanged || otherChanged }
     var otherChanged = false
 }
 
@@ -372,7 +375,7 @@ private struct Merger {
         }
         if let passUses, passUses.changed {
             try transaction.write(.passUses, passUses.value)
-            outcome.otherChanged = true
+            outcome.passUsesChanged = true
         }
         if let markers, markers.changed {
             try transaction.write(.syncedMarkers, markers.value)

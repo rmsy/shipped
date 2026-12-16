@@ -168,6 +168,7 @@ final class SyncReplicaTests: StoreTestCase {
         }
         let outcome = try sync(phone, to: pad)
         XCTAssertTrue(outcome.changedStore)
+        XCTAssertTrue(outcome.passUsesChanged)
         XCTAssertEqual(outcome.toSend, [])
         XCTAssertEqual(try pad.store.read(.passUses), [use])
         XCTAssertEqual(try pad.store.read(.repoCatalog), catalog)
