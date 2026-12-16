@@ -1,44 +1,23 @@
 // SceneLaunchTests.swift
 import XCTest
 
-/// Every registered scene opens alone on each of its fixtures, and the app
-/// on a fixture opens on the right first screen.
+/// The scene launcher opens a screen alone, and the app on a fixture opens
+/// on the right first screen.
 final class SceneLaunchTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
     }
 
-    /// The scene list's "scene/fixture" pairs, read from the app itself so
-    /// a new scene is tested without touching this file.
+    /// The launcher opens one screen alone. Every scene on each of its
+    /// fixtures is rendered by `SceneRenderTests`, in seconds.
     @MainActor
-    private func registeredScenes() -> [(scene: String, fixture: String)] {
+    func testASceneOpensAlone() {
         let app = XCUIApplication()
-        app.launchArguments = ["-scenes"]
+        app.launchArguments = ["-scene", "today", "-fixture", "goalMet"]
         app.launch()
-        let manifest = app.staticTexts["scene-manifest"]
-        XCTAssertTrue(manifest.waitForExistence(timeout: 30), "The scene list didn't open")
-        let pairs = manifest.label.split(separator: ",").compactMap { pair -> (String, String)? in
-            let parts = pair.split(separator: "/")
-            guard parts.count == 2 else { return nil }
-            return (String(parts[0]), String(parts[1]))
-        }
-        app.terminate()
-        return pairs
-    }
-
-    @MainActor
-    func testEverySceneLaunchesWithEachOfItsFixtures() {
-        let scenes = registeredScenes()
-        XCTAssertGreaterThan(scenes.count, 20, "The scene list is missing scenes")
-        let app = XCUIApplication()
-        continueAfterFailure = true
-        for (scene, fixture) in scenes {
-            app.launchArguments = ["-scene", scene, "-fixture", fixture]
-            app.launch()
-            let marker = app.descendants(matching: .any)["scene.\(scene)"]
-            XCTAssertTrue(marker.waitForExistence(timeout: 15), "\(scene) didn't open on \(fixture)")
-            XCTAssertFalse(app.staticTexts["launch-problem"].exists, "\(scene) on \(fixture)")
-        }
+        XCTAssertTrue(app.descendants(matching: .any)["scene.today"].waitForExistence(timeout: 15))
+        XCTAssertFalse(app.staticTexts["launch-problem"].exists)
+        XCTAssertFalse(app.tabBars.firstMatch.exists)
     }
 
     @MainActor
