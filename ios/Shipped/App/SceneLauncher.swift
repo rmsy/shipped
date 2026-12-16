@@ -40,7 +40,8 @@ struct SceneHost: View {
 
 /// Any view on a fixture, with the model, router and flags a screen
 /// expects, and nothing from the network. Previews use it through
-/// `.onFixture(_:)`.
+/// `.onFixture(_:)`. It follows the fixture's changes while it shows, as
+/// `RootView` does, so "Simulate commit" works on a lone screen.
 struct FixtureHost<Content: View>: View {
     let inNavigationStack: Bool
     let content: Content
@@ -66,6 +67,7 @@ struct FixtureHost<Content: View>: View {
         .environment(model)
         .environment(router)
         .environment(flags)
+        .task { await model.watchChanges() }
     }
 }
 
@@ -84,10 +86,28 @@ struct FixtureRoot: View {
 
     var body: some View {
         if let fixture = Fixture(rawValue: fixture) {
-            FixtureHost(fixture, inNavigationStack: false) { RootView() }
+            FixtureApp(fixture: fixture)
         } else {
             LaunchProblem(message: "No fixture named “\(fixture)”.")
         }
+    }
+}
+
+/// `RootView` on a fixture, set up as the live app sets it up. Not in a
+/// `FixtureHost`: `RootView` keeps its own router and follows changes
+/// itself, and a second watcher would run a second clock.
+private struct FixtureApp: View {
+    @State private var model: AppModel
+    @State private var flags = RemoteFlags.fixed()
+
+    init(fixture: Fixture) {
+        _model = State(initialValue: AppModel(source: FakeStore(fixture)))
+    }
+
+    var body: some View {
+        RootView()
+            .environment(model)
+            .environment(flags)
     }
 }
 

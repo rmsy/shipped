@@ -51,9 +51,11 @@ fixture, with no onboarding and no network:
 
 In Xcode, add them under the scheme's Run > Arguments; from the command line,
 `xcrun simctl launch "$(scripts/ios-sim.sh)" me.isaacmoore.shipped -scene today -fixture goalMet`.
-A preview does the same with `.onFixture(_:)`. Fixtures exist in debug
-builds only, so wrap such a preview in `#if DEBUG`, or the Release build
-fails:
+A lone screen follows its fixture's changes as the whole app does, so a debug
+control that changes the fixture, such as Today's "Simulate commit", shows
+its result at once. A preview does the same with `.onFixture(_:)`. Fixtures
+exist in debug builds only, so wrap such a preview in `#if DEBUG`, or the
+Release build fails:
 
 ```swift
 #if DEBUG
@@ -67,4 +69,5 @@ name, its ticket and the fixtures it should open on.
 each of its fixtures, at the default text size in light and the largest
 accessibility size in dark, in seconds, so a new line is tested without
 changing the test. The UI tests in `ShippedUITests/Scenes/` launch the app
-only a few times: one scene alone, and each first screen.
+only a few times: one scene alone, a simulated commit on it, and each first
+screen.
