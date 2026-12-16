@@ -104,7 +104,7 @@ final class SceneRegistryTests: XCTestCase {
     }
 
     func testNamesSurviveTheManifest() {
-        // The UI test splits the manifest on "," and "/".
+        // The manifest joins them with "/", and launch arguments carry them.
         let names = SceneRegistry.all.map(\.name) + Fixture.allCases.map(\.rawValue)
         for name in names {
             XCTAssertTrue(!name.isEmpty && name.allSatisfy { $0.isLetter || $0.isNumber }, name)

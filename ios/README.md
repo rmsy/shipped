@@ -186,9 +186,11 @@ fails:
 
 A screen registers in `Shipped/App/SceneRegistry.swift`, one line with its
 name, its ticket and the fixtures it should open on.
-`ShippedUITests/Scenes/SceneLaunchTests.swift` reads the list from the app
-and opens every scene on each of its fixtures, so a new line is tested
-without changing the test.
+`ShippedTests/App/SceneRenderTests.swift` renders every registered scene on
+each of its fixtures, at the default text size in light and the largest
+accessibility size in dark, in seconds, so a new line is tested without
+changing the test. The UI tests in `ShippedUITests/Scenes/` launch the app
+only a few times: one scene alone, and each first screen.
 
 ## Strings and formatting
 

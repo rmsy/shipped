@@ -1,6 +1,7 @@
 // SceneRegistry.swift
 // Debug builds only. Every screen the scene launcher can open alone, with
-// the fixtures its UI test opens it on. A screen ticket adds or changes its
+// the fixtures it is tested on: SceneRenderTests renders each scene on each
+// of its fixtures. A screen ticket adds or changes its
 // own lines here; that is not an overlap with another ticket.
 #if DEBUG
 import SwiftUI
@@ -65,7 +66,7 @@ enum SceneRegistry {
         all.first { $0.name == name }
     }
 
-    /// Every scene and fixture pair, as "scene/fixture", for the UI test.
+    /// Every scene and fixture pair, as "scene/fixture".
     @MainActor static var manifest: [String] {
         all.flatMap { entry in entry.fixtures.map { "\(entry.name)/\($0.rawValue)" } }
     }
@@ -76,7 +77,7 @@ struct SceneEntry: Identifiable {
     let name: String
     /// The ticket that builds the screen.
     let ticket: Int
-    /// The fixtures the UI test opens it on; the first is the default.
+    /// The fixtures it is rendered on in tests; the first is the default.
     let fixtures: [Fixture]
     /// Whether it opens as the root of a navigation stack, as a tab or a
     /// pushed screen does. A flow with a stack of its own doesn't.

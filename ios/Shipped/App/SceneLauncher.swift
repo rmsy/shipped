@@ -11,25 +11,22 @@ struct SceneLauncher: View {
     let fixture: String?
 
     var body: some View {
-        if let entry = SceneRegistry.entry(named: scene) {
-            if let fixture = resolvedFixture(for: entry) {
-                SceneHost(entry: entry, fixture: fixture)
-            } else {
-                LaunchProblem(message: "No fixture “\(self.fixture ?? "")” for “\(scene)”.")
-            }
+        if let resolved = Self.resolve(scene: scene, fixture: fixture) {
+            SceneHost(entry: resolved.entry, fixture: resolved.fixture)
         } else {
-            LaunchProblem(message: "No scene named “\(scene)”.")
+            LaunchProblem(message: "No scene “\(scene)” with fixture “\(fixture ?? "(its first)")”.")
         }
     }
 
-    /// The fixture named, or the scene's first.
-    private func resolvedFixture(for entry: SceneEntry) -> Fixture? {
-        guard let fixture else { return entry.fixtures.first }
-        return Fixture(rawValue: fixture)
+    /// The registered scene and the fixture named, or the scene's first.
+    static func resolve(scene: String, fixture: String?) -> (entry: SceneEntry, fixture: Fixture)? {
+        guard let entry = SceneRegistry.entry(named: scene) else { return nil }
+        guard let fixture else { return entry.fixtures.first.map { (entry, $0) } }
+        return Fixture(rawValue: fixture).map { (entry, $0) }
     }
 }
 
-/// One scene on one fixture, marked for the UI test.
+/// One scene on one fixture, marked for UI tests.
 struct SceneHost: View {
     let entry: SceneEntry
     let fixture: Fixture
@@ -108,10 +105,7 @@ struct SceneList: View {
         NavigationStack {
             List {
                 Section {
-                    // The UI test reads every scene and fixture from here.
-                    Text(verbatim: "\(SceneRegistry.all.count) scenes")
-                        .accessibilityIdentifier("scene-manifest")
-                        .accessibilityLabel(Text(verbatim: SceneRegistry.manifest.joined(separator: ",")))
+                    Text(verbatim: "\(SceneRegistry.manifest.count) scenes and fixtures")
                 }
                 ForEach(SceneRegistry.all) { entry in
                     Section {
