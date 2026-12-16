@@ -74,6 +74,8 @@ final class StoreSource: AppDataSource {
                 if !uses.contains(use) { uses.append(use) }
             }
         case .setupFinished:
+            // The lock reads its own copy, which the extensions can see.
+            try LockEnforcer.finishSetup(store: store())
             defaults.set(true, forKey: Self.setupFinishedKey)
         case .recapSeen(let day, let at):
             // Keeps the first time, so a second device's later open

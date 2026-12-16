@@ -11,12 +11,12 @@ final class LockDecisionTests: XCTestCase {
     private func decide(now: String? = nil, settings: UserSettings? = nil, device: DeviceSetup = Lock.device(),
                         appsReadable: Bool = true, today: DayRecord? = nil,
                         subscription: SubscriptionState?? = nil, passUses: [PassUse] = [],
-                        timeZone: TimeZone? = nil) throws -> LockOutcome {
+                        timeZone: TimeZone? = nil, setupFinished: Bool = true) throws -> LockOutcome {
         try LockDecision.decide(LockInput(
             now: try Counting.time(now ?? noon), timeZone: try timeZone ?? Counting.chicago(), device: device,
             appsReadable: appsReadable, settings: try settings ?? Lock.settings(), today: today,
             subscription: try subscription ?? Lock.active(), passUses: passUses
-        ))
+        ), setupFinished: setupFinished)
     }
 
     private func outcome(_ reason: LockReason, until: String? = nil) throws -> LockOutcome {
@@ -28,6 +28,12 @@ final class LockDecisionTests: XCTestCase {
     func testNotSetUpWithoutPicks() throws {
         XCTAssertEqual(try decide(device: Lock.device(picks: nil)), try outcome(.notSetUp))
         XCTAssertEqual(try decide(device: Lock.device(screenTimeAllowed: false, picks: nil)), try outcome(.notSetUp))
+    }
+
+    func testNotSetUpUntilOnboardingFinishes() throws {
+        XCTAssertEqual(try decide(setupFinished: false), try outcome(.notSetUp))
+        let expired = SubscriptionState(status: .expired, checkedAt: try Counting.time("2026-12-16T12:00:00Z"))
+        XCTAssertEqual(try decide(subscription: expired, setupFinished: false), try outcome(.notSetUp))
     }
 
     func testNotSetUpWithNoLinkedAccount() throws {
