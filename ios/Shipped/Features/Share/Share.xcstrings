@@ -1,8 +1,181 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%lld commits in %lld repos today." : {
+      "comment" : "Day share art for today, under the commits in huge type. Args: commits, repos.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$#@commits@ in %2$#@repos@ today."
+          },
+          "substitutions" : {
+            "commits" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "commit"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "commits"
+                    }
+                  }
+                }
+              }
+            },
+            "repos" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg repo"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg repos"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld commits in %lld repos." : {
+      "comment" : "Day share art for a past day, under the commits in huge type. Args: commits, repos.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$#@commits@ in %2$#@repos@."
+          },
+          "substitutions" : {
+            "commits" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "commit"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "commits"
+                    }
+                  }
+                }
+              }
+            },
+            "repos" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg repo"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg repos"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld commits this year." : {
+      "comment" : "Year share art, under the year's commits in large type, which shows the number.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "commit this year."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "commits this year."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld days in a row of shipping code." : {
+      "comment" : "Streak share art, under the streak in huge type, which shows the number.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "day in a row of shipping code."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "days in a row of shipping code."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Done" : {
+      "comment" : "Share: closes the screen."
+    },
+    "Made with Shipped %@" : {
+      "comment" : "Sent beside the share art. The argument is the App Store link."
+    },
+    "Nothing to share yet." : {
+      "comment" : "Share, when there is no streak and nothing shipped today or this year."
+    },
     "Share" : {
-      "comment" : "Title of the Share screen."
+      "comment" : "Title of the Share screen.\nShare: opens the share sheet with the art."
+    },
+    "Shipped" : {
+      "comment" : "The app's name, at the foot of the share art."
+    },
+    "Streak" : {
+      "comment" : "Share: picks the streak art."
+    },
+    "Today" : {
+      "comment" : "Share: picks the art for today."
+    },
+    "Year" : {
+      "comment" : "Share: picks the art for this year."
     }
   },
   "version" : "1.0"

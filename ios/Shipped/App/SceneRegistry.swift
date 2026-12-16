@@ -22,7 +22,9 @@ enum SceneRegistry {
         ]) { TodayScreen() },
         SceneEntry("recap", ticket: 113, fixtures: [.goalMet]) { RecapScreen() },
         SceneEntry("afterTheGoal", ticket: 113, fixtures: [.goalMet]) { AfterTheGoalScreen() },
-        SceneEntry("share", ticket: 114, fixtures: [.goalMet]) { ShareScreen(subject: .streak) },
+        SceneEntry("share", ticket: 114, fixtures: [.goalMet, .twoAccounts, .firstDay]) {
+            ShareScreen(subject: .streak)
+        },
         SceneEntry("cards", ticket: 122, fixtures: [.threeOfFive]) { TodayCards() },
         SceneEntry("motivation", ticket: 125, fixtures: [.threeOfFive, .goalMet]) { MotivationLine() },
 
