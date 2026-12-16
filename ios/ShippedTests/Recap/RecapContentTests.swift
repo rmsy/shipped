@@ -71,16 +71,25 @@ final class RecapContentTests: XCTestCase {
         XCTAssertEqual(lines.filter { if case .more = $0.kind { true } else { false } }.count, 8)
     }
 
-    func testTheTotalUsesTheCountOrTheWeights() throws {
-        let today = DayRecord(day: try XCTUnwrap(DayKey(year: 2026, month: 12, day: 17)),
-                              commits: [commit(0, weight: 3), commit(1)])
-        let summed = RecapContent.make(today: today, days: [today], settings: .initial, counted: nil,
-                                       appsOpenUntil: nil, timeZone: zone)
-        XCTAssertEqual(summed.total, 4)
-        let counted = RecapContent.make(today: today, days: [today], settings: .initial, counted: 2,
-                                        appsOpenUntil: nil, timeZone: zone)
-        XCTAssertEqual(counted.total, 2)
-        XCTAssertEqual(counted.lines.count, 2)
+    func testOnlyCommitsThatCountAreShown() throws {
+        var snapshot = Fixture.goalMet.snapshot(now: Fixture.now(in: zone), timeZone: zone)
+        let today = snapshot.days.count - 1
+        let landed = try XCTUnwrap(snapshot.days[today].commits.first?.landedAt)
+        snapshot.days[today].commits.append(CommitRecord(
+            id: try XCTUnwrap(CommitID(rawValue: "ffffffffffff")), repo: "mona/private", branch: "main",
+            defaultBranch: "main", accounts: [1001], receivedAt: landed, landedAt: landed,
+            messageLine: "Left out"
+        ))
+        snapshot.settings.repoSwitches["mona/private"] = Stamped(false, changedAt: landed)
+        let recap = RecapContent.make(today: snapshot.days[today], days: snapshot.days, settings: snapshot.settings,
+                                      counted: nil, appsOpenUntil: nil, timeZone: zone)
+        XCTAssertEqual(recap.total, 5)
+        XCTAssertEqual(recap.lines.count, 5)
+        XCTAssertFalse(recap.lines.contains { $0.kind == .commit(repo: "mona/private", message: "Left out") })
+        // A count passed in wins.
+        let counted = RecapContent.make(today: snapshot.days[today], days: snapshot.days,
+                                        settings: snapshot.settings, counted: 4, appsOpenUntil: nil, timeZone: zone)
+        XCTAssertEqual(counted.total, 4)
     }
 
     // MARK: Pages

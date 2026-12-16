@@ -131,11 +131,15 @@ extension RecapContent {
     ///   - today: Today's record.
     ///   - days: Every day record kept, today's included.
     ///   - counted: Today's count, from `DayProgress`, when it is known;
-    ///     otherwise the weights of today's commits are summed.
+    ///     otherwise the counted commits' weights are summed.
+    ///
+    /// The lines are the commits that count (`DayProgress.countedCommits`),
+    /// so they match the total; a commit a filter leaves out isn't shown.
     static func make(today: DayRecord, days: [DayRecord], settings: UserSettings, counted: Int?,
                      appsOpenUntil: Date?, timeZone: TimeZone) -> RecapContent {
-        let commits = today.commits
-        let total = counted ?? commits.reduce(0) { $0 + $1.weight }
+        let countedCommits = (try? DayProgress.countedCommits(today, settings: settings, timeZone: timeZone)) ?? []
+        let commits = countedCommits.map(\.commit)
+        let total = counted ?? countedCommits.reduce(0) { $0 + $1.weight }
         let calendar = RecapCalendar(timeZone: timeZone)
         let goal = settings.goal.value
         let statsToday = Stats.Today(day: today.day, counted: total, goal: goal)
