@@ -107,7 +107,9 @@ font of their own. It follows the approved design reference and Apple's HIG.
   Contrast value. Use them as `.foregroundStyle(.textPrimary)`,
   `.background(.brand)`, or `ShippedColor.brand.uiColor` in UIKit. Orange is
   `brand` as a fill with `onBrand` (black) type on it; orange type on the
-  screen's background is `brandText`, which is darker in light mode.
+  screen's background is `brandText`, which is darker in light mode. The
+  flame's fire ramp (`ShippedColor.fire`, nine steps) and its glow
+  (`fireGlow`) are the same in every appearance.
 - **Type, spacing, radii and motion** live in the app
   (`Shipped/DesignSystem/Foundations/`): `.shippedFont(.display)`,
   `Spacing.screen`, `Radius.card`, `.shippedAnimation(Motion.fill, value:)`.

@@ -145,6 +145,18 @@ final class ContrastTests: XCTestCase {
         }
     }
 
+    func testFireRunsFromDeepOrangeToNearWhite() {
+        XCTAssertEqual(ShippedColor.fire.count, 9)
+        let luminance = ShippedColor.fire.map(\.light.relativeLuminance)
+        XCTAssertEqual(luminance, luminance.sorted(), "Each step is lighter than the last.")
+        XCTAssertEqual(ShippedColor.fire[3].light, ShippedColor.brand.light, "The middle of the ramp is the brand orange.")
+        for token in ShippedColor.fire + ShippedColor.fireGlow {
+            XCTAssertEqual(token.light, token.dark, "\(token.name) is the same in every appearance.")
+        }
+        XCTAssertEqual(ShippedColor.fireGlow.count, ShippedColor.fireGlowStops.count)
+        XCTAssertEqual(ShippedColor.fireGlow.last?.light.alpha, 0, "The glow fades to nothing at its edge.")
+    }
+
     func testBrandIsTheApprovedOrange() {
         XCTAssertEqual(ShippedColor.brand.light, RGBA(0xFF9500))
         XCTAssertEqual(ShippedColor.brand.dark, RGBA(0xFF9500))
