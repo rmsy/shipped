@@ -31,8 +31,6 @@ private let appCheckAuthorizer: RequestAuthorizer = { req in
 
 final class AppDelegate: NSObject, UIApplicationDelegate {
     let appState = AppState(authorizer: appCheckAuthorizer)
-    private lazy var dedupRing = DedupRing(appGroup: AppGroupStorage.defaultAppGroup)
-    private lazy var shield = ShieldController()
     private lazy var backend = BackendClient(authorizer: appCheckAuthorizer)
 
     func application(_ application: UIApplication,
@@ -94,40 +92,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didReceiveRemoteNotification userInfo: [AnyHashable: Any],
                      fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
-        guard let ev = EventDescriptor.decode(fromUserInfo: userInfo),
-              dedupRing.remember(ev.id) else {
-            completionHandler(.noData)
-            return
-        }
-
-        let storage = appState.storage
-        guard let login = storage.userLogin else {
-            completionHandler(.noData)
-            return
-        }
-
-        let boundary = GitHubClient.mostRecentResetBoundary(
-            resetMinutesPastMidnight: storage.resetTimeOfDayMinutes
-        )
-        var progress = storage.dailyProgress
-        if progress.date != boundary {
-            progress.reset(at: boundary)
-        }
-
-        let unlocked = EventApplier.apply(
-            ev,
-            goal: storage.goal,
-            filter: storage.filter,
-            progress: &progress,
-            userLogin: login
-        )
-
-        storage.dailyProgress = progress
-        shield.sync(storage: storage)
-
+        let result = (try? PushApplier.apply(userInfo: userInfo)) ?? .noData
         Task { @MainActor in
             appState.refreshFromStorage()
-            completionHandler(unlocked ? .newData : .noData)
+            completionHandler(result == .newData ? .newData : .noData)
         }
     }
 }

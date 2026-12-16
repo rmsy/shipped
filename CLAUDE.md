@@ -83,13 +83,19 @@ bundle exec fastlane beta   # TestFlight
 - **Source of truth for goals/filters/progress**: the device only. The Worker is a
   near-stateless relay — it stores only `(apns_token, github_login, installation_id)`
   rows.
-- **Silent pushes carry a compact event descriptor** (`kind`, `repo`, `org`,
-  `actor`, `author`, `delta`, `id`). The device applies the descriptor atomically
-  (filter → increment → eval → unshield). This means unlock works even when GitHub
-  REST is unreachable.
-- **Reconciliation** (on foreground / `BGAppRefreshTask` / ShieldActionExtension tap)
-  overwrites local counts with authoritative GitHub totals, correcting any drift from
-  missed pushes.
+- **Silent pushes carry counted commits** in the contract's push payload
+  (`contract/README.md`): commit ID, repo, branch, default branch, both arrival
+  times, weight and the first line of the message. The device adds them to its day
+  records and decides the lock itself, so unlock works even when GitHub REST is
+  unreachable. The Worker sends this payload from #91; until then it still sends the
+  0.1 event descriptor, which the app no longer reads.
+- **Catch-up** (on foreground, background refresh and the shield's button) reads the
+  Worker's 7-day log (#90, #99) and only ever adds commits, so it never re-locks what
+  a push unlocked.
+- **Wave 0 left stubs.** The 0.1 counting pipeline (`Reconciler`, `EventApplier`,
+  `GoalEvaluator` and the rest) is gone (#86). Every shared module has a stub at its
+  final path that throws `NotImplemented` naming its ticket (#94 to #105), so until
+  wave 1 fills them the app builds but counts and locks nothing.
 - **No alert-notification permission is requested.** The app uses only silent
   `content-available: 1` background pushes, which do not require user consent.
 

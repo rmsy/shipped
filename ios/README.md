@@ -71,8 +71,11 @@ the device checks on it.
 A Release build registers a production push token. Until the Worker routes
 each device by its push environment (#90), it sends to Apple's sandbox host
 only, so a TestFlight build gets no pushes and its device row is deleted on
-the first one. It still unlocks by reconciling, on opening the app or tapping
-the shield.
+the first one.
+
+Since the contract (#86) removed the 0.1 counting code, a build counts and
+unlocks nothing until wave 1 fills the stubs it left (#94 to #105). For a
+build that still works the 0.1 way, build from the commit before #86.
 
 ## Running tests
 

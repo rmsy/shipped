@@ -1,0 +1,17 @@
+{
+  "v": 1,
+  "commits": [],
+  "more": true,
+  "uncounted": {
+    "account": 406387,
+    "count": 2,
+    "emails": ["dev@laptop.local"]
+  },
+  "accounts": [
+    {
+      "id": 9100231,
+      "login": "octo-work",
+      "state": "needsReconnect"
+    }
+  ]
+}

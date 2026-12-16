@@ -3,19 +3,9 @@ import Foundation
 import ManagedSettings
 import SharedKit
 
+/// The shield's one button: quietly catch up from the Worker's log, then
+/// decide the lock afresh. Dismiss the shield if apps are now unlocked.
 final class ShieldActionExtension: ShieldActionDelegate {
-    /// Keep in sync with `BackendClient.baseURL` in the main-app target —
-    /// the extension doesn't link that file.
-    private static let workerBaseURL = URL(string: "https://shipped.rmsy.workers.dev")!
-
-    private let storage = AppGroupStorage()
-    private let keychain = KeychainStore()
-    private let shield = ShieldController()
-    private lazy var tokenManager = TokenManager(
-        storage: keychain,
-        workerBaseURL: Self.workerBaseURL
-    )
-
     override func handle(action: ShieldAction,
                          for application: ApplicationToken,
                          completionHandler: @escaping (ShieldActionResponse) -> Void) {
@@ -35,20 +25,10 @@ final class ShieldActionExtension: ShieldActionDelegate {
     }
 
     private func perform(completion: @escaping (ShieldActionResponse) -> Void) {
-        Task { [tokenManager, storage, shield] in
-            do {
-                _ = try await Reconciler.reconcile(
-                    tokenManager: tokenManager,
-                    storage: storage,
-                    shieldSyncer: shield
-                )
-                // `sync` already ran inside Reconciler and set the shield to
-                // match goal-met; re-read to decide the shield-action response.
-                let isMet = GoalEvaluator.isMet(goal: storage.goal, progress: storage.dailyProgress)
-                completion(isMet ? .close : .defer)
-            } catch {
-                completion(.defer)
-            }
+        Task {
+            try? await CatchUp.run()
+            let outcome = try? LockEnforcer.run(.shieldButton)
+            completion(outcome.map { $0.isLocked ? .defer : .close } ?? .defer)
         }
     }
 }

@@ -46,6 +46,14 @@ while IFS= read -r -d '' path; do
 	# the test lanes call. That covers the app, its extensions (Widgets
 	# included), both test targets and the StoreKit test file.
 	ios/* | scripts/ios-sim.sh) ios=true ;;
+	# The contract's description: only the format check reads it.
+	contract/*.md) needs_node format ;;
+	# The contract's fixtures: both the Worker's tests and the iOS unit
+	# tests decode them.
+	contract/*)
+		needs_node full
+		ios=true
+		;;
 	# Notes and findings: only the format check reads them.
 	docs/*) needs_node format ;;
 	# Markdown outside ios/: only the format check reads it.

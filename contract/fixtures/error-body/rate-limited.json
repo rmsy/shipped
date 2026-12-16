@@ -1,0 +1,4 @@
+{
+  "code": "rateLimited",
+  "retryAfter": 30
+}
