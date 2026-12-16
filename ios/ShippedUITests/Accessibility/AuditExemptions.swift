@@ -46,8 +46,8 @@ enum AuditExemptions {
 
         // Recap
         AuditExemption(
-            scene: "recap", type: .contrast, element: "",
-            reason: "A streamed line caught inside the edge fade, where lines fade in and out by design.",
+            scene: "recap", type: [.contrast, .dynamicType], element: "",
+            reason: "The streamed lines, hidden from VoiceOver, caught while they move: faded or clipped at the edges by design.",
             issue: 258
         ),
 
