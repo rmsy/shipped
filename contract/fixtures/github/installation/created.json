@@ -1,0 +1,95 @@
+{
+  "action": "created",
+  "installation": {
+    "id": 70000002,
+    "client_id": "Iv23liFixtureClient0",
+    "account": {
+      "login": "octo-shipper",
+      "id": 5550001,
+      "node_id": "MDQ6VXNlcjU1NTAwMDE=",
+      "avatar_url": "https://avatars.githubusercontent.com/u/5550001?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/octo-shipper",
+      "html_url": "https://github.com/octo-shipper",
+      "followers_url": "https://api.github.com/users/octo-shipper/followers",
+      "following_url": "https://api.github.com/users/octo-shipper/following{/other_user}",
+      "gists_url": "https://api.github.com/users/octo-shipper/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/octo-shipper/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/octo-shipper/subscriptions",
+      "organizations_url": "https://api.github.com/users/octo-shipper/orgs",
+      "repos_url": "https://api.github.com/users/octo-shipper/repos",
+      "events_url": "https://api.github.com/users/octo-shipper/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/octo-shipper/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "repository_selection": "all",
+    "access_tokens_url": "https://api.github.com/app/installations/70000002/access_tokens",
+    "repositories_url": "https://api.github.com/installation/repositories",
+    "html_url": "https://github.com/settings/installations/70000002",
+    "app_id": 900001,
+    "app_slug": "shipped-earn-your-scroll",
+    "target_id": 5550001,
+    "target_type": "User",
+    "permissions": {
+      "contents": "read",
+      "issues": "read",
+      "metadata": "read",
+      "pull_requests": "read"
+    },
+    "events": ["issues", "member", "organization", "pull_request", "push"],
+    "created_at": "2026-12-16T09:31:25.000-06:00",
+    "updated_at": "2026-12-16T09:31:25.000-06:00",
+    "single_file_name": null,
+    "has_multiple_single_files": false,
+    "single_file_paths": [],
+    "suspended_by": null,
+    "suspended_at": null
+  },
+  "repositories": [
+    {
+      "id": 80000001,
+      "node_id": "R_kgDOFixture1",
+      "name": "hello-world",
+      "full_name": "octo-shipper/hello-world",
+      "private": false
+    },
+    {
+      "id": 80000002,
+      "node_id": "R_kgDOFixture2",
+      "name": "side-project",
+      "full_name": "octo-shipper/side-project",
+      "private": true
+    },
+    {
+      "id": 80000003,
+      "node_id": "R_kgDOFixture3",
+      "name": "dotfiles",
+      "full_name": "octo-shipper/dotfiles",
+      "private": false
+    }
+  ],
+  "requester": null,
+  "sender": {
+    "login": "octo-shipper",
+    "id": 5550001,
+    "node_id": "MDQ6VXNlcjU1NTAwMDE=",
+    "avatar_url": "https://avatars.githubusercontent.com/u/5550001?v=4",
+    "gravatar_id": "",
+    "url": "https://api.github.com/users/octo-shipper",
+    "html_url": "https://github.com/octo-shipper",
+    "followers_url": "https://api.github.com/users/octo-shipper/followers",
+    "following_url": "https://api.github.com/users/octo-shipper/following{/other_user}",
+    "gists_url": "https://api.github.com/users/octo-shipper/gists{/gist_id}",
+    "starred_url": "https://api.github.com/users/octo-shipper/starred{/owner}{/repo}",
+    "subscriptions_url": "https://api.github.com/users/octo-shipper/subscriptions",
+    "organizations_url": "https://api.github.com/users/octo-shipper/orgs",
+    "repos_url": "https://api.github.com/users/octo-shipper/repos",
+    "events_url": "https://api.github.com/users/octo-shipper/events{/privacy}",
+    "received_events_url": "https://api.github.com/users/octo-shipper/received_events",
+    "type": "User",
+    "user_view_type": "public",
+    "site_admin": false
+  }
+}
