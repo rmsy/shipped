@@ -71,10 +71,9 @@ final class DotFieldEngine {
         var start: Double
     }
 
-    private(set) var shape: DotShape?
+    private var shape: DotShape?
     private var layoutKey: DotLayoutKey?
     private var particles: [Particle] = []
-    private var layouts: [DotLayoutKey: [Dot]] = [:]
     private var morphStart = -Double.infinity
     private var morphDuration: Double = 730
     private var fill: Double = 0
@@ -97,12 +96,9 @@ final class DotFieldEngine {
         (now - epoch) * 1000
     }
 
-    /// The dots of a layout, sculpted once per engine.
+    /// The dots of a layout, sculpted once per app run.
     func layout(_ key: DotLayoutKey) -> [Dot] {
-        if let cached = layouts[key] { return cached }
-        let dots = DotLayouts.dots(for: key)
-        layouts[key] = dots
-        return dots
+        DotLayoutCache.shared.dots(for: key)
     }
 
     /// How many dots are moving, the ones fading to nothing included.
@@ -123,8 +119,8 @@ final class DotFieldEngine {
         }
 
         let key = shape.layoutKey
-        let wasLock: Bool
-        if case .lock = self.shape { wasLock = true } else { wasLock = false }
+        var wasLock = false
+        if case .lock = self.shape { wasLock = true }
         let moved = key != layoutKey
         if moved {
             morph(to: layout(key), at: ms, duration: shape.duration * 1000)
@@ -227,7 +223,7 @@ final class DotFieldEngine {
     func touchBegan(at point: DotPoint, now: TimeInterval, reduceMotion: Bool) -> Bool {
         touch = point
         guard abs(point.y) < 150 else { return false }
-        ripple(DotRipple(id: 0, x: point.x, y: point.y, force: 0.65), at: now, reduceMotion: reduceMotion)
+        ripple(DotRipple(x: point.x, y: point.y, force: 0.65), at: now, reduceMotion: reduceMotion)
         return true
     }
 
@@ -284,6 +280,9 @@ final class DotFieldEngine {
         let fillProgress = still ? 1 : dotClamp((ms - filledAt) / 350)
         let line = 110 - 220 * dotLerp(priorFill, fill, 1 - pow(1 - fillProgress, 3))
         let centreX = DotLayouts.referenceWidth / 2
+        // Read once, not once a dot.
+        let touch = self.touch
+        let ripples = self.ripples
 
         frame.dots.reserveCapacity(particles.count)
         for particle in particles {
@@ -346,6 +345,13 @@ final class DotFieldEngine {
         return frame
     }
 
+    /// Where each ember starts, relative to the flame's centre, when it
+    /// leaves (ms after lighting) and how far it drifts across.
+    private static let embers: [(x: Double, y: Double, start: Double, drift: Double)] = [
+        (-68, -58, 480, -13), (80, -38, 520, 16), (-78, -43, 610, -10),
+        (-28, -124, 685, 12), (-16, -111, 755, 22),
+    ]
+
     /// The prototype's `firelight`: a pool of light that rises from the
     /// base with the first pulse, and five embers that drift up and burn
     /// out in the first 1.35 s.
@@ -358,11 +364,7 @@ final class DotFieldEngine {
             alpha: dotClamp(ms / 85) * (0.21 + 0.24 * bloom + 0.018 * sin(t * 2.5))
         )
         guard ms <= 1350 else { return }
-        let embers: [(x: Double, y: Double, start: Double, drift: Double)] = [
-            (-68, -58, 480, -13), (80, -38, 520, 16), (-78, -43, 610, -10),
-            (-28, -124, 685, 12), (-16, -111, 755, 22),
-        ]
-        for ember in embers {
+        for ember in Self.embers {
             let u = (ms - ember.start) / 580
             if u <= 0 || u >= 1 { continue }
             frame.embers.append(RenderedDot(

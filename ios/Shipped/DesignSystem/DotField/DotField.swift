@@ -17,18 +17,18 @@ import SwiftUI
 /// number is read as that number.
 struct DotField: View {
     let shape: DotShape
-    /// The dots' colour: `.onBrand` on orange, `.textPrimary` on the canvas.
-    /// The lit flame draws in its own fire colours.
-    var tint: Color = .textPrimary
-    var label: Text?
-    /// Set a new one (a new `id`) to send a ripple through the dots.
-    var ripple: DotRipple?
+    /// The dots' colour. Nil draws them in the foreground style, like
+    /// text beside them. The lit flame draws in its own fire colours.
+    let tint: Color?
+    let label: Text?
+    /// Set a new one to send a ripple through the dots.
+    let ripple: DotRipple?
     /// Whether the dots part around a finger.
-    var isInteractive = true
+    let isInteractive: Bool
 
     init(
         shape: DotShape,
-        tint: Color = .textPrimary,
+        tint: Color? = nil,
         label: Text? = nil,
         ripple: DotRipple? = nil,
         isInteractive: Bool = true
@@ -42,8 +42,7 @@ struct DotField: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var engine = DotFieldEngine()
-    @State private var fadeToken = 0
-    @State private var settledToken = 0
+    @State private var settled = false
     @State private var softTaps = 0
 
     var body: some View {
@@ -52,7 +51,7 @@ struct DotField: View {
             let overscan = DotFieldGeometry.overscan * scale
             // Under Reduce Motion the field is still, so it stops drawing
             // once a cross-fade has finished.
-            let paused = reduceMotion && settledToken == fadeToken
+            let paused = reduceMotion && settled
             Color.clear
                 .contentShape(Rectangle())
                 .gesture(touches(size: proxy.size, scale: scale), including: isInteractive ? .all : .none)
@@ -74,21 +73,18 @@ struct DotField: View {
         }
         .onChange(of: shape, initial: true) {
             engine.show(shape, at: Date.timeIntervalSinceReferenceDate, style: DotTransitionStyle(reduceMotion: reduceMotion))
-            fadeToken += 1
         }
         .onChange(of: ripple) {
             guard let ripple else { return }
             engine.ripple(ripple, at: Date.timeIntervalSinceReferenceDate, reduceMotion: reduceMotion)
         }
-        .task(id: fadeToken) {
+        .task(id: shape) {
+            settled = false
             try? await Task.sleep(for: .milliseconds(DotTransitionStyle.crossFadeDuration + 50))
-            settledToken = fadeToken
+            settled = true
         }
         .sensoryFeedback(.impact(flexibility: .soft), trigger: softTaps)
-        .modifier(DotFieldAccessibilityModifier(
-            accessibility: DotFieldAccessibility(shape: shape, hasLabel: label != nil),
-            label: label
-        ))
+        .modifier(DotFieldAccessibilityModifier(accessibility: DotFieldAccessibility(shape: shape, label: label)))
     }
 
     private func touches(size: CGSize, scale: Double) -> some Gesture {
@@ -135,13 +131,13 @@ enum DotFieldAccessibility: Equatable {
     /// Decorative: not read.
     case hidden
     /// Read as the label it was given, as an image.
-    case labelled
+    case labelled(Text)
     /// A number in dots, read as that number.
     case number(Int)
 
-    init(shape: DotShape, hasLabel: Bool) {
-        if hasLabel {
-            self = .labelled
+    init(shape: DotShape, label: Text?) {
+        if let label {
+            self = .labelled(label)
         } else if case .number(let value) = shape {
             self = .number(max(0, value))
         } else {
@@ -152,17 +148,16 @@ enum DotFieldAccessibility: Equatable {
 
 private struct DotFieldAccessibilityModifier: ViewModifier {
     let accessibility: DotFieldAccessibility
-    let label: Text?
 
     @ViewBuilder
     func body(content: Content) -> some View {
         switch accessibility {
         case .hidden:
             content.accessibilityHidden(true)
-        case .labelled:
+        case .labelled(let label):
             content
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(label ?? Text(verbatim: ""))
+                .accessibilityLabel(label)
                 .accessibilityAddTraits(.isImage)
         case .number(let value):
             content
@@ -176,7 +171,7 @@ private struct DotFieldAccessibilityModifier: ViewModifier {
 /// and opacity (opacity in 32 steps), so a frame of 1,500 dots is a few
 /// dozen fills rather than 1,500.
 struct DotFieldRenderer {
-    let tint: Color
+    let tint: Color?
     let scale: Double
     let size: CGSize
 
@@ -188,9 +183,9 @@ struct DotFieldRenderer {
         for layer in layers where layer.opacity > 0 {
             var layerContext = context
             layerContext.opacity = layer.opacity
-            if let glow = layer.frame.glow, glow.alpha > 0 { draw(glow, in: &layerContext) }
-            fill(layer.frame.embers, in: &layerContext)
-            fill(layer.frame.dots, in: &layerContext)
+            if let glow = layer.frame.glow, glow.alpha > 0 { draw(glow, in: layerContext) }
+            fill(layer.frame.embers, in: layerContext)
+            fill(layer.frame.dots, in: layerContext)
         }
     }
 
@@ -198,12 +193,12 @@ struct DotFieldRenderer {
         CGPoint(x: Double(size.width) / 2 + x * scale, y: Double(size.height) / 2 + y * scale)
     }
 
-    private func draw(_ glow: FireGlow, in context: inout GraphicsContext) {
+    private func draw(_ glow: FireGlow, in context: GraphicsContext) {
         let centre = point(0, glow.y)
         let radius = glow.radius * scale
-        var glowContext = context
-        glowContext.opacity *= glow.alpha
-        glowContext.fill(
+        var context = context
+        context.opacity *= glow.alpha
+        context.fill(
             Path(ellipseIn: CGRect(x: centre.x - radius, y: centre.y - radius, width: 2 * radius, height: 2 * radius)),
             with: .radialGradient(DotPalette.glow, center: centre, startRadius: 0, endRadius: radius)
         )
@@ -221,23 +216,33 @@ struct DotFieldRenderer {
         return colorIndex * (opacitySteps + 1) + step
     }
 
-    private func fill(_ dots: [RenderedDot], in context: inout GraphicsContext) {
+    private func fill(_ dots: [RenderedDot], in context: GraphicsContext) {
         guard !dots.isEmpty else { return }
         var paths = [Path?](repeating: nil, count: Self.colorCount * (Self.opacitySteps + 1))
+        var used: [Int] = []
         for dot in dots {
             guard let bucket = Self.bucket(color: dot.color, alpha: dot.alpha) else { continue }
             let centre = point(dot.x, dot.y)
             let r = max(0, dot.r * scale)
             let rect = CGRect(x: centre.x - r, y: centre.y - r, width: 2 * r, height: 2 * r)
-            if paths[bucket] == nil { paths[bucket] = Path() }
+            if paths[bucket] == nil {
+                paths[bucket] = Path()
+                used.append(bucket)
+            }
             paths[bucket]?.addEllipse(in: rect)
         }
-        for (bucket, path) in paths.enumerated() {
-            guard let path else { continue }
+        for bucket in used {
+            guard let path = paths[bucket] else { continue }
             let colorIndex = bucket / (Self.opacitySteps + 1)
-            let opacity = Double(bucket % (Self.opacitySteps + 1)) / Double(Self.opacitySteps)
-            let color = colorIndex == 0 ? tint : DotPalette.color(DotPalette.fire[colorIndex - 1])
-            context.fill(path, with: .color(color.opacity(opacity)))
+            var bucketContext = context
+            bucketContext.opacity *= Double(bucket % (Self.opacitySteps + 1)) / Double(Self.opacitySteps)
+            if colorIndex > 0 {
+                bucketContext.fill(path, with: .color(DotPalette.fireColors[colorIndex - 1]))
+            } else if let tint {
+                bucketContext.fill(path, with: .color(tint))
+            } else {
+                bucketContext.fill(path, with: .foreground)
+            }
         }
     }
 }
@@ -259,7 +264,10 @@ enum DotPalette {
         Gradient.Stop(color: color(RGBA(0xFF5000, alpha: 0)), location: 1),
     ])
 
+    /// `fire`, as colours, built once.
+    static let fireColors: [Color] = fire.map { DotPalette.color($0) }
+
     static func color(_ rgba: RGBA) -> Color {
-        Color(.sRGB, red: rgba.red, green: rgba.green, blue: rgba.blue, opacity: rgba.alpha)
+        Color(uiColor: rgba.uiColor)
     }
 }

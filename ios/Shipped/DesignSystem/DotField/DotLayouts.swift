@@ -42,7 +42,7 @@ enum DotLayouts {
             )
             return sample(distanceField(mask), flame: symbol == .flame)
         case .number(let value):
-            let mask = rasterize(numberOutline(String(value), size: numberSize), rule: .nonZero)
+            let mask = rasterize(numberOutline(String(value)), rule: .nonZero)
             return sample(distanceField(mask), flame: false)
         case .commitGrid(let days):
             return commitGrid(days)
@@ -158,12 +158,12 @@ enum DotLayouts {
         return dots.map { $0.dot }
     }
 
-    /// A number's outline, in mask pixels: heavy system digits at `size`
-    /// points, centred on the mask by advance across and by ink up and
+    /// A number's outline, in mask pixels: heavy system digits at
+    /// `numberSize` points, centred on the mask by advance across and by ink up and
     /// down, and narrowed to 300 points if wider, as the prototype's
     /// `fillText(symbol, 0, …, 300)` does.
-    static func numberOutline(_ text: String, size: Double) -> [[DotPoint]] {
-        let uiFont = UIFont.systemFont(ofSize: size, weight: .black)
+    static func numberOutline(_ text: String) -> [[DotPoint]] {
+        let uiFont = UIFont.systemFont(ofSize: numberSize, weight: .black)
         let font = uiFont as CTFont
         let attributed = NSAttributedString(string: text, attributes: [.font: uiFont])
         let line = CTLineCreateWithAttributedString(attributed)
@@ -290,6 +290,27 @@ enum DotLayouts {
                 }
             }
         }
+        return dots
+    }
+}
+
+/// Layouts are pure, so each is sculpted once and shared by every dot
+/// field: a screen that mounts its own field does not redo the mask.
+final class DotLayoutCache: @unchecked Sendable {
+    static let shared = DotLayoutCache()
+
+    private let lock = NSLock()
+    private var layouts: [DotLayoutKey: [Dot]] = [:]
+
+    func dots(for key: DotLayoutKey) -> [Dot] {
+        lock.lock()
+        let cached = layouts[key]
+        lock.unlock()
+        if let cached { return cached }
+        let dots = DotLayouts.dots(for: key)
+        lock.lock()
+        layouts[key] = dots
+        lock.unlock()
         return dots
     }
 }
