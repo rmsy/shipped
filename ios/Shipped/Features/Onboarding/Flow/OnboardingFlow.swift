@@ -57,6 +57,27 @@ private struct OnboardingFlowContent: View {
     }
 
     private var page: some View {
+        steps
+            .safeAreaInset(edge: .top, spacing: 0) {
+                OnboardingHeader(step: flow.step, surface: surface, back: backAction)
+            }
+            .background { background }
+            // Bindings, so the closures stay free of the view's actor.
+            .onPreferenceChange(OnboardingBackKey.self) { [overrides = $backOverrides] value in
+                overrides.wrappedValue = value
+            }
+            .onPreferenceChange(OnboardingSurfaceKey.self) { [overrides = $surfaceOverrides] value in
+                overrides.wrappedValue = value
+            }
+            .accessibilityAction(.escape) { escape() }
+            .onChange(of: flow.step, initial: true) { stepShown() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background { flow.left() }
+            }
+    }
+
+    /// The step on screen, and the one on its way out while they swap.
+    private var steps: some View {
         ZStack {
             ForEach([flow.step], id: \.self) { step in
                 step.view
@@ -68,29 +89,29 @@ private struct OnboardingFlowContent: View {
                     .transition(transition)
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            OnboardingHeader(step: flow.step, surface: surface, back: flow.canGoBack ? back : nil)
-        }
-        .background {
-            surface.background
-                .ignoresSafeArea()
-                .shippedAnimation(Motion.colorChange, value: surface)
-        }
-        .onPreferenceChange(OnboardingBackKey.self) { value in
-            MainActor.assumeIsolated { backOverrides = value }
-        }
-        .onPreferenceChange(OnboardingSurfaceKey.self) { value in
-            MainActor.assumeIsolated { surfaceOverrides = value }
-        }
-        .accessibilityAction(.escape) { if flow.canGoBack { back() } }
-        .onChange(of: flow.step, initial: true) {
-            flow.shown()
-            // VoiceOver starts again at the top of the new step.
-            UIAccessibility.post(notification: .screenChanged, argument: nil)
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .background { flow.left() }
-        }
+    }
+
+    private var background: some View {
+        surface.background
+            .ignoresSafeArea()
+            .shippedAnimation(Motion.colorChange, value: surface)
+    }
+
+    /// Back, when the step on screen has one.
+    private var backAction: (@MainActor () -> Void)? {
+        guard flow.canGoBack else { return nil }
+        return { back() }
+    }
+
+    /// VoiceOver's escape gesture goes back.
+    private func escape() {
+        if flow.canGoBack { back() }
+    }
+
+    private func stepShown() {
+        flow.shown()
+        // VoiceOver starts again at the top of the new step.
+        UIAccessibility.post(notification: .screenChanged, argument: nil)
     }
 
     /// The step's own Back if it set one, else the step before.
