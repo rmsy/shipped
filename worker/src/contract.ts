@@ -30,7 +30,9 @@ export const unixTime = z.number().int().nonnegative();
  * the first 12 hex characters of the commit's SHA, lower case.
  */
 export const COMMIT_ID_LENGTH = 12;
-export const commitId = z.string().regex(/^[0-9a-f]{12}$/);
+export const commitId = z
+  .string()
+  .regex(new RegExp(`^[0-9a-f]{${COMMIT_ID_LENGTH}}$`));
 
 /** Turns a full SHA from GitHub into the contract's commit ID. */
 export function toCommitId(sha: string): string {
@@ -104,7 +106,8 @@ export function messageLine(message: string): string {
   let out = "";
   let bytes = 0;
   for (const ch of first) {
-    const size = utf8Length(ch);
+    const point = ch.codePointAt(0) ?? 0;
+    const size = point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
     if (bytes + size > MESSAGE_LINE_MAX_BYTES) break;
     out += ch;
     bytes += size;
@@ -225,8 +228,10 @@ export const logQuerySchema = z.object({
   since: z.coerce.number().pipe(unixTime).optional(),
 });
 
+export const LOG_RESPONSE_VERSION = 1;
+
 export const logResponseSchema = z.object({
-  v: z.literal(1),
+  v: z.literal(LOG_RESPONSE_VERSION),
   /** Pass this back as `since` to fetch only what was written after it. */
   asOf: unixTime,
   /**
@@ -284,8 +289,8 @@ export const registerRequestSchema = z.object({
   linkKeys: z.array(linkKey).min(1).max(LINK_KEYS_MAX),
 });
 
-// The error codes are below; a refused key carries one.
-const refusedKeyCode = z.enum(["badLinkKey", "needsReconnect"]);
+/** Why the Worker refused one link key at registration. */
+export const refusedKeyCode = z.enum(["badLinkKey", "needsReconnect"]);
 
 /** One result per link key, in the order the keys were sent. */
 export const registerResultSchema = z.discriminatedUnion("status", [

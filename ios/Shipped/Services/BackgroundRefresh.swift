@@ -7,16 +7,11 @@ import SharedKit
 public enum BackgroundRefresh {
     public static let taskIdentifier = "me.isaacmoore.shipped.refresh"
 
-    public static func register(storage: AppGroupStorage,
-                                 keychain: KeychainStore,
-                                 tokenManager: TokenManager) {
+    public static func register() {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: taskIdentifier,
                                         using: nil) { task in
             guard let task = task as? BGAppRefreshTask else { return }
-            handle(task: task,
-                   storage: storage,
-                   keychain: keychain,
-                   tokenManager: tokenManager)
+            handle(task: task)
         }
         schedule()
     }
@@ -27,10 +22,7 @@ public enum BackgroundRefresh {
         try? BGTaskScheduler.shared.submit(request)
     }
 
-    private static func handle(task: BGAppRefreshTask,
-                               storage: AppGroupStorage,
-                               keychain: KeychainStore,
-                               tokenManager: TokenManager) {
+    private static func handle(task: BGAppRefreshTask) {
         schedule() // chain the next run
 
         let op = Task { () -> Bool in

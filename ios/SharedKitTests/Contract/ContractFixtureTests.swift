@@ -25,7 +25,7 @@ final class ContractFixtureTests: XCTestCase {
 
     private static func roundTrip<T: Codable>(_: T.Type) -> (Data) throws -> Data {
         { data in
-            let value = try ContractCoding.wireDecoder().decode(T.self, from: data)
+            let value = try ContractCoding.decoder().decode(T.self, from: data)
             return try ContractCoding.wireEncoder().encode(value)
         }
     }

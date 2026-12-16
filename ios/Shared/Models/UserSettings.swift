@@ -41,8 +41,8 @@ public struct CountingDays: Codable, Equatable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let days = Set(try decoder.singleValueContainer().decode([Weekday].self))
-        guard !days.isEmpty else { throw DecodingError.invalid("no counting days", in: decoder) }
-        self.days = days
+        guard let value = CountingDays(days) else { throw DecodingError.invalid("no counting days", in: decoder) }
+        self = value
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -67,10 +67,10 @@ public struct DayEnd: Codable, Hashable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let minutes = try decoder.singleValueContainer().decode(Int.self)
-        guard (0..<24 * 60).contains(minutes) else {
+        guard let value = DayEnd(minutesAfterMidnight: minutes) else {
             throw DecodingError.invalid("day end out of range: \(minutes)", in: decoder)
         }
-        minutesAfterMidnight = minutes
+        self = value
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -86,9 +86,7 @@ public enum BranchRule: String, Codable, CaseIterable, Sendable {
     case anyBranch
 }
 
-/// How often Shipped notifies. The same values are the push mode a device
-/// sends the Worker, which is `.never` when this device's switch or iOS
-/// turned notifications off.
+/// How often Shipped notifies.
 public enum NotificationChoice: String, Codable, CaseIterable, Sendable {
     case everyCommit
     case bigMoments

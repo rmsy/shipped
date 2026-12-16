@@ -11,7 +11,7 @@ public final class SharedStore: Sendable {
     public static let ticket = 94
 
     /// Opens the store in the app group.
-    public static func open(appGroup: String = "group.me.isaacmoore.shipped") throws -> SharedStore {
+    public static func open(appGroup: String = AppGroupStorage.defaultAppGroup) throws -> SharedStore {
         throw NotImplemented("SharedStore.open", ticket: ticket)
     }
 

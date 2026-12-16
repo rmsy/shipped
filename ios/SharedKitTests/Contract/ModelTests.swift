@@ -21,7 +21,7 @@ final class ModelTests: XCTestCase {
 
     private func roundTrip<T: Codable & Equatable>(_ value: T) throws -> T {
         let data = try ContractCoding.modelEncoder().encode(value)
-        return try ContractCoding.modelDecoder().decode(T.self, from: data)
+        return try ContractCoding.decoder().decode(T.self, from: data)
     }
 
     private func object(_ data: Data) throws -> [String: JSONValue] {
@@ -96,7 +96,7 @@ final class ModelTests: XCTestCase {
         json["close"] = .object(close)
 
         let data = try JSONEncoder().encode(JSONValue.object(json))
-        let decoded = try ContractCoding.modelDecoder().decode(DayRecord.self, from: data)
+        let decoded = try ContractCoding.decoder().decode(DayRecord.self, from: data)
         XCTAssertEqual(decoded.commits.first?.messageLine, "Unshield on sign-out")
         let reencoded = try ContractCoding.modelEncoder().encode(decoded)
         XCTAssertEqual(try JSONTree(reencoded), try JSONTree(data))
@@ -106,13 +106,13 @@ final class ModelTests: XCTestCase {
         var json = try object(try ContractCoding.modelEncoder().encode(UserSettings.initial))
         json["vacationMode"] = .bool(true)
         let data = try JSONEncoder().encode(JSONValue.object(json))
-        let decoded = try ContractCoding.modelDecoder().decode(UserSettings.self, from: data)
+        let decoded = try ContractCoding.decoder().decode(UserSettings.self, from: data)
         XCTAssertEqual(decoded.unknown.values["vacationMode"], .bool(true))
         XCTAssertEqual(try JSONTree(try ContractCoding.modelEncoder().encode(decoded)), try JSONTree(data))
     }
 
     func testMissingSettingsTakeTheirInitialValues() throws {
-        let settings = try ContractCoding.modelDecoder().decode(UserSettings.self, from: Data("{}".utf8))
+        let settings = try ContractCoding.decoder().decode(UserSettings.self, from: Data("{}".utf8))
         XCTAssertEqual(settings, UserSettings.initial)
         XCTAssertEqual(settings.goal.value, 1)
         XCTAssertEqual(settings.dayEnd.value.minutesAfterMidnight, 4 * 60)
@@ -151,7 +151,7 @@ final class ModelTests: XCTestCase {
     }
 
     func testOtherRulesAreEnforcedWhenDecoding() throws {
-        let decoder = ContractCoding.modelDecoder()
+        let decoder = ContractCoding.decoder()
         XCTAssertThrowsError(try decoder.decode(CountingDays.self, from: Data("[]".utf8)))
         XCTAssertNil(CountingDays([]))
         XCTAssertThrowsError(try decoder.decode(DayEnd.self, from: Data("1440".utf8)))
@@ -189,7 +189,7 @@ final class ModelTests: XCTestCase {
 
     func testAPushOfAnUnknownVersionIsRefused() {
         let json = #"{"v":2,"commits":[],"more":false}"#
-        XCTAssertThrowsError(try ContractCoding.wireDecoder().decode(PushPayload.self, from: Data(json.utf8)))
+        XCTAssertThrowsError(try ContractCoding.decoder().decode(PushPayload.self, from: Data(json.utf8)))
     }
 
     func testAPushIsReadFromUserInfo() throws {
@@ -213,6 +213,6 @@ final class ModelTests: XCTestCase {
 
     func testARegisterResultWithAnUnknownStatusIsRefused() {
         let json = #"{"results":[{"status":"maybe"}]}"#
-        XCTAssertThrowsError(try ContractCoding.wireDecoder().decode(RegisterResponse.self, from: Data(json.utf8)))
+        XCTAssertThrowsError(try ContractCoding.decoder().decode(RegisterResponse.self, from: Data(json.utf8)))
     }
 }

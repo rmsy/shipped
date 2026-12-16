@@ -7,7 +7,7 @@ import Foundation
 // Both test suites decode the fixtures in contract/fixtures/.
 //
 // Encode and decode these with `ContractCoding.wireEncoder()` and
-// `wireDecoder()`: times are whole Unix seconds, and an optional field
+// `decoder()`: times are whole Unix seconds, and an optional field
 // with no value is left out.
 
 public enum PushEnvironment: String, Codable, CaseIterable, Sendable {
@@ -15,8 +15,14 @@ public enum PushEnvironment: String, Codable, CaseIterable, Sendable {
     case sandbox
 }
 
-/// What a device wants to hear from the Worker.
-public typealias PushMode = NotificationChoice
+/// What a device wants to hear from the Worker: the user's notification
+/// choice, or `.never` when this device's switch or iOS turned notifications
+/// off. Its own type, so a new settings choice doesn't change the wire.
+public enum PushMode: String, Codable, CaseIterable, Sendable {
+    case everyCommit
+    case bigMoments
+    case never
+}
 
 /// A linked account's state on the Worker.
 public enum AccountState: String, Codable, CaseIterable, Sendable {
@@ -132,12 +138,14 @@ public struct PushPayload: Codable, Equatable, Sendable {
             throw DecodingError.valueNotFound(PushPayload.self, .init(codingPath: [], debugDescription: "no \(key) key"))
         }
         let data = try JSONSerialization.data(withJSONObject: value)
-        return try ContractCoding.wireDecoder().decode(PushPayload.self, from: data)
+        return try ContractCoding.decoder().decode(PushPayload.self, from: data)
     }
 }
 
 /// `GET /log`: the commits of the last 7 days for the presented link keys.
 public struct LogResponse: Codable, Equatable, Sendable {
+    public static let version = 1
+
     public var v: Int
     /// Send this back as `since` to fetch only what was written after it.
     public var asOf: Date
@@ -147,10 +155,26 @@ public struct LogResponse: Codable, Equatable, Sendable {
     public var accounts: [WireAccount]
 
     public init(asOf: Date, commits: [WireCommit], accounts: [WireAccount]) {
-        self.v = 1
+        self.v = Self.version
         self.asOf = asOf
         self.commits = commits
         self.accounts = accounts
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case v, asOf, commits, accounts
+    }
+
+    /// Refuses a version this app doesn't know.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        v = try c.decode(Int.self, forKey: .v)
+        guard v == Self.version else {
+            throw DecodingError.invalid("unknown log version \(v)", in: decoder)
+        }
+        asOf = try c.decode(Date.self, forKey: .asOf)
+        commits = try c.decode([WireCommit].self, forKey: .commits)
+        accounts = try c.decode([WireAccount].self, forKey: .accounts)
     }
 
     /// The header that carries link keys, separated by commas. Never put
@@ -204,11 +228,16 @@ public struct RegisterRequest: Codable, Equatable, Sendable {
     }
 }
 
+/// Why the Worker refused one link key at registration.
+public enum RefusedKeyCode: String, Codable, CaseIterable, Sendable {
+    case badLinkKey
+    case needsReconnect
+}
+
 /// The answer for one link key, in the order the keys were sent.
 public enum RegisterResult: Codable, Equatable, Sendable {
     case linked(WireAccount)
-    /// `.badLinkKey` or `.needsReconnect`.
-    case refused(ErrorCode)
+    case refused(RefusedKeyCode)
 
     enum CodingKeys: String, CodingKey {
         case status, account, code
@@ -218,7 +247,7 @@ public enum RegisterResult: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         switch try c.decode(String.self, forKey: .status) {
         case "linked": self = .linked(try c.decode(WireAccount.self, forKey: .account))
-        case "refused": self = .refused(try c.decode(ErrorCode.self, forKey: .code))
+        case "refused": self = .refused(try c.decode(RefusedKeyCode.self, forKey: .code))
         case let status: throw DecodingError.invalid("unknown register status \(status)", in: decoder)
         }
     }

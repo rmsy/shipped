@@ -45,8 +45,7 @@ public struct DayKey: RawRepresentable, Codable, Hashable, Comparable, Sendable,
         components.year = year
         components.month = month
         components.day = day
-        guard (1...9999).contains(year),
-              components.isValidDate(in: Calendar(identifier: .gregorian)) else {
+        guard (1...9999).contains(year), components.isValidDate(in: Self.gregorian) else {
             return nil
         }
         self.year = year
@@ -72,6 +71,8 @@ public struct DayKey: RawRepresentable, Codable, Hashable, Comparable, Sendable,
 
     public var description: String { rawValue }
 
+    private static let gregorian = Calendar(identifier: .gregorian)
+
     public static func < (lhs: DayKey, rhs: DayKey) -> Bool { lhs.rawValue < rhs.rawValue }
 }
 
@@ -82,9 +83,18 @@ public struct LinkKey: RawRepresentable, Codable, Hashable, Sendable {
     public let rawValue: String
 
     public init?(rawValue: String) {
-        let allowed = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
-        guard rawValue.count == 43, rawValue.allSatisfy(allowed.contains) else { return nil }
+        guard rawValue.utf8.count == 43, rawValue.utf8.allSatisfy(Self.isBase64URL) else { return nil }
         self.rawValue = rawValue
+    }
+
+    private static func isBase64URL(_ byte: UInt8) -> Bool {
+        switch byte {
+        case UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "a")...UInt8(ascii: "z"),
+             UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "-"), UInt8(ascii: "_"):
+            return true
+        default:
+            return false
+        }
     }
 }
 
