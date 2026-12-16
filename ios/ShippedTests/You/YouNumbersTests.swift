@@ -14,7 +14,7 @@ final class YouNumbersTests: XCTestCase {
         let snapshot = fixture.snapshot(now: Fixture.now(in: zone), timeZone: zone)
         let today = try XCTUnwrap(DayKey(year: 2026, month: 12, day: 17))
         return YouNumbers(days: snapshot.days, today: today, todayCount: todayCount, todayMet: todayMet,
-                          countingDays: snapshot.settings.countingDays.value)
+                          goal: snapshot.settings.goal.value, countingDays: snapshot.settings.countingDays.value)
     }
 
     func testAYearOfHistoryShowsAllFourNumbers() throws {
@@ -78,7 +78,8 @@ final class YouNumbersTests: XCTestCase {
             return DayRecord(day: key, close: DayClose(goal: 1, counted: 4, kind: .counting, closedAt: .distantPast))
         }
         let everyDay = try XCTUnwrap(CountingDays(Set(Weekday.allCases)))
-        let numbers = YouNumbers(days: days, today: today, todayCount: 2, todayMet: true, countingDays: everyDay)
+        let numbers = YouNumbers(days: days, today: today, todayCount: 2, todayMet: true, goal: 1,
+                                 countingDays: everyDay)
         XCTAssertEqual(numbers.currentStreak, 3)
         XCTAssertEqual(numbers.commitsThisYear, 6)
         XCTAssertEqual(try XCTUnwrap(numbers.averagePerDay), 3, accuracy: 0.0001)

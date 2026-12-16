@@ -10,12 +10,14 @@ struct YouScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(Router.self) private var router
 
+    private let title = Text("You", tableName: "You", comment: "Title of the You tab.")
+
     var body: some View {
         let numbers = YouNumbers(model)
         GeometryReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("You", tableName: "You", comment: "Title of the You tab.")
+                    title
                         .shippedFont(.eyebrow)
                         .foregroundStyle(.textSecondary)
                         .accessibilityAddTraits(.isHeader)
@@ -32,27 +34,27 @@ struct YouScreen: View {
             }
         }
         .background(.canvas)
-        .navigationTitle(Text("You", tableName: "You", comment: "Title of the You tab."))
+        .navigationTitle(title)
         .toolbar(.hidden, for: .navigationBar)
     }
 
     private func links(canShare: Bool) -> some View {
         ShippedList {
             if canShare {
-                Button {
-                    router.show(.share(.streak))
-                } label: {
-                    ValueRow(Text("Share your streak", tableName: "You", comment: "You: row that opens Share on the streak card."))
-                }
-                .buttonStyle(.plain)
+                link(Text("Share your streak", tableName: "You", comment: "You: row that opens Share on the streak card."),
+                     to: .share(.streak))
             }
-            Button {
-                router.show(.settings)
-            } label: {
-                ValueRow(Text("Settings", tableName: "You", comment: "You: row that opens Settings."))
-            }
-            .buttonStyle(.plain)
+            link(Text("Settings", tableName: "You", comment: "You: row that opens Settings."), to: .settings)
         }
+    }
+
+    private func link(_ title: Text, to route: Route) -> some View {
+        Button {
+            router.show(route)
+        } label: {
+            ValueRow(title)
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -116,7 +118,6 @@ private struct YouStat: View {
                 .foregroundStyle(.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 }
