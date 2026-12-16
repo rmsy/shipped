@@ -173,12 +173,11 @@ struct DashboardView: View {
         isReconciling = true
         defer { isReconciling = false }
         reconcileError = nil
-        do {
-            try await CatchUp.run()
-            try LockEnforcer.run(.appOpen)
-            appState.refreshFromStorage()
-        } catch {
-            reconcileError = String(describing: error)
-        }
+        // Decide the lock even when the catch-up fails.
+        var errors: [String] = []
+        do { try await CatchUp.run() } catch { errors.append(String(describing: error)) }
+        do { try LockEnforcer.run(.appOpen) } catch { errors.append(String(describing: error)) }
+        appState.refreshFromStorage()
+        reconcileError = errors.isEmpty ? nil : errors.joined(separator: "\n")
     }
 }

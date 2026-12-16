@@ -54,6 +54,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             #endif
         }
 
+        // Nothing decides the lock until #98 fills `LockEnforcer`, so lift
+        // any shield a 0.1 build left: otherwise those apps stay blocked.
+        // #98 replaces this line with its own entry-point call.
+        ShieldController().clear()
+
         // Background-only push; no user alert prompt required.
         application.registerForRemoteNotifications()
         BackgroundRefresh.register()

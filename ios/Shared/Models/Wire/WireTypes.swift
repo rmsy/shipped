@@ -134,8 +134,11 @@ public struct PushPayload: Codable, Equatable, Sendable {
 
     /// Reads the payload from a remote notification's `userInfo`.
     public static func decode(fromUserInfo userInfo: [AnyHashable: Any]) throws -> PushPayload {
-        guard let value = userInfo[key] else {
-            throw DecodingError.valueNotFound(PushPayload.self, .init(codingPath: [], debugDescription: "no \(key) key"))
+        // `JSONSerialization` raises an uncatchable exception for anything
+        // but an object or array, so refuse other values first.
+        guard let value = userInfo[key] as? [String: Any] else {
+            throw DecodingError.valueNotFound(PushPayload.self,
+                                              .init(codingPath: [], debugDescription: "no \(key) object"))
         }
         let data = try JSONSerialization.data(withJSONObject: value)
         return try ContractCoding.decoder().decode(PushPayload.self, from: data)

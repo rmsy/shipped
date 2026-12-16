@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { z } from "zod";
 import {
   APNS_MAX_BYTES,
+  APS_MAX_BYTES,
   MESSAGE_LINE_MAX_BYTES,
   PUSH_MAX_COMMITS,
   PUSH_PAYLOAD_KEY,
   PUSH_PAYLOAD_MAX_BYTES,
+  commitMessageLine,
   connectRequestSchema,
   connectResponseSchema,
   deviceStateRequestSchema,
@@ -104,22 +106,31 @@ function commit(i: number, overrides: Partial<Commit> = {}): Commit {
   };
 }
 
-/** The whole notification as APNs gets it, with the biggest `aps` we send. */
+/**
+ * The biggest `aps` allowed: a visible alert whose text is multi-byte (3
+ * bytes a character), as long as APS_MAX_BYTES allows.
+ */
+function biggestAps(): Record<string, unknown> {
+  const alert = { title: "日".repeat(20), body: "" };
+  const aps = {
+    alert,
+    "mutable-content": 1,
+    sound: "default",
+    "thread-id": "shipped-today",
+    "relevance-score": 1,
+    "interruption-level": "active",
+  };
+  while (utf8Length(JSON.stringify(aps)) + 3 <= APS_MAX_BYTES) {
+    alert.body += "日";
+  }
+  return aps;
+}
+
+/** The whole notification as APNs gets it, with the biggest `aps`. */
 function notification(payload: PushPayload): string {
-  return JSON.stringify({
-    aps: {
-      alert: {
-        title: "x".repeat(64),
-        body: "x".repeat(178),
-      },
-      "mutable-content": 1,
-      sound: "default",
-      "thread-id": "shipped-today",
-      "relevance-score": 1,
-      "interruption-level": "active",
-    },
-    [PUSH_PAYLOAD_KEY]: payload,
-  });
+  const aps = biggestAps();
+  expect(utf8Length(JSON.stringify(aps))).toBeGreaterThan(APS_MAX_BYTES - 3);
+  return JSON.stringify({ aps, [PUSH_PAYLOAD_KEY]: payload });
 }
 
 /** A payload whose JSON is exactly `bytes` long, padded in the last message. */
@@ -187,6 +198,16 @@ describe("push payload validation", () => {
     expect(parsed).toEqual(ok);
   });
 
+  it("accepts an owner with an underscore and a long branch", () => {
+    const c = commit(1, {
+      repo: "mona_octo/side-project",
+      branch: "b".repeat(300),
+    });
+    expect(pushPayloadSchema.safeParse({ ...ok, commits: [c] }).success).toBe(
+      true,
+    );
+  });
+
   it.each([
     ["an unknown version", { ...ok, v: 2 }],
     [
@@ -224,6 +245,7 @@ describe("push payload validation", () => {
       "a repo without an owner",
       { ...ok, commits: [commit(1, { repo: "shipped" })] },
     ],
+    ["an empty message", { ...ok, commits: [commit(1, { message: "" })] }],
     [
       "an unknown account state",
       { ...ok, accounts: [{ id: 1, login: "a", state: "gone" }] },
@@ -296,13 +318,31 @@ describe("messageLine", () => {
   });
 
   it("cuts to the cap without splitting a character", () => {
-    const line = messageLine("é".repeat(80)); // 2 bytes each
+    const line = messageLine("é".repeat(80)) ?? ""; // 2 bytes each
     expect(utf8Length(line)).toBe(MESSAGE_LINE_MAX_BYTES);
     const emoji = messageLine(`${"a".repeat(98)}🚀`); // the rocket is 4 bytes
     expect(emoji).toBe("a".repeat(98));
   });
 
-  it("returns an empty string for an empty message", () => {
-    expect(messageLine("")).toBe("");
+  it("splits on every kind of line break", () => {
+    expect(messageLine("Old Mac\rbody")).toBe("Old Mac");
+    expect(messageLine("Separator\u2028body")).toBe("Separator");
+  });
+
+  it("leaves a blank first line out", () => {
+    expect(messageLine("")).toBeUndefined();
+    expect(messageLine("   \nReal subject")).toBeUndefined();
+  });
+
+  it("always gives a line the schema accepts", () => {
+    for (const message of [
+      "a\rb",
+      "x".repeat(300),
+      "é".repeat(90),
+      "ok\u2029no",
+    ]) {
+      const line = messageLine(message);
+      expect(commitMessageLine.safeParse(line).success).toBe(true);
+    }
   });
 });

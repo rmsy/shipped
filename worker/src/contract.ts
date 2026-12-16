@@ -45,14 +45,17 @@ export const githubUserId = z.number().int().positive();
 /** A GitHub username, as GitHub spells it today. */
 export const githubLogin = z.string().min(1).max(39);
 
-/** "owner/name", as GitHub spells it. Compare case-insensitively. */
-export const repoName = z
-  .string()
-  .max(140)
-  .regex(/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/);
+/**
+ * "owner/name", as GitHub spells it. Compare case-insensitively. Owners
+ * can hold an underscore (Enterprise Managed Users).
+ */
+export const repoName = z.string().regex(/^[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/);
 
-/** A git branch name, without "refs/heads/". */
-export const branchName = z.string().min(1).max(255);
+/**
+ * A git branch name, without "refs/heads/". No length cap: the push's byte
+ * budget decides what fits.
+ */
+export const branchName = z.string().min(1);
 
 /** A link key: 256 random bits, base64url without padding. */
 export const linkKey = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
@@ -97,12 +100,16 @@ export function utf8Length(s: string): number {
   return utf8.encode(s).length;
 }
 
+/** Line breaks git, editors and Unicode use. */
+const LINE_BREAK = /\r\n|\r|\n|\u2028|\u2029/;
+
 /**
  * Cuts a commit message to its first line, at most MESSAGE_LINE_MAX_BYTES
- * of UTF-8, never inside a character.
+ * of UTF-8, never inside a character. Undefined when that line is blank,
+ * so the field is left out.
  */
-export function messageLine(message: string): string {
-  const first = (message.split(/\r?\n/, 1)[0] ?? "").trim();
+export function messageLine(message: string): string | undefined {
+  const first = (message.split(LINE_BREAK, 1)[0] ?? "").trim();
   let out = "";
   let bytes = 0;
   for (const ch of first) {
@@ -112,13 +119,13 @@ export function messageLine(message: string): string {
     out += ch;
     bytes += size;
   }
-  return out;
+  return out === "" ? undefined : out;
 }
 
 export const commitMessageLine = z
   .string()
   .min(1)
-  .refine((s) => !/[\r\n]/.test(s), "one line")
+  .refine((s) => !LINE_BREAK.test(s), "one line")
   .refine((s) => utf8Length(s) <= MESSAGE_LINE_MAX_BYTES, "too long");
 
 /**
@@ -169,6 +176,14 @@ export const APNS_MAX_BYTES = 4096;
  */
 export const PUSH_PAYLOAD_MAX_BYTES = 3584;
 
+/**
+ * The most the `aps` dictionary may take, as compact UTF-8 JSON. With the
+ * `shipped` value at its limit and the key itself, the notification stays
+ * within APNS_MAX_BYTES. Whoever builds a visible alert cuts its text by
+ * bytes, not characters.
+ */
+export const APS_MAX_BYTES = 480;
+
 /** The most commits one push carries, whatever their size. */
 export const PUSH_MAX_COMMITS = 20;
 
@@ -185,7 +200,7 @@ export const uncountedNotice = z.object({
   /** How many commits didn't count. */
   count: z.number().int().min(1),
   /** The author emails, at most UNCOUNTED_MAX_EMAILS of them. */
-  emails: z.array(z.string().min(1).max(254)).max(UNCOUNTED_MAX_EMAILS),
+  emails: z.array(z.string().min(1)).max(UNCOUNTED_MAX_EMAILS),
 });
 
 export const pushPayloadSchema = z
