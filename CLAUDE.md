@@ -176,6 +176,11 @@ For every ticket, in order:
      unit tests on this worktree's own simulator, and `pnpm ios:uitest` when the
      change has UI or UI tests.
    - Anything visible: run the app in this worktree's simulator and look at it.
+   - Accessibility: a pull request that adds or changes a screen passes the
+     accessibility audit for its scenes (`EverySceneAuditTests`, in `pnpm ios:uitest`)
+     before it merges. Its description says how each screen reads with VoiceOver and
+     that it was looked at at the largest text size. A new exemption needs a reason
+     and an issue (see "Accessibility audit" in `ios/README.md`).
    - If a change depends on real Screen Time shielding and couldn't be checked on a
      device, say so in the pull request.
 5. **Simplify**: run `/simplify` on the diff, then verify again. Skip it for a tiny
