@@ -73,37 +73,49 @@ private struct YouStats: View {
         LazyVGrid(columns: columns, alignment: .leading, spacing: Spacing.l) {
             YouStat(
                 value: Text(numbers.currentStreak, format: .number),
-                label: Text("\(numbers.currentStreak) days in a row", tableName: "You",
-                            comment: "You: under the current streak's number, which shows above it, so the number is left out."),
+                label: Text("current streak", tableName: "You", comment: "You: under the current streak's number."),
+                spoken: Text("Current streak: \(numbers.currentStreak) days", tableName: "You",
+                             comment: "VoiceOver: the current streak on You."),
                 isBrand: true
             )
             if let longest = numbers.longestStreak {
                 YouStat(
                     value: Text(longest, format: .number),
-                    label: Text("longest streak", tableName: "You", comment: "You: under the longest streak's number.")
+                    label: Text("longest streak", tableName: "You", comment: "You: under the longest streak's number."),
+                    spoken: Text("Longest streak: \(longest) days", tableName: "You",
+                                 comment: "VoiceOver: the longest streak on You.")
                 )
             }
             if let total = numbers.commitsThisYear {
                 YouStat(
                     value: Text(total, format: .number),
-                    label: Text("\(total) commits this year", tableName: "You",
-                                comment: "You: under the number of commits this year, which shows above it, so the number is left out.")
+                    label: Text("shipped this year", tableName: "You",
+                                comment: "You: under the number of commits this year."),
+                    spoken: Text("\(total) commits this year", tableName: "You",
+                                 comment: "VoiceOver: the commits this year on You.")
                 )
             }
             if let average = numbers.averagePerDay {
+                let format = FloatingPointFormatStyle<Double>().precision(.fractionLength(1))
                 YouStat(
-                    value: Text(average, format: .number.precision(.fractionLength(1))),
-                    label: Text("a day, on average", tableName: "You", comment: "You: under the average commits per day this year, as '4.2'.")
+                    value: Text(average, format: format),
+                    label: Text("a day, on average", tableName: "You",
+                                comment: "You: under the average commits per day this year, as '4.2'."),
+                    spoken: Text("\(average, format: format) commits a day, on average", tableName: "You",
+                                 comment: "VoiceOver: the average commits per day this year on You, as '4.2'.")
                 )
             }
         }
     }
 }
 
-/// A big number with its label under it, read by VoiceOver as one.
+/// A big number with its label under it. The label doesn't repeat the
+/// number, so it can't agree with it; VoiceOver reads `spoken` instead,
+/// which says both.
 private struct YouStat: View {
     let value: Text
     let label: Text
+    let spoken: Text
     var isBrand = false
 
     var body: some View {
@@ -118,7 +130,8 @@ private struct YouStat: View {
                 .foregroundStyle(.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
     }
 }
 

@@ -1,8 +1,11 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ commits a day, on average" : {
+      "comment" : "VoiceOver: the average commits per day this year on You, as '4.2'."
+    },
     "%lld commits this year" : {
-      "comment" : "You: under the number of commits this year, which shows above it, so the number is left out.",
+      "comment" : "VoiceOver: the commits this year on You.",
       "localizations" : {
         "en" : {
           "variations" : {
@@ -10,13 +13,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "commit this year"
+                  "value" : "%lld commit this year"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "commits this year"
+                  "value" : "%lld commits this year"
                 }
               }
             }
@@ -24,8 +27,8 @@
         }
       }
     },
-    "%lld days in a row" : {
-      "comment" : "You: under the current streak's number, which shows above it, so the number is left out.",
+    "Current streak: %lld days" : {
+      "comment" : "VoiceOver: the current streak on You.",
       "localizations" : {
         "en" : {
           "variations" : {
@@ -33,13 +36,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "day in a row"
+                  "value" : "Current streak: %lld day"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "days in a row"
+                  "value" : "Current streak: %lld days"
                 }
               }
             }
@@ -47,11 +50,28 @@
         }
       }
     },
-    "a day, on average" : {
-      "comment" : "You: under the average commits per day this year, as '4.2'."
-    },
-    "longest streak" : {
-      "comment" : "You: under the longest streak's number."
+    "Longest streak: %lld days" : {
+      "comment" : "VoiceOver: the longest streak on You.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Longest streak: %lld day"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Longest streak: %lld days"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Settings" : {
       "comment" : "You: row that opens Settings."
@@ -61,6 +81,18 @@
     },
     "You" : {
       "comment" : "Title of the You tab."
+    },
+    "a day, on average" : {
+      "comment" : "You: under the average commits per day this year, as '4.2'."
+    },
+    "current streak" : {
+      "comment" : "You: under the current streak's number."
+    },
+    "longest streak" : {
+      "comment" : "You: under the longest streak's number."
+    },
+    "shipped this year" : {
+      "comment" : "You: under the number of commits this year."
     }
   },
   "version" : "1.0"
