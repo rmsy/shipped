@@ -31,8 +31,7 @@ final class AppModel {
     private(set) var todayCount: Int?
     private(set) var isGoalMet: Bool?
     /// The current, longest and just-ended streaks. Today adds to the
-    /// current one only while `todayAddsToStreak` says so. Screens read the
-    /// streak here, never from `Streaks.summary`, so they agree.
+    /// current one only while `todayAddsToStreak` says so.
     private(set) var streaks: StreakSummary?
     /// This year's total and the days it is averaged over, today's count so
     /// far included; `nil` while today's count is unknown.
@@ -226,16 +225,17 @@ final class AppModel {
         todayCount = record.flatMap { try? DayProgress.counted($0, settings: settings, timeZone: timeZone) }
         isGoalMet = record.flatMap { try? DayProgress.isGoalMet($0, settings: settings, timeZone: timeZone) }
         let todayMet = Self.todayAddsToStreak(isGoalMet: isGoalMet, subscription: snapshot.subscription)
-        streaks = interval.map { interval in
-            Streaks.summary(days: days, today: interval.day, todayMet: todayMet,
-                            countingDays: settings.countingDays.value,
-                            endedSeen: snapshot.syncedMarkers.streakEndedSeen.value)
-        }
-        year = interval.flatMap { interval in
-            todayCount.map { counted in
-                Stats.yearSoFar(days: days, today: Stats.Today(day: interval.day, counted: counted,
-                                                               goal: settings.goal.value))
+        if let interval {
+            streaks = Streaks.summary(days: days, today: interval.day, todayMet: todayMet,
+                                      countingDays: settings.countingDays.value,
+                                      endedSeen: snapshot.syncedMarkers.streakEndedSeen.value)
+            year = todayCount.map { counted in
+                let today = Stats.Today(day: interval.day, counted: counted, goal: settings.goal.value)
+                return Stats.yearSoFar(days: days, today: today)
             }
+        } else {
+            streaks = nil
+            year = nil
         }
         pass = try? PassRules.availability(uses: snapshot.passUses, now: now,
                                            dayEnd: settings.dayEnd.value, timeZone: timeZone)
