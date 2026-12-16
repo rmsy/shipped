@@ -58,23 +58,6 @@ enum AuditExemptions {
             issue: 210
         ),
 
-        // Share
-        AuditExemption(
-            scene: "share", type: .dynamicType, element: #"Shipped|\d+|days? in a row of shipping code\."#,
-            reason: "The artwork is the shared picture, drawn at a fixed size.",
-            issue: 211
-        ),
-        AuditExemption(
-            scene: "share", type: .dynamicType, element: #"share\.card\.(streak|day|year)"#,
-            reason: "The card picker's buttons only partly follow Dynamic Type.",
-            issue: 211
-        ),
-        AuditExemption(
-            scene: "share", type: .contrast, element: "",
-            reason: "Two elements with no identifier or label fail contrast at the largest size.",
-            issue: 211
-        ),
-
         // Settings
         AuditExemption(
             scene: "settingsGoal", type: .dynamicType, element: #"\d+"#,
