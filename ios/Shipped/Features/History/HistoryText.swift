@@ -80,7 +80,7 @@ enum HistoryText {
     /// commits, 2 to go".
     static func sentence(_ day: HistoryDay, timeZone: TimeZone, locale: Locale) -> String {
         let parts = [day.isToday ? today : nil, date(day.day, timeZone: timeZone, locale: locale), count(day), status(day)]
-        return parts.compactMap { $0 }.formatted(.list(type: .unit, width: .standard).locale(locale))
+        return parts.compactMap { $0 }.formatted(.list(type: .and, width: .narrow).locale(locale))
     }
 
     /// A week for VoiceOver: "Week of December 14: goal met on 4 of 5 days".
