@@ -10,6 +10,9 @@ enum SceneRegistry {
     @MainActor static let all: [SceneEntry] = [
         // Set up
         SceneEntry("onboarding", ticket: 108, fixtures: [.notSetUp], inNavigationStack: false) { OnboardingFlow() },
+        SceneEntry("goShip", ticket: 108, fixtures: [.firstDay, .threeOfFive, .goalMet], inNavigationStack: false) {
+            GoShipScreen()
+        },
         SceneEntry("secondDevice", ticket: 106, fixtures: [.secondDevice], inNavigationStack: false) {
             SecondDeviceFlow()
         },

@@ -1,0 +1,106 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%lld apps locked" : {
+      "comment" : "Go ship, before any commit: how many apps are locked, as '3 apps locked'.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld app locked"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld apps locked"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld apps unlocked" : {
+      "comment" : "Go ship, once the goal is met: how many apps opened, as '3 apps unlocked'.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld app unlocked"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld apps unlocked"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld more to unlock" : {
+      "comment" : "Go ship, after a commit: how many more commits open the apps, as '4 more to unlock'."
+    },
+    "%lld of %lld commits" : {
+      "comment" : "Go ship: today's count toward the goal, as '1 of 5 commits'.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$#@commits@"
+          },
+          "substitutions" : {
+            "commits" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commit"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commits"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Apps locked" : {
+      "comment" : "Go ship, before any commit, when what was picked isn't only apps."
+    },
+    "Apps unlocked" : {
+      "comment" : "Go ship, once the goal is met, when what was picked isn't only apps."
+    },
+    "Go ship." : {
+      "comment" : "Go ship, the last onboarding step: the headline."
+    },
+    "Lit flame" : {
+      "comment" : "Go ship: VoiceOver's name for the flame once a commit counted."
+    },
+    "Today" : {
+      "comment" : "Go ship: under the headline, the day it counts."
+    },
+    "Unlit flame" : {
+      "comment" : "Go ship: VoiceOver's name for the flame before any commit."
+    }
+  },
+  "version" : "1.0"
+}
