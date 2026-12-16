@@ -29,8 +29,14 @@ enum HistoryText {
             return String(localized: "of \(goal) commits", table: "History",
                           comment: "History, beside the selected day's count: '3' of 5 commits. The number is that day's goal.")
         }
-        return String(localized: "commits after \(count)", table: "History",
-                      comment: "History, beside the count of a day off or a lapsed day: '3' commits. The number is the count, shown before it, not here.")
+        // The number is drawn beside this, not in it, and a plural variation
+        // must contain its number, so this is two strings, as Xcode advises.
+        if count == 1 {
+            return String(localized: "commit", table: "History",
+                          comment: "History, beside a count of 1 on a day off or a lapsed day: '1' commit.")
+        }
+        return String(localized: "commits", table: "History",
+                      comment: "History, beside a count other than 1 on a day off or a lapsed day: '3' commits.")
     }
 
     /// How the day went: "Goal met", "2 short", "Day off".
