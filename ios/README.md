@@ -123,11 +123,6 @@ font of their own. It follows the approved design reference and Apple's HIG.
 - `ShippedTests/DesignSystem/` checks every text colour against its
   backgrounds at 4.5:1 and lays out every part at the largest text size.
 
-The 0.1 palettes, ring and year grid in `Shipped/DesignSystem/Legacy/`,
-`Shared/DesignSystem/Palette.swift` and `Shared/DesignSystem/CommitGridData.swift`
-are left over from the 0.1 screens, which #88 removed; #151 removes them.
-Nothing new uses them.
-
 ## App shell
 
 `Shipped/App/` holds the app's frame (#88). Screen tickets fill in their own
