@@ -79,6 +79,14 @@ jobs:
     if: needs.changes.outputs.ios == 'true'
     runs-on: macos-15
     timeout-minutes: 45
+    # Xcode, pinned so that a new runner image can't change it under us
+    # (`latest-stable` would follow every Xcode GitHub adds). The simulator
+    # runs the iOS that this Xcode's SDK targets. To bump it, pick a version
+    # from the Xcode table in actions/runner-images,
+    # images/macos/macos-15-arm64-Readme.md, whose iOS runtime that README
+    # lists with an iPhone 16 under Installed Simulators.
+    env:
+      XCODE_VERSION: "26.3.0"
     strategy:
       fail-fast: false
       matrix:
@@ -91,7 +99,7 @@ jobs:
 
       - uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: latest-stable
+          xcode-version: ${{ env.XCODE_VERSION }}
 
       - uses: ruby/setup-ruby@v1
         with:
@@ -110,6 +118,41 @@ jobs:
 
       - run: brew install xcodegen
       - run: xcodegen
+      # Some runners start with no simulators registered (actions/runner-images
+      # #13228), and on any runner the runtime's disk image can take a minute
+      # or more to mount. xcodebuild waits just 60 s for a destination by name
+      # and then fails (#190). So wait here for the runtime, use its iPhone 16
+      # or create one, and test on that simulator by its UDID. It isn't booted
+      # here: booting early slows the whole job (#165).
+      - name: Find or create the simulator
+        run: |
+          name="iPhone 16"
+          os=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          runtime="com.apple.CoreSimulator.SimRuntime.iOS-${os//./-}"
+          fail() {
+            xcrun simctl list runtimes
+            xcrun simctl list devices
+            echo "::error::$1"
+            exit 1
+          }
+          until xcrun simctl list -j runtimes available |
+            jq -e --arg id "$runtime" 'any(.runtimes[]; .identifier == $id)' > /dev/null; do
+            if [ "$SECONDS" -ge 300 ]; then
+              fail "No iOS $os runtime after ${SECONDS} s."
+            fi
+            sleep 5
+          done
+          echo "iOS $os runtime available after ${SECONDS} s."
+          udid=$(xcrun simctl list -j devices available |
+            jq -r --arg id "$runtime" --arg name "$name" \
+              'first(.devices[$id] // [] | .[] | select(.name == $name) | .udid) // empty')
+          if [ -z "$udid" ]; then
+            echo "No $name on iOS $os, so creating one."
+            udid=$(xcrun simctl create "$name" \
+              "com.apple.CoreSimulator.SimDeviceType.${name// /-}" "$runtime") ||
+              fail "Couldn't create $name on iOS $os."
+          fi
+          echo "Testing on $name, iOS $os, $udid."
+          echo "SHIPPED_TEST_DESTINATION=platform=iOS Simulator,id=$udid" >> "$GITHUB_ENV"
+
       - run: bundle exec fastlane ${{ matrix.lane }}
-        env:
-          SHIPPED_TEST_DESTINATION: platform=iOS Simulator,name=iPhone 16,OS=latest
