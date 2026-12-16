@@ -23,11 +23,6 @@ final class AppState {
         )
     }
 
-    /// When the day ends, in minutes after local midnight.
-    var dayEndMinutes: Int {
-        ((try? SharedStore.open().read(.settings)) ?? .initial).dayEnd.value.minutesAfterMidnight
-    }
-
     /// The live model, made now.
     func liveModel() -> AppModel {
         if let model { return model }

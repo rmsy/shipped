@@ -2,13 +2,69 @@
 import Foundation
 
 /// Should the apps be locked right now? One pure function, run from scratch
-/// at every entry point.
+/// at every entry point: the clock, the time zone and everything it reads
+/// come in through `LockInput`.
 ///
-/// A stub until #98.
+/// In order, the first that applies wins:
+/// 1. not set up on this device, Screen Time access off, or picked apps
+///    unreadable: unlocked;
+/// 2. subscription ended, after Apple's grace period: unlocked;
+/// 3. today is a day off: unlocked until the day ends;
+/// 4. an emergency pass is running: unlocked until it ends;
+/// 5. today's goal is met: unlocked until the day ends;
+/// 6. otherwise locked, with the reason "reconnect" when every linked
+///    account needs reconnecting.
 public enum LockDecision {
-    public static let ticket = 98
-
     public static func decide(_ input: LockInput) throws -> LockOutcome {
-        throw NotImplemented("LockDecision.decide", ticket: ticket)
+        let settings = input.settings
+        let today = try DayBoundary.day(containing: input.now, dayEnd: settings.dayEnd.value,
+                                        timeZone: input.timeZone)
+
+        if let reason = setupProblem(device: input.device, appsReadable: input.appsReadable, settings: settings) {
+            return LockOutcome(reason: reason)
+        }
+        if SubscriptionLapse.hasEnded(input.subscription, at: input.now) {
+            return LockOutcome(reason: .subscriptionEnded)
+        }
+        if !DayProgress.isCountingDay(today.day, settings: settings) {
+            return LockOutcome(reason: .dayOff, until: today.end)
+        }
+        if let passEnd = runningPassEnd(input.passUses, at: input.now) {
+            return LockOutcome(reason: .passRunning, until: passEnd)
+        }
+        // A record for another day (one the caller read before the day
+        // turned) says nothing about today. Today is still open even if
+        // its record was closed, as when a move west takes the phone back
+        // into a day that already ended: its commits decide, not the close.
+        var record = input.today.flatMap { $0.day == today.day ? $0 : nil } ?? DayRecord(day: today.day)
+        record.close = nil
+        if try DayProgress.isGoalMet(record, settings: settings, timeZone: input.timeZone) {
+            return LockOutcome(reason: .goalMet, until: today.end)
+        }
+        let linked = linkedAccounts(settings)
+        let reason: LockReason = linked.allSatisfy { $0.state == .needsReconnect } ? .reconnect : .goalNotMet
+        return LockOutcome(reason: reason, until: today.end)
+    }
+
+    /// Why this device can't lock at all, or `nil` once it is set up and
+    /// working: picked apps and a linked GitHub account, with Screen Time
+    /// still allowed and the picks still readable. No picks, or no linked
+    /// account, is "not set up"; picks with Screen Time turned off is
+    /// "Screen Time off".
+    public static func setupProblem(device: DeviceSetup, appsReadable: Bool, settings: UserSettings) -> LockReason? {
+        guard device.appSelection != nil, !linkedAccounts(settings).isEmpty else { return .notSetUp }
+        guard device.screenTimeAllowed else { return .screenTimeOff }
+        guard appsReadable else { return .appsUnreadable }
+        return nil
+    }
+
+    /// The accounts linked now: every one not removed.
+    static func linkedAccounts(_ settings: UserSettings) -> [LinkedAccount] {
+        settings.accounts.filter { $0.removedAt == nil }
+    }
+
+    /// When the pass running at `now` ends, or `nil` if none is.
+    static func runningPassEnd(_ uses: [PassUse], at now: Date) -> Date? {
+        uses.filter { $0.startedAt <= now && now < $0.endsAt }.map(\.endsAt).max()
     }
 }

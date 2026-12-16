@@ -122,6 +122,13 @@ bundle exec fastlane beta   # TestFlight
   that changes what they show; every process that writes calls it once after
   opening the store. Until #201 wires it up, nothing does, and widgets reload
   hourly.
+- **The lock** (`ios/Shared/Lock/`, #98). Every entry point calls
+  `LockEnforcer.run`, which closes any day that ended without a close, runs the
+  pure `LockDecision` and puts the shield up or takes it down (apps, categories
+  and websites). It also registers the day-end `DeviceActivity` schedule again
+  when the day end or time zone changed. A device locks only once onboarding
+  finished on it (`LockEnforcer.finishSetup`), and it has picks and a linked
+  GitHub account.
 - **No alert-notification permission is requested.** The app uses only silent
   `content-available: 1` background pushes, which do not require user consent.
 

@@ -82,6 +82,8 @@ final class StoreSource: AppDataSource {
                 if record.recapSeenAt.map({ at < $0 }) ?? true { record.recapSeenAt = at }
             }
         }
+        // A change to settings, picks or the pass can lock or unlock now.
+        _ = try? LockEnforcer.run(.settingsChanged, store: store())
     }
 
     /// Something else changed what a screen meant to save.
@@ -98,7 +100,7 @@ final class StoreSource: AppDataSource {
         // Quiet when they fail: background refresh and the shield's button
         // try again.
         try? await CatchUp.run()
-        _ = try? LockEnforcer.run(.appOpen)
+        _ = try? LockEnforcer.run(.appOpen, store: store())
     }
 
     /// Yields each time the store announces a change, from this process or
