@@ -95,6 +95,10 @@ struct TodayState: Equatable {
     /// The board's highest level before the goal is met.
     static let highestUnmetLevel = 0.78
 
+    /// Where the count and lines rest once the goal is met: 40% up, as on
+    /// the board.
+    static let metTextLevel = 0.4
+
     /// Whether shipping today still adds to a streak: a counting day whose
     /// goal isn't met yet.
     var canStartStreakToday: Bool { phase == .counting && !isGoalMet }
