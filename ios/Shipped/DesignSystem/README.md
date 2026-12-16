@@ -20,11 +20,12 @@ font of their own. It follows the approved design reference and Apple's HIG.
   Reduce Motion alternative.
 - **Parts** (`Shipped/DesignSystem/Components/`): the buttons
   (`.buttonStyle(.shippedPrimary)`, `StackedButtons`), `ShippedList` with
-  `ValueRow` and `DetailRow`, `MessageCard`, `BigCount` and `GoalFill`,
-  `StreakCount`, `HistoryCell`, and the commit-grid mark (`GridMarkView`, or
-  `GridMark.shieldIcon()` for the shield) from SharedKit. Each has previews in
-  light, dark and the largest accessibility size, and `DesignSystemGallery`
-  shows them all on one page in debug builds.
+  `ValueRow` and `DetailRow`, `MessageCard`, `BigCount` and the fill
+  behind it (`FillStageLayout`, which Today draws with, and
+  `GoalFill.fraction`), `StreakCount`, `HistoryCell`, and the commit-grid
+  mark (`GridMarkView`, or `GridMark.shieldIcon()` for the shield) from
+  SharedKit. Each has previews in light, dark and the largest accessibility
+  size, and `DesignSystemGallery` shows them all on one page in debug builds.
 - **The dot field** (`Shipped/DesignSystem/DotField/`, #107): the
   onboarding's dots. See [DotField/README.md](DotField/README.md).
 - `ShippedTests/DesignSystem/` checks every text colour against its
