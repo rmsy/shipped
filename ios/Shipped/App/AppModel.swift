@@ -123,7 +123,11 @@ final class AppModel {
         today = record
         todayCount = record.flatMap { try? DayProgress.counted($0, settings: settings) }
         isGoalMet = record.flatMap { try? DayProgress.isGoalMet($0, settings: settings) }
-        streak = interval.flatMap { try? Streaks.current(days: days, today: $0.day) }
+        streak = interval.map { interval in
+            Streaks.summary(days: days, today: interval.day, todayMet: isGoalMet == true,
+                            countingDays: settings.countingDays.value,
+                            endedSeen: snapshot.syncedMarkers.streakEndedSeen.value).current?.length ?? 0
+        }
         pass = try? PassRules.availability(uses: snapshot.passUses, now: now,
                                            dayEnd: settings.dayEnd.value, timeZone: timeZone)
     }
