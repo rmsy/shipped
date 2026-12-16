@@ -119,11 +119,19 @@ audit sees only what is on screen, and it can't judge whether VoiceOver
 reads a screen in a sensible order or says something useful: check that by
 hand.
 
-To audit one scene, name it when running the UI tests:
+It takes minutes, so it isn't part of every pull request's checks: the
+`uitest` lane skips it, and the `audit` lane runs it and its own tests. A
+pull request that adds or changes a screen runs it for its scenes before it
+is marked ready (CLAUDE.md, "Verify"). Name the scenes, or leave them out to
+audit every scene, as the final audit (#58) does:
 
 ```sh
-TEST_RUNNER_AUDIT_SCENE=today bundle exec fastlane uitest
+TEST_RUNNER_AUDIT_SCENES="today share" bundle exec fastlane audit
 ```
+
+In CI, the same runs on demand on any branch: run the CI workflow by hand
+(`workflow_dispatch`) with the scenes as its `scenes` input. It runs only the
+`ios (audit)` job.
 
 Each failure names the scene, the audit type and the element, by its
 accessibility identifier or, when it has none, its label. Fix it when you

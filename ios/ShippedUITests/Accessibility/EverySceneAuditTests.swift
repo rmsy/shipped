@@ -9,8 +9,9 @@ import XCTest
 /// <name>`. A scene that still shows its `ScreenStub` is skipped, so a
 /// screen is audited from the pull request that builds it.
 ///
-/// To audit one scene, set `TEST_RUNNER_AUDIT_SCENE=<name>` when running the
-/// UI tests; the runner sees it as `AUDIT_SCENE`.
+/// It runs on demand, in the `audit` lane, not with every pull request's UI
+/// tests. To audit some scenes only, name them in `TEST_RUNNER_AUDIT_SCENES`
+/// ("today share"); the runner sees it as `AUDIT_SCENES`.
 final class EverySceneAuditTests: XCTestCase {
     private static let textSizes = [
         "UICTContentSizeCategoryL",
@@ -25,14 +26,16 @@ final class EverySceneAuditTests: XCTestCase {
     @MainActor
     func testEverySceneAtTheDefaultAndLargestTextSizes() {
         assertExemptionsAreComplete()
-        let only = ProcessInfo.processInfo.environment["AUDIT_SCENE"].flatMap { $0.isEmpty ? nil : $0 }
+        let only = Set((ProcessInfo.processInfo.environment["AUDIT_SCENES"] ?? "")
+            .split(whereSeparator: { $0 == " " || $0 == "," }).map(String.init))
         let started = Date()
 
         var pairs = manifest()
         XCTAssertFalse(pairs.isEmpty, "The scene list names no scenes.")
-        if let only {
-            pairs = pairs.filter { $0.scene == only }
-            XCTAssertFalse(pairs.isEmpty, "No scene is named “\(only)”.")
+        if !only.isEmpty {
+            let unknown = only.subtracting(pairs.map(\.scene))
+            XCTAssertTrue(unknown.isEmpty, "No scene is named \(unknown.sorted().joined(separator: ", ")).")
+            pairs = pairs.filter { only.contains($0.scene) }
         }
 
         var audited: [String] = []

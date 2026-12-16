@@ -4,6 +4,15 @@ on:
   pull_request:
   push:
     branches: [main]
+  # The accessibility audit (#193), on demand and nothing else: a pull request
+  # that adds or changes a screen runs it on its branch for its scenes before
+  # it is marked ready. See "Accessibility audit" in ios/README.md.
+  workflow_dispatch:
+    inputs:
+      scenes:
+        description: Scenes to audit, by their SceneRegistry names, separated by spaces. Empty audits every scene.
+        type: string
+        default: ""
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -38,6 +47,10 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: |
+          if [ "$EVENT" = workflow_dispatch ]; then
+            printf 'node=none\nios=true\n' | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ "$EVENT" != pull_request ]; then
             printf 'node=full\nios=true\n' | tee -a "$GITHUB_OUTPUT"
             exit 0
@@ -93,7 +106,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [test, uitest]
+        # The audit runs alone, when it is asked for.
+        lane: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["audit"]' || '["test", "uitest"]') }}
     defaults:
       run:
         working-directory: ios
@@ -187,3 +201,6 @@ jobs:
       - run: bundle exec fastlane ${{ matrix.lane }} without_building:true
         env:
           SIMSLIM_BOOT_TIMEOUT: 15m
+          # xcodebuild hands TEST_RUNNER_ variables to the UI tests, without
+          # the prefix. Only the audit lane reads it.
+          TEST_RUNNER_AUDIT_SCENES: ${{ inputs.scenes }}

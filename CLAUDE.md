@@ -75,6 +75,7 @@ xcodegen                    # generate Shipped.xcodeproj from project.yml
 bundle exec fastlane match development
 bundle exec fastlane test   # build the app, run SharedKitTests and ShippedTests on this checkout's simulator
 bundle exec fastlane uitest # run ShippedUITests, with the StoreKit test file, on that simulator
+bundle exec fastlane audit  # the accessibility audit; TEST_RUNNER_AUDIT_SCENES="today share" for some scenes
 bundle exec fastlane build_for_testing # build for both lanes; then add without_building:true to a lane, as CI does
 bundle exec fastlane beta   # TestFlight
 ```
@@ -177,10 +178,20 @@ For every ticket, in order:
      change has UI or UI tests.
    - Anything visible: run the app in this worktree's simulator and look at it.
    - Accessibility: a pull request that adds or changes a screen passes the
-     accessibility audit for its scenes (`EverySceneAuditTests`, in `pnpm ios:uitest`)
-     before it merges. Its description says how each screen reads with VoiceOver and
-     that it was looked at at the largest text size. A new exemption needs a reason
-     and an issue (see "Accessibility audit" in `ios/README.md`).
+     accessibility audit for its scenes before it is marked ready. The audit isn't
+     part of the pull request's checks: run it on your branch, naming the scenes
+     your change adds or touches (their `SceneRegistry` names), and mark the pull
+     request ready only once its `ios (audit)` job passes. From a cloud session:
+     ```bash
+     gh api -X POST repos/rmsy/shipped/actions/workflows/ci.yml/dispatches \
+       -f ref=<branch> -f 'inputs[scenes]=today share'
+     gh api 'repos/rmsy/shipped/actions/workflows/ci.yml/runs?event=workflow_dispatch&branch=<branch>&per_page=1'
+     ```
+     The run also shows in the pull request's checks. On a Mac,
+     `TEST_RUNNER_AUDIT_SCENES="today share" bundle exec fastlane audit` does the
+     same. The pull request's description says how each screen reads with VoiceOver
+     and that it was looked at at the largest text size. A new exemption needs a
+     reason and an issue (see "Accessibility audit" in `ios/README.md`).
    - If a change depends on real Screen Time shielding and couldn't be checked on a
      device, say so in the pull request.
 5. **Simplify**: run `/simplify` on the diff, then verify again. Skip it for a tiny
