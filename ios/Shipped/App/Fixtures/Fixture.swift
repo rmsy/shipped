@@ -87,13 +87,6 @@ struct FixtureCalendar {
         }
         return key
     }
-
-    func weekday(daysBeforeToday: Int) -> Weekday {
-        // Calendar's weekday: 1 is Sunday.
-        let index = calendar.component(.weekday, from: date(daysBeforeToday: daysBeforeToday, hour: 12))
-        let order: [Weekday] = [.sunday, .monday, .tuesday, .wednesday, .thursday, .friday, .saturday]
-        return order[index - 1]
-    }
 }
 
 private struct FixtureBuilder {
@@ -262,7 +255,7 @@ private struct FixtureBuilder {
     /// in a lapsed subscription.
     private func history(missed: Set<Int>, lapsed: ClosedRange<Int>? = nil, days: Int = 40) -> [DayRecord] {
         (1...days).reversed().map { ago in
-            let counting = CountingDays.weekdays.days.contains(calendar.weekday(daysBeforeToday: ago))
+            let counting = CountingDays.weekdays.days.contains(calendar.day(daysBeforeToday: ago).weekday)
             let kind: DayKind = lapsed?.contains(ago) == true ? .lapsed : (counting ? .counting : .dayOff)
             let shipped = kind == .counting ? (missed.contains(ago) ? 2 : 5 + ago % 3) : 0
             let dayCommits = commits(daysBeforeToday: ago, count: shipped, account: Self.mona)
