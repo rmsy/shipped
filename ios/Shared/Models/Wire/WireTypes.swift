@@ -56,7 +56,8 @@ public struct WireCommit: Codable, Equatable, Sendable {
     public var weight: Int
     public var squash: Bool
     public var accounts: [GitHubUserID]
-    /// Of `accounts`, those that only co-authored it; left out when none.
+    /// Of `accounts`, those that only co-authored it. The Worker always
+    /// sends it; `nil` when a sender from before the field left it out.
     public var coAuthors: [GitHubUserID]?
     /// The first line of the commit message: in the push only, never in
     /// the log.

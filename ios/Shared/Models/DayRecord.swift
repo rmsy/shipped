@@ -22,9 +22,10 @@ public struct CommitRecord: Codable, Equatable, Sendable {
     public var accounts: [GitHubUserID]
     /// Of `accounts`, those named only in a Co-authored-by line: not its
     /// author, nor the pull request's author for a squash. They stop
-    /// counting when co-authored commits are turned off. An account the
-    /// commit's author or squash names in any version of it is not one.
-    public var coAuthors: [GitHubUserID]
+    /// counting when co-authored commits are turned off. `nil` when it
+    /// isn't known, from a sender or app before the field existed: then
+    /// every account counts as an author.
+    public var coAuthors: [GitHubUserID]?
     /// When GitHub received the push that first brought it, on any branch.
     public var receivedAt: Date
     /// When GitHub received the push that brought it to the default branch.
@@ -38,7 +39,7 @@ public struct CommitRecord: Codable, Equatable, Sendable {
     public var unknown = UnknownFields()
 
     public init(id: CommitID, repo: String, branch: String, defaultBranch: String,
-                accounts: [GitHubUserID], coAuthors: [GitHubUserID] = [], receivedAt: Date,
+                accounts: [GitHubUserID], coAuthors: [GitHubUserID]? = nil, receivedAt: Date,
                 landedAt: Date? = nil, weight: Int = 1, isSquash: Bool = false, messageLine: String? = nil) {
         self.id = id
         self.repo = repo
@@ -65,7 +66,7 @@ public struct CommitRecord: Codable, Equatable, Sendable {
         branch = try c.decode(String.self, forKey: .branch)
         defaultBranch = try c.decode(String.self, forKey: .defaultBranch)
         accounts = try c.decode([GitHubUserID].self, forKey: .accounts)
-        coAuthors = try c.decodeIfPresent([GitHubUserID].self, forKey: .coAuthors) ?? []
+        coAuthors = try c.decodeIfPresent([GitHubUserID].self, forKey: .coAuthors)
         receivedAt = try c.decode(Date.self, forKey: .receivedAt)
         landedAt = try c.decodeIfPresent(Date.self, forKey: .landedAt)
         weight = try c.decode(Int.self, forKey: .weight)
@@ -82,7 +83,7 @@ public struct CommitRecord: Codable, Equatable, Sendable {
         try c.encode(branch, forKey: .branch)
         try c.encode(defaultBranch, forKey: .defaultBranch)
         try c.encode(accounts, forKey: .accounts)
-        if !coAuthors.isEmpty { try c.encode(coAuthors, forKey: .coAuthors) }
+        try c.encodeIfPresent(coAuthors, forKey: .coAuthors)
         try c.encode(receivedAt, forKey: .receivedAt)
         try c.encodeIfPresent(landedAt, forKey: .landedAt)
         try c.encode(weight, forKey: .weight)
