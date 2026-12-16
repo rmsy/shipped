@@ -34,20 +34,39 @@ SCHEME = "Shipped"
 
 # Builds and tests a scheme on a simulator, unsigned, so it needs no
 # provisioning profiles. Every checkout tests on its own simulator
-# (scripts/ios-sim.sh), so runs in separate worktrees don't share a device.
-# CI has no such simulator and names its destination in
-# `SHIPPED_TEST_DESTINATION`. `sh` runs from the fastlane/ subdir, so paths
-# are one level up.
-def xcodebuild_test(scheme)
-  destination = ENV["SHIPPED_TEST_DESTINATION"] ||
-                "platform=iOS Simulator,id=#{sh('../../scripts/ios-sim.sh', log: false).lines.last.strip}"
+# (scripts/ios-sim.sh), so runs in separate worktrees don't share a device;
+# CI makes one the same way. `SHIPPED_TEST_DESTINATION`, when set, names
+# another. `sh` runs from the fastlane/ subdir, so paths are one level up.
+#
+# `action` is `test`, `build-for-testing` or `test-without-building`: CI
+# builds once and then runs each scheme's tests off that build. The build
+# names no simulator, so it neither waits for one nor for its runtime to
+# mount, which on a fresh CI runner takes minutes; it builds for this Mac's
+# architecture, which is the simulator's.
+def xcodebuild_test(scheme, action: "test")
+  destination =
+    if action == "build-for-testing"
+      "generic/platform=iOS Simulator"
+    else
+      ENV["SHIPPED_TEST_DESTINATION"] ||
+        "platform=iOS Simulator,id=#{sh('../../scripts/ios-sim.sh', log: false).lines.last.strip}"
+    end
+  settings = "CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=''"
+  settings += " ARCHS=#{`uname -m`.strip}" if action == "build-for-testing"
+  # CI reads no index, and building one slows every compile.
+  settings += " COMPILER_INDEX_STORE_ENABLE=NO" if is_ci
   sh(
-    "xcodebuild test " \
+    "xcodebuild #{action} " \
     "-project ../#{XCODE_PROJECT} " \
     "-scheme #{scheme} " \
     "-destination '#{destination}' " \
-    "CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=''",
+    "#{settings}",
   )
+end
+
+# Without building, a lane runs its tests off the last `build_for_testing`.
+def test_action(options)
+  options[:without_building] ? "test-without-building" : "test"
 end
 
 # App Store Connect API key — bypasses spaceship's interactive 2FA, which
@@ -109,8 +128,16 @@ platform :ios do
     end
   end
 
+  desc "Build the app, every extension and every test bundle, for both test lanes."
+  desc "Then `test without_building:true` and `uitest without_building:true` run off it."
+  lane :build_for_testing do
+    # The second scheme adds only the UI test bundle; the rest is up to date.
+    [SCHEME, "ShippedUITests"].each { |scheme| xcodebuild_test(scheme, action: "build-for-testing") }
+  end
+
   desc "Build the app and every extension, then run SharedKitTests and ShippedTests."
-  lane :test do
+  desc "Pass without_building:true to run them off the last build_for_testing."
+  lane :test do |options|
     # fastlane 2.232.2 `scan` crashes under Xcode 26.3+ because simctl's runtime
     # version reporting format changed (runtime family "iOS 26.3" vs precise
     # "26.3.1"). Tracked by fastlane PR #29951 — not released yet. When a
@@ -119,12 +146,13 @@ platform :ios do
     # Testing the Shipped scheme builds the app with all its extensions, so
     # app-target-only compile errors surface here rather than when the human
     # opens Xcode, then runs both unit test bundles.
-    xcodebuild_test(SCHEME)
+    xcodebuild_test(SCHEME, action: test_action(options))
   end
 
   desc "Run ShippedUITests, with the StoreKit test file."
-  lane :uitest do
-    xcodebuild_test("ShippedUITests")
+  desc "Pass without_building:true to run them off the last build_for_testing."
+  lane :uitest do |options|
+    xcodebuild_test("ShippedUITests", action: test_action(options))
   end
 
   desc "Build Release, signed for the App Store, and upload it to TestFlight."

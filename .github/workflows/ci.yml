@@ -73,7 +73,9 @@ jobs:
 
   # The unit tests (`test`) and the UI tests (`uitest`) run as two jobs side
   # by side, so a slow or stuck UI test neither holds up nor hides the unit
-  # test result.
+  # test result. Each builds off the DerivedData cache, which leaves little
+  # to compile, so sharing one build between them would save less than
+  # running them one after the other would cost.
   ios:
     needs: changes
     if: needs.changes.outputs.ios == 'true'
@@ -84,7 +86,8 @@ jobs:
     # runs the iOS that this Xcode's SDK targets. To bump it, pick a version
     # from the Xcode table in actions/runner-images,
     # images/macos/macos-15-arm64-Readme.md, whose iOS runtime that README
-    # lists with an iPhone 16 under Installed Simulators.
+    # lists under Installed Simulators. The lanes make their own iPhone 17
+    # (scripts/ios-sim.sh), so that runtime must support one.
     env:
       XCODE_VERSION: "26.3.0"
     strategy:
@@ -101,58 +104,86 @@ jobs:
         with:
           xcode-version: ${{ env.XCODE_VERSION }}
 
+      # On a fresh runner the simulator runtime's disk image takes a minute
+      # or more to mount (simdiskimaged), on first use. Start that now, so it
+      # runs alongside the setup and the build, which names no simulator.
+      - run: xcrun simctl list runtimes > /dev/null 2>&1 &
+
+      # Spotlight indexes the checkout and DerivedData as they are written,
+      # on a runner with three cores.
+      - run: sudo mdutil -a -i off
+
       - uses: ruby/setup-ruby@v1
         with:
           working-directory: ios
           bundler-cache: true
 
-      # Swift packages (Firebase, Sentry and what they pull in) take about two
-      # minutes to fetch from scratch. Package.resolved is not committed, so
-      # the key is project.yml, which pins every package; an older cache still
-      # saves part of the download when it changes.
-      - uses: actions/cache@v6
+      # DerivedData: the Swift packages and what Xcode built from them, which
+      # is most of the compile (Firebase, Sentry and RevenueCat build from
+      # source). Package.resolved is not committed, so the key is project.yml,
+      # which pins every package, the Fastfile, which sets how it builds, and
+      # the Xcode that built it. A fresh checkout gives every file of ours a
+      # new time, so our own code always compiles again; the packages'
+      # checkouts come back with their old times, so Xcode keeps what it built
+      # from them.
+      - id: xcode
+        run: echo "version=$(xcodebuild -version | paste -sd- - | tr -c 'A-Za-z0-9.-' _)" >> "$GITHUB_OUTPUT"
+      - id: deriveddata
+        uses: actions/cache/restore@v6
         with:
-          path: ~/Library/Developer/Xcode/DerivedData/Shipped-*/SourcePackages
-          key: spm-${{ runner.os }}-${{ hashFiles('ios/project.yml') }}
-          restore-keys: spm-${{ runner.os }}-
+          path: |
+            ~/Library/Developer/Xcode/DerivedData
+            !~/Library/Developer/Xcode/DerivedData/*/Logs
+            !~/Library/Developer/Xcode/DerivedData/*/Index.noindex
+          key: deriveddata-${{ runner.os }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('ios/project.yml', 'ios/fastlane/Fastfile') }}
+          restore-keys: deriveddata-${{ runner.os }}-${{ steps.xcode.outputs.version }}-
 
-      - run: brew install xcodegen
+      # simslim: the lanes' simulator comes from scripts/ios-sim.sh, slimmed.
+      - run: brew install xcodegen mobai-app/tap/simslim
       - run: xcodegen
+      # Both lanes build both schemes, so the cache either one saves has
+      # everything the other needs.
+      - run: bundle exec fastlane build_for_testing
+
+      # Saved from main only, and as soon as the build is done, so a failing
+      # test or the next merge cancelling the run doesn't lose it. A pull
+      # request's own cache would serve only that pull request, and the
+      # repository's 10 GB would soon evict main's. The two lanes save the
+      # same key; whichever comes second is turned away.
+      - if: github.event_name == 'push' && steps.deriveddata.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/Library/Developer/Xcode/DerivedData
+            !~/Library/Developer/Xcode/DerivedData/*/Logs
+            !~/Library/Developer/Xcode/DerivedData/*/Index.noindex
+          key: ${{ steps.deriveddata.outputs.cache-primary-key }}
+
       # Some runners start with no simulators registered (actions/runner-images
       # #13228), and on any runner the runtime's disk image can take a minute
-      # or more to mount. xcodebuild waits just 60 s for a destination by name
-      # and then fails (#190). So wait here for the runtime, use its iPhone 16
-      # or create one, and test on that simulator by its UDID. It isn't booted
-      # here: booting early slows the whole job (#165).
-      - name: Find or create the simulator
+      # or more to mount. xcodebuild waits just 60 s for a destination and
+      # then fails (#190). So wait here, after the build, for the pinned
+      # Xcode's runtime before the lane makes its simulator.
+      - name: Wait for the simulator runtime
         run: |
-          name="iPhone 16"
           os=$(xcrun --sdk iphonesimulator --show-sdk-version)
           runtime="com.apple.CoreSimulator.SimRuntime.iOS-${os//./-}"
-          fail() {
-            xcrun simctl list runtimes
-            xcrun simctl list devices
-            echo "::error::$1"
-            exit 1
-          }
           until xcrun simctl list -j runtimes available |
             jq -e --arg id "$runtime" 'any(.runtimes[]; .identifier == $id)' > /dev/null; do
             if [ "$SECONDS" -ge 300 ]; then
-              fail "No iOS $os runtime after ${SECONDS} s."
+              xcrun simctl list runtimes
+              echo "::error::No iOS $os runtime after ${SECONDS} s."
+              exit 1
             fi
             sleep 5
           done
           echo "iOS $os runtime available after ${SECONDS} s."
-          udid=$(xcrun simctl list -j devices available |
-            jq -r --arg id "$runtime" --arg name "$name" \
-              'first(.devices[$id] // [] | .[] | select(.name == $name) | .udid) // empty')
-          if [ -z "$udid" ]; then
-            echo "No $name on iOS $os, so creating one."
-            udid=$(xcrun simctl create "$name" \
-              "com.apple.CoreSimulator.SimDeviceType.${name// /-}" "$runtime") ||
-              fail "Couldn't create $name on iOS $os."
-          fi
-          echo "Testing on $name, iOS $os, $udid."
-          echo "SHIPPED_TEST_DESTINATION=platform=iOS Simulator,id=$udid" >> "$GITHUB_ENV"
 
-      - run: bundle exec fastlane ${{ matrix.lane }}
+      # The lane makes its simulator with scripts/ios-sim.sh, as on a Mac,
+      # and simslim turns off the background services the tests don't use.
+      # Stock, the simulator fills the runner's 7 GB, and installing and
+      # launching the app took minutes; slimmed, seconds. Slimming boots
+      # the simulator once, which on a busy runner can take a while.
+      - run: bundle exec fastlane ${{ matrix.lane }} without_building:true
+        env:
+          SIMSLIM_BOOT_TIMEOUT: 15m

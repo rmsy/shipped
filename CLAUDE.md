@@ -75,6 +75,7 @@ xcodegen                    # generate Shipped.xcodeproj from project.yml
 bundle exec fastlane match development
 bundle exec fastlane test   # build the app, run SharedKitTests and ShippedTests on this checkout's simulator
 bundle exec fastlane uitest # run ShippedUITests, with the StoreKit test file, on that simulator
+bundle exec fastlane build_for_testing # build for both lanes; then add without_building:true to a lane, as CI does
 bundle exec fastlane beta   # TestFlight
 ```
 
@@ -248,11 +249,11 @@ an open pull request doesn't block the next one. The primary checkout stays on
 - **simslim** keeps those simulators light enough to run several at once. When it is
   installed (`brew install mobai-app/tap/simslim`), `scripts/ios-sim.sh` slims each
   new simulator with the profile in `ios/simslim.json`, which keeps Screen Time
-  (`family`) and push (`com.apple.apsd`) running. If a test needs a service the
-  profile turns off, `simslim enable <udid> <category>` turns it back on for that
-  boot; add it to the profile only if every ticket needs it. If simslim still can't
-  fit the simulators Isaac needs, the next thing to try is attrapp
-  (github.com/everlof/attrapp).
+  (`family`) and push (`com.apple.apsd`) running. CI's iOS jobs make and slim theirs
+  the same way. If a test needs a service the profile turns off, `simslim enable
+  <udid> <category>` turns it back on for that boot; add it to the profile only if
+  every ticket needs it. If simslim still can't fit the simulators Isaac needs, the
+  next thing to try is attrapp (github.com/everlof/attrapp).
 - **Shared, so one session at a time**: the Simulator app's window (clicking through
   UI) and Isaac's phone. Screen Time shielding only works on a real device. Ask Isaac
   before using either.

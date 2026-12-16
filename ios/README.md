@@ -85,7 +85,17 @@ bundle exec fastlane uitest   # runs ShippedUITests
 ```
 
 Both run on this checkout's own simulator (`scripts/ios-sim.sh`), or on
-`SHIPPED_TEST_DESTINATION` when it is set, as CI does.
+`SHIPPED_TEST_DESTINATION` when it is set. CI makes its simulator with the
+same script and slims it with simslim.
+
+CI builds first, so it can cache what it built, and then tests without
+building:
+
+```sh
+bundle exec fastlane build_for_testing           # the app and every test bundle
+bundle exec fastlane test without_building:true  # then a lane, with no build
+bundle exec fastlane uitest without_building:true
+```
 
 | Target           | What it tests                                       | Scheme           |
 | ---------------- | --------------------------------------------------- | ---------------- |
