@@ -8,9 +8,8 @@ enum HistoryText {
     /// "Thursday, December 17", or without the weekday "December 14", in
     /// the user's locale.
     static func date(_ key: DayKey, timeZone: TimeZone, locale: Locale, weekday: Bool = true) -> String {
-        guard let date = HistoryCalendar.date(of: key, in: timeZone) else { return key.rawValue }
         let style = Date.FormatStyle(locale: locale, timeZone: timeZone).month(.wide).day()
-        return date.formatted(weekday ? style.weekday(.wide) : style)
+        return key.noon(in: timeZone).formatted(weekday ? style.weekday(.wide) : style)
     }
 
     static var today: String {

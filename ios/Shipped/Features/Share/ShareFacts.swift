@@ -162,14 +162,3 @@ extension ShareFacts.Year.Cell {
         return count >= goal
     }
 }
-
-/// Where a day key, which names a date, meets a `Date`. Whole-day
-/// arithmetic on keys is `DayKey`'s own (`DayMath.swift`).
-enum ShareDayMath {
-    /// Noon on `key` in `timeZone`, for showing the date.
-    static func date(of key: DayKey, in timeZone: TimeZone) -> Date? {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        return calendar.date(from: DateComponents(year: key.year, month: key.month, day: key.day, hour: 12))
-    }
-}

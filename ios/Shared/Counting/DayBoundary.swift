@@ -80,13 +80,21 @@ public enum DayBoundary {
     /// date, in `timeZone`.
     private static func start(ofDayNumber dayNumber: Int, dayEnd: DayEnd, timeZone: TimeZone) throws -> Date {
         _ = try key(dayNumber)
-        // The day end's wall-clock time, as if the zone were UTC.
-        let wall = Double(dayNumber) * secondsPerDay + Double(dayEnd.minutesAfterMidnight * 60)
+        return time(minutesAfterMidnight: dayEnd.minutesAfterMidnight, onDayNumber: dayNumber, timeZone: timeZone)
+    }
+
+    /// The moment the clock in `timeZone` shows `minutes` after midnight on
+    /// the date numbered `dayNumber`. A time the clock skips happens at the
+    /// jump; a time it shows twice, the first time.
+    fileprivate static func time(minutesAfterMidnight minutes: Int, onDayNumber dayNumber: Int,
+                                 timeZone: TimeZone) -> Date {
+        // The wall-clock time, as if the zone were UTC.
+        let wall = Double(dayNumber) * secondsPerDay + Double(minutes * 60)
         func offset(_ seconds: Double) -> Int {
             timeZone.secondsFromGMT(for: Date(timeIntervalSince1970: seconds))
         }
         // The zone's offsets a day either side cover any change near the
-        // day end.
+        // time.
         let before = offset(wall - secondsPerDay)
         let after = offset(wall + secondsPerDay)
         let candidates = Set([before, after])
@@ -96,7 +104,7 @@ public enum DayBoundary {
             // Shown twice when there are two: take the first.
             return Date(timeIntervalSince1970: first)
         }
-        // Skipped: the clock jumps over the day end. It happens at the jump,
+        // Skipped: the clock jumps over the time. It happens at the jump,
         // the first second that has the later offset.
         // The offset went up, so this is earlier than `high`.
         var low = wall - Double(after)
@@ -106,5 +114,16 @@ public enum DayBoundary {
             if offset(middle) == after { high = middle } else { low = middle }
         }
         return Date(timeIntervalSince1970: high)
+    }
+}
+
+extension DayKey {
+    /// Noon on this date in `timeZone`, the moment to format when showing
+    /// the date: a day that runs past midnight is still named by the date it
+    /// started on, and noon is clear of the midnight some zones skip. On a
+    /// date a zone skips whole (Samoa's December 30, 2011), the moment the
+    /// clock jumped over it.
+    public func noon(in timeZone: TimeZone) -> Date {
+        DayBoundary.time(minutesAfterMidnight: 12 * 60, onDayNumber: dayNumber, timeZone: timeZone)
     }
 }

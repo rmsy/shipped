@@ -56,13 +56,10 @@ enum TodayDate {
         return style
     }
 
-    /// Noon on Shipped's day, so a day that runs past midnight is still
-    /// named by the date it started on; now when the day isn't known.
+    /// The moment to format: noon on the day, or now when the day isn't
+    /// known.
     private static func date(_ day: DayKey?, now: Date, timeZone: TimeZone) -> Date {
-        guard let day else { return now }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        return calendar.date(from: DateComponents(year: day.year, month: day.month, day: day.day, hour: 12)) ?? now
+        day?.noon(in: timeZone) ?? now
     }
 }
 

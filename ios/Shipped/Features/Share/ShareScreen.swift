@@ -141,8 +141,9 @@ private struct ShareContent: View {
         case .streak:
             return Text("Streak", tableName: "Share", comment: "Share: picks the streak art.")
         case .day:
-            if let day = facts.day, !day.isToday, let date = ShareDayMath.date(of: day.day, in: timeZone) {
-                return Text(date, format: Date.FormatStyle(timeZone: timeZone).month(.abbreviated).day())
+            if let day = facts.day, !day.isToday {
+                return Text(day.day.noon(in: timeZone),
+                            format: Date.FormatStyle(timeZone: timeZone).month(.abbreviated).day())
             }
             return Text("Today", tableName: "Share", comment: "Share: picks the art for today.")
         case .year:

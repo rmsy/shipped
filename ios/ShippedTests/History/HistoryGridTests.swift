@@ -198,7 +198,7 @@ final class HistoryGridTests: XCTestCase {
     private func record(daysAgo: Int, count: Int, goal: Int = 5, kind: DayKind = .counting) -> DayRecord {
         let day = key(daysAgo: daysAgo)
         guard daysAgo > 0 else { return DayRecord(day: day) }
-        let closedAt = HistoryCalendar.date(of: day, in: .gmt)!.addingTimeInterval(16 * 3600)
+        let closedAt = day.noon(in: .gmt).addingTimeInterval(16 * 3600)
         return DayRecord(day: day, close: DayClose(goal: goal, counted: count, kind: kind, closedAt: closedAt))
     }
 
