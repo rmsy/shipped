@@ -1,0 +1,67 @@
+{
+  "action": "member_removed",
+  "membership": {
+    "url": "https://api.github.com/orgs/octo-org/memberships/octo-shipper",
+    "state": "pending",
+    "role": "member",
+    "organization_url": "https://api.github.com/orgs/octo-org",
+    "user": {
+      "login": "octo-shipper",
+      "id": 5550001,
+      "node_id": "MDQ6VXNlcjU1NTAwMDE=",
+      "avatar_url": "https://avatars.githubusercontent.com/u/5550001?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/octo-shipper",
+      "html_url": "https://github.com/octo-shipper",
+      "followers_url": "https://api.github.com/users/octo-shipper/followers",
+      "following_url": "https://api.github.com/users/octo-shipper/following{/other_user}",
+      "gists_url": "https://api.github.com/users/octo-shipper/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/octo-shipper/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/octo-shipper/subscriptions",
+      "organizations_url": "https://api.github.com/users/octo-shipper/orgs",
+      "repos_url": "https://api.github.com/users/octo-shipper/repos",
+      "events_url": "https://api.github.com/users/octo-shipper/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/octo-shipper/received_events",
+      "type": "User",
+      "site_admin": false
+    }
+  },
+  "organization": {
+    "login": "octo-org",
+    "id": 6660001,
+    "node_id": "MDEyOk9yZ2FuaXphdGlvbjY2NjAwMDE=",
+    "url": "https://api.github.com/orgs/octo-org",
+    "repos_url": "https://api.github.com/orgs/octo-org/repos",
+    "events_url": "https://api.github.com/orgs/octo-org/events",
+    "hooks_url": "https://api.github.com/orgs/octo-org/hooks",
+    "issues_url": "https://api.github.com/orgs/octo-org/issues",
+    "members_url": "https://api.github.com/orgs/octo-org/members{/member}",
+    "public_members_url": "https://api.github.com/orgs/octo-org/public_members{/member}",
+    "avatar_url": "https://avatars.githubusercontent.com/u/6660001?v=4",
+    "description": ""
+  },
+  "sender": {
+    "login": "org-admin",
+    "id": 5550003,
+    "node_id": "MDQ6VXNlcjU1NTAwMDM=",
+    "avatar_url": "https://avatars.githubusercontent.com/u/5550003?v=4",
+    "gravatar_id": "",
+    "url": "https://api.github.com/users/org-admin",
+    "html_url": "https://github.com/org-admin",
+    "followers_url": "https://api.github.com/users/org-admin/followers",
+    "following_url": "https://api.github.com/users/org-admin/following{/other_user}",
+    "gists_url": "https://api.github.com/users/org-admin/gists{/gist_id}",
+    "starred_url": "https://api.github.com/users/org-admin/starred{/owner}{/repo}",
+    "subscriptions_url": "https://api.github.com/users/org-admin/subscriptions",
+    "organizations_url": "https://api.github.com/users/org-admin/orgs",
+    "repos_url": "https://api.github.com/users/org-admin/repos",
+    "events_url": "https://api.github.com/users/org-admin/events{/privacy}",
+    "received_events_url": "https://api.github.com/users/org-admin/received_events",
+    "type": "User",
+    "site_admin": false
+  },
+  "installation": {
+    "id": 70000011,
+    "node_id": "MDIzOkludGVncmF0aW9uSW5zdGFsbGF0aW9uNzAwMDAwMTE="
+  }
+}

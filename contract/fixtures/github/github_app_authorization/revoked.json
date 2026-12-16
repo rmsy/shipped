@@ -1,0 +1,23 @@
+{
+  "action": "revoked",
+  "sender": {
+    "login": "octo-shipper",
+    "id": 5550001,
+    "node_id": "MDQ6VXNlcjU1NTAwMDE=",
+    "avatar_url": "https://avatars.githubusercontent.com/u/5550001?v=4",
+    "gravatar_id": "",
+    "url": "https://api.github.com/users/octo-shipper",
+    "html_url": "https://github.com/octo-shipper",
+    "followers_url": "https://api.github.com/users/octo-shipper/followers",
+    "following_url": "https://api.github.com/users/octo-shipper/following{/other_user}",
+    "gists_url": "https://api.github.com/users/octo-shipper/gists{/gist_id}",
+    "starred_url": "https://api.github.com/users/octo-shipper/starred{/owner}{/repo}",
+    "subscriptions_url": "https://api.github.com/users/octo-shipper/subscriptions",
+    "organizations_url": "https://api.github.com/users/octo-shipper/orgs",
+    "repos_url": "https://api.github.com/users/octo-shipper/repos",
+    "events_url": "https://api.github.com/users/octo-shipper/events{/privacy}",
+    "received_events_url": "https://api.github.com/users/octo-shipper/received_events",
+    "type": "User",
+    "site_admin": false
+  }
+}
