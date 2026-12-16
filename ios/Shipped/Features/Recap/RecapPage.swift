@@ -179,8 +179,6 @@ private struct CountUp: View {
 private struct RecapLineView: View {
     let line: RecapLine
 
-    @Environment(\.colorSchemeContrast) private var contrast
-
     private static let styles: [ShippedTextStyle] = [.title3, .emphasis, .title2, .emphasis, .title]
     private static let indents: [CGFloat] = [0, Spacing.xl, Spacing.s, Spacing.l, Spacing.xs]
 
@@ -195,7 +193,6 @@ private struct RecapLineView: View {
             }
             main
                 .shippedFont(Self.styles[pick % Self.styles.count])
-                .opacity(contrast == .increased ? 1 : 0.6 + 0.4 * Double(pick % 5) / 4)
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.leading, Self.indents[pick % Self.indents.count])

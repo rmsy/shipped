@@ -207,7 +207,10 @@ private struct ProgressPips: View {
                     .opacity(page <= current ? 1 : (contrast == .increased ? 0.45 : 0.25))
             }
         }
-        .frame(maxWidth: .infinity)
+        // As tall as a hit target, so the element VoiceOver lands on is
+        // big enough to find.
+        .frame(maxWidth: .infinity, minHeight: Size.minimumHitTarget)
+        .contentShape(Rectangle())
         .shippedAnimation(Motion.fade, value: current)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Page \(current + 1) of \(count)", tableName: "Recap",

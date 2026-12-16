@@ -44,6 +44,13 @@ enum AuditExemptions {
             issue: 210
         ),
 
+        // After the goal
+        AuditExemption(
+            scene: "afterTheGoal", type: .dynamicType, element: #"\d+"#,
+            reason: "The streak number stops growing at its maximum size, on purpose (#87).",
+            issue: 210
+        ),
+
         // Share
         AuditExemption(
             scene: "share", type: .dynamicType, element: #"Shipped|\d+|days? in a row of shipping code\."#,
