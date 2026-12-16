@@ -87,10 +87,14 @@ final class HistoryGridTests: XCTestCase {
         let busyDayOff = try day(days, 7)
         XCTAssertEqual(busyDayOff.kind, .dayOff)
         XCTAssertFalse(busyDayOff.isGoalMet)
-        XCTAssertEqual(busyDayOff.level, .partial, "A day off never takes a goal-met shade")
+        XCTAssertEqual(busyDayOff.level, .met, "A day off keeps its true shade")
+        XCTAssertEqual(busyDayOff.cellKind, .dayOff)
         XCTAssertNil(busyDayOff.countingGoal, "A day off wasn't held to a goal")
 
-        XCTAssertEqual(try day(days, 6).kind, .lapsed)
+        let lapsed = try day(days, 6)
+        XCTAssertEqual(lapsed.kind, .lapsed)
+        XCTAssertEqual(lapsed.level, .low)
+        XCTAssertEqual(lapsed.cellKind, .lapsed)
         XCTAssertEqual(try day(days, 5).kind, .unrecorded)
         XCTAssertEqual(try day(days, 5).level, .empty)
 
@@ -100,11 +104,13 @@ final class HistoryGridTests: XCTestCase {
         XCTAssertEqual(now.count, 3)
         XCTAssertEqual(now.goal, 5)
         XCTAssertEqual(now.shortBy, 2)
+        XCTAssertEqual(now.cellKind, .counting)
 
         let upcoming = try XCTUnwrap(days.first { $0.day > today })
         XCTAssertEqual(upcoming.kind, .upcoming)
         XCTAssertFalse(upcoming.isSelectable)
         XCTAssertNil(upcoming.level)
+        XCTAssertNil(upcoming.cellKind)
     }
 
     func testTodayOnADayOff() throws {
