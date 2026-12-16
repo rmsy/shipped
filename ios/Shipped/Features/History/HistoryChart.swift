@@ -11,12 +11,12 @@ struct HistoryChart: AXChartDescriptorRepresentable {
     let locale: Locale
 
     func makeChartDescriptor() -> AXChartDescriptor {
-        let days = weeks.flatMap(\.days).filter { $0.isSelectable && $0.count != nil }
-        let names = days.map { HistoryText.date($0.day, timeZone: timeZone, locale: locale) }
-        let points = zip(days, names).map { day, name in
-            AXDataPoint(x: name, y: Double(day.count ?? 0), additionalValues: [], label: HistoryText.status(day))
+        let counted = weeks.flatMap(\.days).compactMap { day in day.count.map { (day, $0) } }
+        let names = counted.map { day, _ in HistoryText.date(day.day, timeZone: timeZone, locale: locale) }
+        let points = zip(counted, names).map { entry, name in
+            AXDataPoint(x: name, y: Double(entry.1), additionalValues: [], label: HistoryText.status(entry.0))
         }
-        let highest = Double(max(days.compactMap(\.count).max() ?? 0, days.compactMap(\.goal).max() ?? 0, 1))
+        let highest = Double(max(counted.map(\.1).max() ?? 0, counted.compactMap(\.0.goal).max() ?? 0, 1))
         let xAxis = AXCategoricalDataAxisDescriptor(title: HistoryText.dayAxis, categoryOrder: names)
         let yAxis = AXNumericDataAxisDescriptor(
             title: HistoryText.commitsAxis,

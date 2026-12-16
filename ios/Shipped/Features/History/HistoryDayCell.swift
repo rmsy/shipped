@@ -33,19 +33,21 @@ struct HistoryDayCell: View {
         }
     }
 
+    /// A bar across a day off, a slash across a lapsed day.
     @ViewBuilder private var kindMark: some View {
+        if let mark = markShape {
+            Capsule()
+                .fill(.textSecondary)
+                .frame(width: side * mark.width, height: Size.selectionRing * 1.5)
+                .rotationEffect(.degrees(mark.angle))
+        }
+    }
+
+    private var markShape: (width: CGFloat, angle: Double)? {
         switch day.kind {
-        case .dayOff:
-            Capsule()
-                .fill(.textSecondary)
-                .frame(width: side * 0.4, height: Size.selectionRing * 1.5)
-        case .lapsed:
-            Capsule()
-                .fill(.textSecondary)
-                .frame(width: side * 0.5, height: Size.selectionRing * 1.5)
-                .rotationEffect(.degrees(-45))
-        case .upcoming, .beforeInstall, .counting, .unrecorded:
-            EmptyView()
+        case .dayOff: return (0.4, 0)
+        case .lapsed: return (0.5, -45)
+        case .upcoming, .beforeInstall, .counting, .unrecorded: return nil
         }
     }
 }

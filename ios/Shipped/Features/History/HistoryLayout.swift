@@ -17,6 +17,9 @@ struct HistoryLayout: Equatable {
         side = max(0, min(Size.historyCell, (width - Spacing.xs * 6) / 7))
     }
 
+    /// The board's grid: seven 42-point cells and their gaps.
+    static let board = HistoryLayout(width: Size.historyCell * 7 + Spacing.xs * 6)
+
     /// From one cell's centre to the next, across or down.
     var pitch: CGFloat { side + Spacing.xs }
 
