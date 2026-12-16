@@ -14,6 +14,11 @@
 # conflict is announced again. A clean one loses the label. Being behind main
 # without a conflict is not flagged: "Rebase and merge" rebases it on merge.
 #
+# A conflicted pull request's queued and running workflow runs are cancelled
+# too (CI and an on-demand accessibility audit alike): they test code that
+# must change, and the rebase starts them again. That frees the scarce macOS
+# runners for pull requests that can merge.
+#
 # Dependabot's pull requests are skipped: it rebases its own on a conflict.
 #
 # Needs gh with GH_TOKEN, and GITHUB_REPOSITORY. CONFLICTS_PRETEND names one
@@ -42,6 +47,20 @@ ensure_label() {
 }
 ensure_label
 
+# Cancels the branch's queued and running workflow runs, this workflow's own
+# excepted. Filtered here rather than with the API's status filter, which
+# can miss a run that started seconds ago. A run that finishes first refuses
+# the cancel; that's fine.
+cancel_runs() {
+	local branch=$1 id name
+	gh api -X GET "repos/$repo/actions/runs" -f branch="$branch" -F per_page=30 \
+		--jq '.workflow_runs[] | select(.status != "completed" and .path != ".github/workflows/conflicts.yml") | "\(.id) \(.name)"' |
+		while read -r id name; do
+			echo "  cancelling run $id ($name)"
+			gh api -X POST "repos/$repo/actions/runs/$id/cancel" --silent || true
+		done || echo "  couldn't list the runs on $branch"
+}
+
 # GitHub works out mergeability in the background after main moves, and
 # reports null until it has: asking starts it, so ask until it answers.
 pull() {
@@ -60,8 +79,8 @@ pull() {
 for n in "${numbers[@]}"; do
 	json=$(pull "$n")
 	# map(tostring) writes null as "null": read would merge empty fields.
-	read -r state author head mergeable rebaseable has_label < <(jq -r --arg l "$label" \
-		'[.state, .user.login, .head.sha, .mergeable, .rebaseable, ([.labels[].name] | index($l) != null)] | map(tostring) | @tsv' <<<"$json")
+	read -r state author head branch mergeable rebaseable has_label < <(jq -r --arg l "$label" \
+		'[.state, .user.login, .head.sha, .head.ref, .mergeable, .rebaseable, ([.labels[].name] | index($l) != null)] | map(tostring) | @tsv' <<<"$json")
 	if [ "$state" != open ] || [ "$author" = "dependabot[bot]" ]; then
 		continue
 	fi
@@ -76,6 +95,7 @@ for n in "${numbers[@]}"; do
 		if [ "$has_label" = false ]; then
 			gh api "repos/$repo/issues/$n/labels" -f "labels[]=$label" --silent
 		fi
+		cancel_runs "$branch"
 		already=$(gh api "repos/$repo/issues/$n/comments?per_page=100" \
 			--jq "[.[] | select(.body | contains(\"$marker$head \"))] | length")
 		if [ "$already" = 0 ]; then
