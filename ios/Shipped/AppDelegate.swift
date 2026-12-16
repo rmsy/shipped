@@ -32,6 +32,7 @@ private let appCheckAuthorizer: RequestAuthorizer = { req in
 final class AppDelegate: NSObject, UIApplicationDelegate {
     let appState = AppState(authorizer: appCheckAuthorizer)
     private lazy var backend = BackendClient(authorizer: appCheckAuthorizer)
+    private var storeProblemsObserver: NSObjectProtocol?
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
@@ -54,6 +55,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             #endif
         }
 
+        reportStoreProblems()
+
         // Nothing decides the lock until #98 fills `LockEnforcer`, so lift
         // any shield a 0.1 build left: otherwise those apps stay blocked.
         // #98 replaces this line with its own entry-point call.
@@ -63,9 +66,34 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         application.registerForRemoteNotifications()
         BackgroundRefresh.register()
         DeviceActivityScheduler.rescheduleDailyInterval(
-            minutesAfterLocalMidnight: appState.storage.resetTimeOfDayMinutes
+            minutesAfterLocalMidnight: appState.dayEndMinutes
         )
         return true
+    }
+
+    /// Sends Sentry what the shared store found wrong, in this process or in
+    /// an extension, which can't run Sentry: now, and whenever more is found.
+    private func reportStoreProblems() {
+        let store: SharedStore
+        do {
+            store = try appState.store.get()
+        } catch {
+            SentrySDK.capture(error: error)
+            return
+        }
+        let report: @Sendable () -> Void = {
+            for problem in (try? store.takeProblems()) ?? [] {
+                SentrySDK.capture(message: "SharedStore: \(problem)") { $0.setLevel(.error) }
+            }
+        }
+        storeProblemsObserver = NotificationCenter.default.addObserver(
+            forName: SharedStore.didChange, object: store, queue: nil
+        ) { notification in
+            if SharedStore.Change(notification)?.mayIncludeProblems == true {
+                DispatchQueue.global(qos: .utility).async(execute: report)
+            }
+        }
+        DispatchQueue.global(qos: .utility).async(execute: report)
     }
 
     // MARK: - APNs registration
@@ -73,10 +101,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         let token = deviceToken.map { String(format: "%02x", $0) }.joined()
-        appState.storage.apnsToken = token
+        guard let store = try? appState.store.get() else { return }
+        try? store.update(.deviceSetup) { $0.pushToken = token }
         Task { @MainActor in
             await Registrar.registerCurrentDevice(
-                storage: appState.storage,
+                store: store,
                 tokenManager: appState.tokenManager,
                 backend: backend
             )

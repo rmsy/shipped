@@ -2,16 +2,15 @@
 import Foundation
 import SharedKit
 
-/// Single choke-point for "tell the Worker about this device". Shared between
-/// the sign-in completion path and the APNs-token-arrival path — both fire
-/// independently and the Worker upserts idempotently, so whichever has the
-/// required state (apns_token + installation_ids + user token) first wins.
+/// Single choke-point for "tell the Worker about this device", from the
+/// APNs-token-arrival path. The Worker upserts idempotently. The 0.1
+/// registration: #102 replaces it.
 enum Registrar {
-    static func registerCurrentDevice(storage: AppGroupStorage,
+    static func registerCurrentDevice(store: SharedStore,
                                       tokenManager: TokenManager,
                                       backend: BackendClient = BackendClient()) async {
-        guard let apnsToken = storage.apnsToken else { return }
-        let installationIds = storage.installationIds
+        guard let apnsToken = try? store.read(.deviceSetup).pushToken else { return }
+        let installationIds = Self.installationIds
         guard !installationIds.isEmpty else { return }
         let ghToken = try? await tokenManager.currentAccessToken()
         do {
@@ -23,5 +22,11 @@ enum Registrar {
             print("[Registrar] registerDevice failed: \(error)")
             #endif
         }
+    }
+
+    /// The GitHub App installations a 0.1 sign-in saved. They aren't part of
+    /// the shared store's contract, so they are read where 0.1 left them.
+    private static var installationIds: [Int] {
+        UserDefaults(suiteName: SharedStore.appGroup)?.array(forKey: "shipped.installationIds.v1") as? [Int] ?? []
     }
 }

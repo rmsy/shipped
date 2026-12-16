@@ -1,0 +1,83 @@
+// StoreSourceTests.swift
+import XCTest
+import SharedKit
+@testable import Shipped
+
+/// The live data source over a shared store in a temporary folder.
+@MainActor
+final class StoreSourceTests: XCTestCase {
+    private var directory: URL!
+    private var defaults: UserDefaults!
+    private let suite = "StoreSourceTests"
+    private let t0 = Date(timeIntervalSince1970: 1_797_350_531)
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("StoreSourceTests-\(UUID().uuidString)", isDirectory: true)
+        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+    }
+
+    override func tearDownWithError() throws {
+        if let directory { try? FileManager.default.removeItem(at: directory) }
+        defaults.removePersistentDomain(forName: suite)
+        try super.tearDownWithError()
+    }
+
+    private func makeSource() throws -> (StoreSource, SharedStore) {
+        let store = try SharedStore.open(directory: directory)
+        return (StoreSource(defaults: defaults, open: { store }), store)
+    }
+
+    func testLoadsWhatTheStoreHolds() throws {
+        let (source, store) = try makeSource()
+        let day = try XCTUnwrap(DayKey(rawValue: "2026-12-15"))
+        let commit = CommitRecord(id: try XCTUnwrap(CommitID(rawValue: "3f9a1c07be42")), repo: "rmsy/shipped",
+                                  branch: "main", defaultBranch: "main", accounts: [406_387], receivedAt: t0)
+        try store.write { transaction in
+            try transaction.update(.settings) { $0.goal = Stamped(3, changedAt: self.t0) }
+            try transaction.update(.day(day)) { $0.commits = [commit] }
+        }
+
+        let snapshot = try source.load()
+        XCTAssertEqual(snapshot.settings.goal.value, 3)
+        XCTAssertEqual(snapshot.days.map(\.day), [day])
+        XCTAssertEqual(snapshot.device?.deviceID, try store.read(.deviceSetup).deviceID)
+        XCTAssertFalse(snapshot.setupFinished)
+    }
+
+    func testSavesEachChangeToTheStore() throws {
+        let (source, store) = try makeSource()
+        var settings = UserSettings.initial
+        settings.goal = Stamped(4, changedAt: t0)
+        try source.save(.settings(settings))
+        var device = try store.read(.deviceSetup)
+        device.screenTimeAllowed = true
+        try source.save(.device(device))
+        let pass = PassUse(week: try XCTUnwrap(DayKey(rawValue: "2026-12-14")), startedAt: t0,
+                           endsAt: t0.addingTimeInterval(3600))
+        try source.save(.passUse(pass))
+        try source.save(.passUse(pass))
+        try source.save(.setupFinished)
+
+        XCTAssertEqual(try store.read(.settings).goal.value, 4)
+        XCTAssertTrue(try store.read(.deviceSetup).screenTimeAllowed)
+        XCTAssertEqual(try store.read(.passUses), [pass])
+        XCTAssertTrue(try source.load().setupFinished)
+    }
+
+    func testAFailedOpenFailsTheLoad() {
+        struct NoGroup: Error {}
+        let source = StoreSource(defaults: defaults, open: { throw NoGroup() })
+        XCTAssertThrowsError(try source.load())
+    }
+
+    func testAnnouncesTheStoresChanges() async throws {
+        let (source, store) = try makeSource()
+        var changes = source.changes().makeAsyncIterator()
+        try store.update(.deviceMarkers) { $0.lastCatchUpAt = self.t0 }
+        let changed: Void? = await changes.next()
+        XCTAssertNotNil(changed)
+    }
+}

@@ -147,8 +147,8 @@ lines in `SceneRegistry.swift`.
   `model.save(_:)`; they never touch storage or the network. Values worked
   out by a SharedKit function that is still a stub (today's count, the
   streak, the pass) are `nil` until that ticket lands. The live source,
-  `StoreSource`, is a stub until #94, so until then a live build always
-  shows onboarding; fixtures show everything else.
+  `StoreSource`, reads and writes the shared store (`SharedStore`) and
+  reloads the model on its `didChange`, from the app or an extension.
 - **Routes.** `Route` names every pushed or presented screen. A screen opens
   one with `@Environment(Router.self)` and `router.show(.settings)`, and
   closes it with `router.dismiss()`; the route decides whether it is pushed,
