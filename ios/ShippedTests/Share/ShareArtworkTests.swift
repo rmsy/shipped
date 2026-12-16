@@ -69,6 +69,35 @@ final class ShareArtworkTests: XCTestCase {
         }
     }
 
+    func testVoiceOverReadsEachCardAsOneLine() throws {
+        let english = Locale(identifier: "en_US")
+        let past = try XCTUnwrap(DayKey(year: 2026, month: 12, day: 14))
+        func label(_ card: ShareCard, _ facts: ShareFacts) -> String {
+            ShareArtwork(card: card, facts: facts, timeZone: timeZone).spokenLabel(locale: english)
+        }
+        let facts = ShareFacts(
+            streak: 10,
+            day: ShareFacts.Day(day: past, isToday: true, commits: 5, repos: 2),
+            year: ShareFacts.Year(year: 2026, commits: 1_482, cells: [])
+        )
+        XCTAssertEqual(label(.streak, facts), "Streak: 10 days in a row")
+        XCTAssertEqual(label(.day, facts), "Today: 5 commits in 2 repos")
+        XCTAssertEqual(label(.year, facts), "2026: 1,482 commits")
+
+        var pastDay = facts
+        pastDay.day?.isToday = false
+        XCTAssertEqual(label(.day, pastDay), "Monday, December 14: 5 commits in 2 repos")
+
+        let one = ShareFacts(
+            streak: 1,
+            day: ShareFacts.Day(day: past, isToday: true, commits: 1, repos: 1),
+            year: ShareFacts.Year(year: 2026, commits: 1, cells: [])
+        )
+        XCTAssertEqual(label(.streak, one), "Streak: 1 day in a row")
+        XCTAssertEqual(label(.day, one), "Today: 1 commit in 1 repo")
+        XCTAssertEqual(label(.year, one), "2026: 1 commit")
+    }
+
     func testTheArtIsTheSameInLightAndDark() throws {
         func pixels(_ card: ShareCard, _ scheme: ColorScheme) throws -> Data {
             let view = ShareArtwork(card: card, facts: goalMet, timeZone: timeZone)

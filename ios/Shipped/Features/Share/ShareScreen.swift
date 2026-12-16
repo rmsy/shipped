@@ -41,9 +41,17 @@ private struct ShareContent: View {
     @Environment(Router.self) private var router
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.displayScale) private var displayScale
 
     @State private var picked: ShareCard?
-    @State private var preview: UIImage?
+    @State private var drawn: Drawn?
+
+    /// A card drawn as the image Share sends, at the screen's scale: shown
+    /// on screen, and the share sheet's preview.
+    private struct Drawn {
+        let export: ShareExport
+        let image: UIImage
+    }
 
     var body: some View {
         let cards = facts.cards
@@ -55,8 +63,9 @@ private struct ShareContent: View {
                     .shippedFont(.eyebrow)
                     .foregroundStyle(.textSecondary)
                     .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("share.title")
                 if let card {
-                    artwork(card)
+                    artwork
                     if cards.count > 1 {
                         picker(cards, selected: card)
                     }
@@ -66,6 +75,7 @@ private struct ShareContent: View {
                         .shippedFont(.lede)
                         .foregroundStyle(.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("share.empty")
                 }
             }
             .padding(.horizontal, Spacing.screen)
@@ -78,21 +88,40 @@ private struct ShareContent: View {
         .background(.surface)
         .toolbar(.hidden, for: .navigationBar)
         .task(id: export) {
-            // A small image for the share sheet's header; the full one is
-            // drawn only when the sheet asks for it.
-            preview = export?.render(scale: 2)
+            // The card at the screen's scale; the full-size image is drawn
+            // only when the share sheet asks for it.
+            guard let export, let image = export.render(scale: displayScale) else {
+                drawn = nil
+                return
+            }
+            withShippedAnimation(Motion.fade) {
+                drawn = Drawn(export: export, image: image)
+            }
         }
     }
 
     // MARK: Parts
 
-    private func artwork(_ card: ShareCard) -> some View {
-        ShareArtwork(card: card, facts: facts, timeZone: timeZone)
-            .clipShape(RoundedRectangle(cornerRadius: Radius.artwork, style: .continuous))
-            .id(card)
-            .transition(.opacity)
-            .frame(maxWidth: .infinity)
-            .accessibilityIdentifier("share.artwork")
+    /// The card as the image that is sent: a picture of a fixed size,
+    /// whatever the text size, that VoiceOver reads as one image. Its
+    /// place is kept while it is drawn.
+    @ViewBuilder private var artwork: some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.artwork, style: .continuous)
+        ZStack {
+            if let drawn {
+                Image(uiImage: drawn.image)
+                    .resizable()
+                    .clipShape(shape)
+                    .id(drawn.export.card)
+                    .transition(.opacity)
+                    .accessibilityLabel(ShareArtwork(card: drawn.export.card, facts: drawn.export.facts,
+                                                     timeZone: drawn.export.timeZone)
+                        .spokenLabel(locale: drawn.export.locale))
+                    .accessibilityIdentifier("share.artwork")
+            }
+        }
+        .frame(width: ShareArtwork.size.width, height: ShareArtwork.size.height)
+        .frame(maxWidth: .infinity)
     }
 
     /// The cards to pick from, as a row of tabs; stacked at the
@@ -155,24 +184,22 @@ private struct ShareContent: View {
     /// alone.
     private func buttons(export: ShareExport?) -> some View {
         StackedButtons {
-            if let export, let preview {
-                ShareLink(
-                    item: export,
-                    subject: shareMessage,
-                    message: shareMessage,
-                    preview: SharePreview(
-                        Text("Shipped", tableName: "Share",
-                             comment: "The app's name, at the foot of the share art."),
-                        image: Image(uiImage: preview)
-                    )
-                ) {
-                    shareLabel
+            if let export {
+                if let drawn, drawn.export == export {
+                    ShareLink(item: export, subject: shareMessage, message: shareMessage,
+                              preview: SharePreview(shareTitle, image: Image(uiImage: drawn.image))) {
+                        shareLabel
+                    }
+                    .accessibilityIdentifier("share.share")
+                } else {
+                    // For the moment before the card is drawn: the same
+                    // button, with no picture in the sheet's header.
+                    ShareLink(item: export, subject: shareMessage, message: shareMessage,
+                              preview: SharePreview(shareTitle)) {
+                        shareLabel
+                    }
+                    .accessibilityIdentifier("share.share")
                 }
-                .accessibilityIdentifier("share.share")
-            } else if export != nil {
-                // For the moment before the preview is drawn.
-                Button {} label: { shareLabel }
-                    .disabled(true)
             }
         } secondary: {
             Button {
@@ -185,6 +212,10 @@ private struct ShareContent: View {
         .padding(.horizontal, Spacing.screen)
         .padding(.vertical, Spacing.m)
         .background(.surface)
+    }
+
+    private var shareTitle: Text {
+        Text("Shipped", tableName: "Share", comment: "The app's name, at the foot of the share art.")
     }
 
     private var shareLabel: Text {

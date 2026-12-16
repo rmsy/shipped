@@ -8,13 +8,15 @@ import SharedKit
 
 /// One card of share art. It has its own colours, the same in light and
 /// dark, and its own size: Dynamic Type doesn't change art that is saved as
-/// an image. On screen it is shown as it is, and VoiceOver reads what it
-/// says.
+/// an image. Share shows it as the image it sends (`ShareExport`), and
+/// VoiceOver reads it as one image, by `spokenLabel`.
 struct ShareArtwork: View {
     let card: ShareCard
     let facts: ShareFacts
     /// For the day card's date, as `AppModel.timeZone` gives it.
     let timeZone: TimeZone
+
+    @Environment(\.locale) private var locale
 
     /// The board's card, 9:16 like a story on a social app.
     static let size = CGSize(width: 252, height: 448)
@@ -36,8 +38,37 @@ struct ShareArtwork: View {
         .background(background)
         .environment(\.colorScheme, colorScheme)
         .dynamicTypeSize(.large)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spokenLabel(locale: locale))
         .accessibilityAddTraits(.isImage)
+    }
+
+    // MARK: VoiceOver
+
+    /// What the card shows, in one line for VoiceOver: "Streak: 10 days in
+    /// a row", "Today: 5 commits in 2 repos", "2026: 1,482 commits".
+    func spokenLabel(locale: Locale) -> String {
+        switch card {
+        case .streak:
+            return String(localized: "Streak: \(facts.streak) days in a row", table: "Share", locale: locale,
+                          comment: "VoiceOver: the streak share art, read as one image.")
+        case .day:
+            guard let day = facts.day else { return "" }
+            if !day.isToday {
+                let when = day.day.noon(in: timeZone).formatted(Date.FormatStyle(locale: locale, timeZone: timeZone).weekday(.wide).month(.wide).day())
+                return String(localized: "\(when): \(day.commits) commits in \(day.repos) repos", table: "Share",
+                              locale: locale,
+                              comment: "VoiceOver: the share art for a past day, read as one image. Args: the date, as 'Monday, December 14', commits, repos.")
+            }
+            return String(localized: "Today: \(day.commits) commits in \(day.repos) repos", table: "Share",
+                          locale: locale,
+                          comment: "VoiceOver: the share art for today, read as one image. Args: commits, repos.")
+        case .year:
+            guard let year = facts.year else { return "" }
+            let name = year.year.formatted(.number.grouping(.never).locale(locale))
+            return String(localized: "\(name): \(year.commits) commits", table: "Share", locale: locale,
+                          comment: "VoiceOver: the year share art, read as one image. Args: the year, as '2026', commits.")
+        }
     }
 
     // MARK: Colours
