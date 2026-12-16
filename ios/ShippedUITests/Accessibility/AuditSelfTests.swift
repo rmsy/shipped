@@ -35,7 +35,7 @@ final class AuditSelfTests: XCTestCase {
 
     func testAnExemptionCoversOnlyItsSceneTypeAndElement() {
         let exemption = AuditExemption(
-            scene: "today", type: .contrast, element: "today.count", reason: "A reason.", issue: 1
+            scene: "today", type: .contrast, element: #"today\.count"#, reason: "A reason.", issue: 1
         )
         let count = AuditedElement(identifier: "today.count", label: "3")
         XCTAssertTrue(exemption.covers(scene: "today", type: .contrast, element: count))
@@ -44,10 +44,13 @@ final class AuditSelfTests: XCTestCase {
         XCTAssertFalse(exemption.covers(
             scene: "today", type: .contrast, element: AuditedElement(identifier: "today.goal", label: "3")
         ))
-        // An element with no identifier is named by its label.
-        let byLabel = AuditExemption(scene: "today", type: .all, element: "Done", reason: "A reason.", issue: 1)
+        // An element with no identifier is named by its label, matched whole.
+        let byLabel = AuditExemption(scene: "today", type: .all, element: #"\d+"#, reason: "A reason.", issue: 1)
         XCTAssertTrue(byLabel.covers(
-            scene: "today", type: .hitRegion, element: AuditedElement(identifier: "", label: "Done")
+            scene: "today", type: .hitRegion, element: AuditedElement(identifier: "", label: "42")
+        ))
+        XCTAssertFalse(byLabel.covers(
+            scene: "today", type: .hitRegion, element: AuditedElement(identifier: "", label: "42 commits")
         ))
     }
 }

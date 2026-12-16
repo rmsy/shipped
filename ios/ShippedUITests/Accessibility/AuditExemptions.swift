@@ -10,15 +10,20 @@ struct AuditExemption {
     /// The audit type let pass, as `.contrast`. `.all` lets every type pass
     /// on the element.
     let type: XCUIAccessibilityAuditType
-    /// The element's accessibility identifier, or its label when it has no
-    /// identifier.
+    /// A regular expression that matches the whole of the element's
+    /// accessibility identifier, or its label when it has no identifier:
+    /// `"today\\.count"`, or `"\\d+"` for a number whose label changes
+    /// with the fixture. `""` is an element with neither.
     let element: String
     let reason: String
     /// The GitHub issue. An exemption without one fails every audit test.
     let issue: Int?
 
     func covers(scene: String, type: XCUIAccessibilityAuditType, element: AuditedElement) -> Bool {
-        self.scene == scene && self.type.contains(type) && element.isNamed(self.element)
+        guard self.scene == scene, self.type.contains(type), let pattern = try? Regex(self.element) else {
+            return false
+        }
+        return element.name.wholeMatch(of: pattern) != nil
     }
 }
 
@@ -27,11 +32,46 @@ struct AuditExemption {
 enum AuditExemptions {
     static let all: [AuditExemption] = [
         AuditExemption(
-            scene: "auditSelfTest",
-            type: .all,
-            element: "audit.unlabelled",
+            scene: "auditSelfTest", type: .all, element: "audit\\.unlabelled",
             reason: "Broken on purpose, so AuditSelfTests sees the audit fail.",
             issue: 193
+        ),
+
+        // Today
+        AuditExemption(
+            scene: "today", type: .contrast,
+            element: #"Go ship!|Well done!|\d+ more commits? and your apps unlock\.|Your apps are open .*"#,
+            reason: "The lines under the count fail contrast, probably read against the canvas or the moving fill.",
+            issue: 209
+        ),
+        AuditExemption(
+            scene: "today", type: .dynamicType, element: #"\d+"#,
+            reason: "The big count stops growing at its maximum size, on purpose (#87).",
+            issue: 210
+        ),
+
+        // Share
+        AuditExemption(
+            scene: "share", type: .dynamicType, element: #"Shipped|\d+|days? in a row of shipping code\."#,
+            reason: "The artwork is the shared picture, drawn at a fixed size.",
+            issue: 211
+        ),
+        AuditExemption(
+            scene: "share", type: .dynamicType, element: #"share\.card\.(streak|day|year)"#,
+            reason: "The card picker's buttons only partly follow Dynamic Type.",
+            issue: 211
+        ),
+        AuditExemption(
+            scene: "share", type: .contrast, element: "",
+            reason: "Two elements with no identifier or label fail contrast at the largest size.",
+            issue: 211
+        ),
+
+        // Design system gallery
+        AuditExemption(
+            scene: "designSystem", type: .dynamicType, element: "30",
+            reason: "The gallery's numeral samples stop growing at their maximum size, on purpose (#87).",
+            issue: 210
         ),
     ]
 }
@@ -47,6 +87,9 @@ extension XCTestCase {
             let what = "The exemption for \(exemption.scene), \(exemption.type.name) on “\(exemption.element)”,"
             if exemption.issue == nil {
                 XCTFail("\(what) names no issue. Every exemption needs one.", file: file, line: line)
+            }
+            if (try? Regex(exemption.element)) == nil {
+                XCTFail("\(what) isn't a regular expression.", file: file, line: line)
             }
             if exemption.reason.trimmingCharacters(in: .whitespaces).isEmpty {
                 XCTFail("\(what) gives no reason. Every exemption needs one.", file: file, line: line)
