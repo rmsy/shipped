@@ -58,7 +58,9 @@ final class DotLayoutTests: XCTestCase {
     }
 
     func testDotsAreSortedByAngle() {
-        let angles = DotLayouts.dots(for: .symbol(.heart)).map { atan2($0.y, $0.x) }
+        // To a nanoradian: dots on one ray share an angle, and keep their
+        // sampling order.
+        let angles = DotLayouts.dots(for: .symbol(.heart)).map { (atan2($0.y, $0.x) * 1e9).rounded(.down) }
         XCTAssertEqual(angles, angles.sorted())
     }
 
