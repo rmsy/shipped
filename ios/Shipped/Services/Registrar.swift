@@ -6,10 +6,9 @@ import SharedKit
 /// APNs-token-arrival path. The Worker upserts idempotently. The 0.1
 /// registration: #102 replaces it.
 enum Registrar {
-    static func registerCurrentDevice(store: SharedStore,
+    static func registerCurrentDevice(apnsToken: String,
                                       tokenManager: TokenManager,
                                       backend: BackendClient = BackendClient()) async {
-        guard let apnsToken = try? store.read(.deviceSetup).pushToken else { return }
         let installationIds = Self.installationIds
         guard !installationIds.isEmpty else { return }
         let ghToken = try? await tokenManager.currentAccessToken()
