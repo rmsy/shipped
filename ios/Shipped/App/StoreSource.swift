@@ -12,6 +12,8 @@ final class StoreSource: AppDataSource {
     private let defaults: UserDefaults
     private let open: () throws -> SharedStore
     private var opened: SharedStore?
+    /// The last snapshot loaded: what screens base their changes on.
+    private var loaded: AppSnapshot?
 
     init(defaults: UserDefaults = .standard, open: @escaping () throws -> SharedStore = { try SharedStore.open() }) {
         self.defaults = defaults
@@ -32,9 +34,17 @@ final class StoreSource: AppDataSource {
 
     func load() throws -> AppSnapshot {
         let store = try store()
-        return AppSnapshot(
+        let snapshot = AppSnapshot(
             settings: try store.read(.settings),
-            days: try store.dayKeys().map { try store.read(.day($0)) },
+            days: try store.dayKeys().compactMap { day -> DayRecord? in
+                // A day from a newer version of the app is left out; the
+                // store reports it.
+                do {
+                    return try store.read(.day(day))
+                } catch SharedStoreError.newerFormat {
+                    return nil
+                }
+            },
             passUses: try store.read(.passUses),
             subscription: try store.read(.subscription),
             device: try store.read(.deviceSetup),
@@ -42,23 +52,39 @@ final class StoreSource: AppDataSource {
             syncedMarkers: try store.read(.syncedMarkers),
             setupFinished: defaults.bool(forKey: Self.setupFinishedKey)
         )
+        loaded = snapshot
+        return snapshot
     }
 
-    /// Each change replaces its part of the store under the store's lock.
+    /// Each change replaces its part of the store under the store's lock,
+    /// unless that part changed since the last load (another process, or
+    /// the app's own background work, wrote it): then it throws
+    /// `ChangedElsewhere`, so a screen's stale copy never undoes the other
+    /// write. The model reloads, and the screen can try again.
     func save(_ change: StoreChange) throws {
         switch change {
         case .settings(let settings):
-            try store().update(.settings) { $0 = settings }
+            try replace(.settings, with: settings, loaded: loaded?.settings)
         case .device(let device):
-            try store().update(.deviceSetup) { $0 = device }
+            try replace(.deviceSetup, with: device, loaded: loaded?.device)
         case .syncedMarkers(let markers):
-            try store().update(.syncedMarkers) { $0 = markers }
+            try replace(.syncedMarkers, with: markers, loaded: loaded?.syncedMarkers)
         case .passUse(let use):
             try store().update(.passUses) { uses in
                 if !uses.contains(use) { uses.append(use) }
             }
         case .setupFinished:
             defaults.set(true, forKey: Self.setupFinishedKey)
+        }
+    }
+
+    /// Something else changed what a screen meant to save.
+    struct ChangedElsewhere: Error {}
+
+    private func replace<Value>(_ key: StoreKey<Value>, with value: Value, loaded: Value?) throws {
+        try store().update(key) { current in
+            if let loaded, current != loaded { throw ChangedElsewhere() }
+            current = value
         }
     }
 
@@ -70,12 +96,12 @@ final class StoreSource: AppDataSource {
     }
 
     /// Yields each time the store announces a change, from this process or
-    /// another. Yields nothing while the store can't be opened.
+    /// another. It listens to any store, so it works even if the store opens
+    /// only after it starts: the app opens just the one.
     func changes() -> AsyncStream<Void> {
-        guard let store = try? store() else { return AsyncStream { _ in } }
         let (stream, continuation) = AsyncStream<Void>.makeStream()
         let observer = NotificationCenter.default.addObserver(
-            forName: SharedStore.didChange, object: store, queue: nil
+            forName: SharedStore.didChange, object: nil, queue: nil
         ) { _ in
             continuation.yield()
         }

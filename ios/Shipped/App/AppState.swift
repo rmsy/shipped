@@ -2,9 +2,9 @@
 import Foundation
 import SharedKit
 
-/// The app's long-lived services, owned by `AppDelegate`: the shared store,
-/// the token manager the 0.1 registration still uses, and the live
-/// `AppModel` that screens read.
+/// The app's long-lived services, owned by `AppDelegate`: the token manager
+/// the 0.1 registration still uses, and the live `AppModel` that screens
+/// read.
 @MainActor
 final class AppState {
     let tokenManager: TokenManager
@@ -23,13 +23,9 @@ final class AppState {
         )
     }
 
-    /// The shared store in the app group, opened on first use, or why it
-    /// couldn't be.
-    private(set) lazy var store = Result { try SharedStore.open() }
-
     /// When the day ends, in minutes after local midnight.
     var dayEndMinutes: Int {
-        ((try? store.get().read(.settings)) ?? .initial).dayEnd.value.minutesAfterMidnight
+        ((try? SharedStore.open().read(.settings)) ?? .initial).dayEnd.value.minutesAfterMidnight
     }
 
     /// The live model, made now.

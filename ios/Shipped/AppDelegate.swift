@@ -74,9 +74,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// Sends Sentry what the shared store found wrong, in this process or in
     /// an extension, which can't run Sentry: now, and whenever more is found.
     private func reportStoreProblems() {
+        // Opening is retried wherever the store is used next; this reports
+        // the first failure.
         let store: SharedStore
         do {
-            store = try appState.store.get()
+            store = try SharedStore.open()
         } catch {
             SentrySDK.capture(error: error)
             return
@@ -101,11 +103,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         let token = deviceToken.map { String(format: "%02x", $0) }.joined()
-        guard let store = try? appState.store.get() else { return }
-        try? store.update(.deviceSetup) { $0.pushToken = token }
+        try? SharedStore.open().update(.deviceSetup) { $0.pushToken = token }
         Task { @MainActor in
             await Registrar.registerCurrentDevice(
-                store: store,
+                apnsToken: token,
                 tokenManager: appState.tokenManager,
                 backend: backend
             )

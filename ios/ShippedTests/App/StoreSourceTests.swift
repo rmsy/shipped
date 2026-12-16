@@ -67,6 +67,40 @@ final class StoreSourceTests: XCTestCase {
         XCTAssertTrue(try source.load().setupFinished)
     }
 
+    func testASaveDoesNotUndoAChangeMadeSinceTheLoad() throws {
+        let (source, store) = try makeSource()
+        let snapshot = try source.load()
+        // The push token arrives after the screen's copy was read.
+        try store.update(.deviceSetup) { $0.pushToken = "ab" }
+        var device = try XCTUnwrap(snapshot.device)
+        device.screenTimeAllowed = true
+        XCTAssertThrowsError(try source.save(.device(device))) { error in
+            XCTAssertTrue(error is StoreSource.ChangedElsewhere)
+        }
+        XCTAssertEqual(try store.read(.deviceSetup).pushToken, "ab")
+
+        // Read again, the change saves.
+        var fresh = try XCTUnwrap(try source.load().device)
+        fresh.screenTimeAllowed = true
+        try source.save(.device(fresh))
+        XCTAssertEqual(try store.read(.deviceSetup), fresh)
+    }
+
+    func testADayFromANewerVersionIsLeftOut() throws {
+        let (source, store) = try makeSource()
+        let today = try XCTUnwrap(DayKey(rawValue: "2026-12-15"))
+        let commit = CommitRecord(id: try XCTUnwrap(CommitID(rawValue: "3f9a1c07be42")), repo: "rmsy/shipped",
+                                  branch: "main", defaultBranch: "main", accounts: [406_387], receivedAt: t0)
+        try store.update(.day(today)) { $0.commits = [commit] }
+        let newer = directory.appendingPathComponent("synced/days/2026-12-14.json")
+        try Data(#"{"format":99,"value":{}}"#.utf8).write(to: newer)
+        try store.update(.settings) { $0.goal = Stamped(2, changedAt: self.t0) }
+
+        let snapshot = try source.load()
+        XCTAssertEqual(snapshot.settings.goal.value, 2)
+        XCTAssertEqual(snapshot.days.map(\.day), [today])
+    }
+
     func testAFailedOpenFailsTheLoad() {
         struct NoGroup: Error {}
         let source = StoreSource(defaults: defaults, open: { throw NoGroup() })
