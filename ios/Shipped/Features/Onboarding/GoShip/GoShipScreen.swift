@@ -41,7 +41,7 @@ struct GoShipScreen: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .overlay(alignment: .bottom) { debugControls }
+        .modifier(GoShipDebugControls())
         .onChange(of: state.isLit) { wasLit, isLit in
             if !wasLit, isLit, scenePhase == .active { lightings += 1 }
         }
@@ -104,11 +104,18 @@ struct GoShipScreen: View {
         let byHeight = size.height * 0.4
         return max(Self.smallestFlame, min(Self.flameHeight, byWidth, byHeight))
     }
+}
 
-    @ViewBuilder private var debugControls: some View {
+/// Debug builds: Today's fixture controls (the prototype's "land a
+/// commit"), in their own strip at the bottom. An overlay would cover the
+/// count at large text sizes, and the accessibility audit then fails its
+/// contrast, as it did on Today (#209). Release builds get nothing.
+private struct GoShipDebugControls: ViewModifier {
+    func body(content: Content) -> some View {
         #if DEBUG
-        // The prototype's "land a commit", on fixture data only.
-        TodayDebugControls()
+        content.safeAreaInset(edge: .bottom, spacing: 0) { TodayDebugControls() }
+        #else
+        content
         #endif
     }
 }

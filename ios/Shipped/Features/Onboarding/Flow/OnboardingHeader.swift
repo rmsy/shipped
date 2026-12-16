@@ -47,12 +47,13 @@ struct OnboardingHeader: View {
 }
 
 /// The dots and "5 of 13". VoiceOver reads it as one element: "Setup,
-/// step 5 of 13". At the largest text sizes the dots give way to the text.
+/// step 5 of 13". At accessibility text sizes the dots give way to the text.
 struct OnboardingProgressView: View {
     let step: OnboardingStep
     let surface: OnboardingSurface
 
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// The prototype's dots: 5 points, 4 apart; the current one 16 tall.
     private static let dot: CGFloat = 5
@@ -60,19 +61,26 @@ struct OnboardingProgressView: View {
     private static let current: CGFloat = 16
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: Spacing.s) {
-                dots
-                number
+        HStack(spacing: Spacing.s) {
+            if !typeSize.isAccessibilitySize {
+                // Drawn beside the element, not in it: the faint dots of the
+                // steps to come would otherwise count against the number's
+                // contrast in the accessibility audit.
+                dots.accessibilityHidden(true)
             }
             number
+                // A touch target, all of it hit-testable: the audit asks
+                // that of every element, even one that does nothing when
+                // tapped.
+                .frame(minWidth: Size.minimumHitTarget, minHeight: Size.minimumHitTarget)
+                .contentShape(Rectangle())
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text("Setup", tableName: "OnboardingFlow",
+                                         comment: "Onboarding: what the progress at the top of each step measures."))
+                .accessibilityValue(Text("Step \(step.number) of \(OnboardingStep.count)", tableName: "OnboardingFlow",
+                                         comment: "Onboarding: the progress, read by VoiceOver, as 'Step 5 of 13'."))
+                .accessibilityIdentifier("onboarding.progress")
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("Setup", tableName: "OnboardingFlow",
-                                 comment: "Onboarding: what the progress at the top of each step measures."))
-        .accessibilityValue(Text("Step \(step.number) of \(OnboardingStep.count)", tableName: "OnboardingFlow",
-                                 comment: "Onboarding: the progress, read by VoiceOver, as 'Step 5 of 13'."))
-        .accessibilityIdentifier("onboarding.progress")
     }
 
     private var dots: some View {
