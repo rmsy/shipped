@@ -40,6 +40,10 @@ while IFS= read -r -d '' path; do
 	# Changed files job runs its own scripts itself.
 	.claude/* | CLAUDE.md | .worktreeinclude) ;;
 	scripts/ci-changes.sh | scripts/ci-changes.test.sh | scripts/check-personal-paths.sh) ;;
+	# The Conflicts workflow runs this; no CI job reads it.
+	scripts/flag-conflicts.sh) ;;
+	# Its own workflow, which only the format check reads.
+	.github/workflows/conflicts.yml) needs_node format ;;
 	# Prettier ignores ios/, so its Markdown is read by nothing.
 	ios/*.md) ;;
 	# The iOS jobs read ios/ and nothing else, except the simulator script
