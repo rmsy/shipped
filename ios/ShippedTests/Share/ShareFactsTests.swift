@@ -15,8 +15,8 @@ final class ShareFactsTests: XCTestCase {
 
     private func facts(_ fixture: Fixture, subject: ShareSubject = .streak, counted: Int, streak: Int = 10,
                        firstWeekday: Weekday = .monday,
-                       adjust: (inout AppSnapshot) throws -> Void = { _ in }) rethrows -> ShareFacts {
-        try ShareFacts.fixture(fixture, subject: subject, counted: counted, streak: streak,
+                       adjust: (inout AppSnapshot) -> Void = { _ in }) -> ShareFacts {
+        ShareFacts.fixture(fixture, subject: subject, counted: counted, streak: streak,
                                firstWeekday: firstWeekday, timeZone: timeZone, adjust: adjust)
     }
 
@@ -65,19 +65,20 @@ final class ShareFactsTests: XCTestCase {
     func testABranchCommitCountsByItsRepoRule() throws {
         // A push to a feature branch today that hasn't landed: it counts
         // only where the repo's rule is "Any branch".
-        func withBranchPush(_ snapshot: inout AppSnapshot) throws {
+        let id = try XCTUnwrap(CommitID(rawValue: "feedfacecafe"))
+        func withBranchPush(_ snapshot: inout AppSnapshot) {
             let today = snapshot.days.count - 1
-            var commit = try XCTUnwrap(snapshot.days[today].commits.first)
-            commit.id = try XCTUnwrap(CommitID(rawValue: "feedfacecafe"))
+            guard var commit = snapshot.days[today].commits.first else { return XCTFail("No commit today") }
+            commit.id = id
             commit.repo = "mona/side-project"
             commit.branch = "feature"
             commit.landedAt = nil
             snapshot.days[today].commits.append(commit)
         }
-        XCTAssertEqual(try facts(.goalMet, counted: 5, adjust: withBranchPush).day?.repos, 1)
+        XCTAssertEqual(facts(.goalMet, counted: 5, adjust: withBranchPush).day?.repos, 1)
 
-        let anyBranch = try facts(.goalMet, counted: 6) { snapshot in
-            try withBranchPush(&snapshot)
+        let anyBranch = facts(.goalMet, counted: 6) { snapshot in
+            withBranchPush(&snapshot)
             snapshot.settings.repoBranchRules["mona/side-project"] =
                 Stamped<BranchRule?>(.anyBranch, changedAt: .distantPast)
         }
@@ -93,13 +94,14 @@ final class ShareFactsTests: XCTestCase {
         }
         XCTAssertEqual(allOff.day, ShareFacts.Day(day: yesterday, isToday: false, commits: 6, repos: 1))
 
-        let moreRepos = try facts(.goalMet, subject: .day(yesterday), counted: 5) { snapshot in
-            let index = try XCTUnwrap(snapshot.days.firstIndex { $0.day == yesterday })
-            let first = try XCTUnwrap(snapshot.days[index].commits.first)
+        let ids = try ["0000000000a0", "0000000000a1"].map { try XCTUnwrap(CommitID(rawValue: $0)) }
+        let moreRepos = facts(.goalMet, subject: .day(yesterday), counted: 5) { snapshot in
+            guard let index = snapshot.days.firstIndex(where: { $0.day == yesterday }),
+                  let first = snapshot.days[index].commits.first else { return XCTFail("No commit yesterday") }
             snapshot.days[index].close?.counted = 2
-            for (number, repo) in ["mona/one", "mona/two"].enumerated() {
+            for (id, repo) in zip(ids, ["mona/one", "mona/two"]) {
                 var commit = first
-                commit.id = try XCTUnwrap(CommitID(rawValue: "0000000000a\(number)"))
+                commit.id = id
                 commit.repo = repo
                 snapshot.days[index].commits.append(commit)
             }
@@ -171,10 +173,10 @@ extension ShareFacts {
     /// records or settings first.
     static func fixture(_ fixture: Fixture, subject: ShareSubject = .streak, counted: Int, streak: Int = 10,
                         firstWeekday: Weekday = .monday, timeZone: TimeZone,
-                        adjust: (inout AppSnapshot) throws -> Void = { _ in }) rethrows -> ShareFacts {
+                        adjust: (inout AppSnapshot) -> Void = { _ in }) -> ShareFacts {
         let calendar = FixtureCalendar(timeZone: timeZone)
         var snapshot = fixture.snapshot(now: Fixture.now(in: timeZone), timeZone: timeZone)
-        try adjust(&snapshot)
+        adjust(&snapshot)
         return make(
             subject: subject,
             days: snapshot.days,
