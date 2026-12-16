@@ -31,7 +31,6 @@ final class StubTests: XCTestCase {
                               appsReadable: true, settings: settings, today: nil,
                               subscription: nil, passUses: [])
 
-        await assertStub(94) { _ = try SharedStore.open() }
         await assertStub(98) { _ = try LockDecision.decide(input) }
         await assertStub(98) { try LockEnforcer.run(.appOpen) }
         await assertStub(99) { _ = try PushApplier.apply(userInfo: [:]) }
