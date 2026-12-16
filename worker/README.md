@@ -17,6 +17,37 @@ Handled events: `push`, `pull_request` (action=`closed`), `issues` (action=`clos
 Everything else is silently ignored. A push goes to the devices of its commit
 authors; a closed PR or issue goes only to the devices of whoever closed it.
 
+## The GitHub App
+
+The Worker's webhook is the Shipped GitHub App's (`shipped-earn-your-scroll`). Only
+Isaac changes the App's settings. This is the App as its installation reported it
+on December 16, 2026 (#84); what each delivery carries is in
+[`docs/findings/github-events.md`](../docs/findings/github-events.md), and real
+deliveries are in [`contract/fixtures/github/`](../contract/fixtures/github/).
+
+| Permission                | Access    | Why                                                                                      |
+| ------------------------- | --------- | ---------------------------------------------------------------------------------------- |
+| Contents                  | Read-only | To be sent `push` events and read a repo's commits                                       |
+| Metadata                  | Read-only | Required by GitHub for every App                                                         |
+| Pull requests             | Read-only | Squash credit: to be sent `pull_request` events and read a merged PR's commits           |
+| Issues                    | Read-only | Not needed by v1, which counts commits only. Left over from 0.1                          |
+| Email addresses (account) | Read-only | To match co-authors to linked accounts by verified email. Not in the installation's list |
+| Members (organization)    | Read-only | To learn when someone leaves an org. Not in the installation's list                      |
+
+| Event                       | Why                                                                      |
+| --------------------------- | ------------------------------------------------------------------------ |
+| `push`                      | The commits that count                                                   |
+| `pull_request`              | A squash merge's author and commit count (`closed` and merged)           |
+| `member`                    | A collaborator removed from a repo loses access                          |
+| `organization`              | `member_removed`: someone leaves an org                                  |
+| `issues`                    | Not needed by v1. Left over from 0.1                                     |
+| `installation`              | Always sent. `created` and `deleted`: an account adds or removes the App |
+| `installation_repositories` | Always sent. Repos added to or removed from the App's reach              |
+| `github_app_authorization`  | Always sent. `revoked`: the user revokes the App's sign-in               |
+
+#84 also asked for the Installation target event, which is not in the
+installation's list either.
+
 ## Schema & migrations
 
 Schema lives in `migrations/` (Cloudflare's D1 migrations convention — one numbered
