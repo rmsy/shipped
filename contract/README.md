@@ -66,9 +66,10 @@ pushed. A commit pushed straight to the default branch has both times, equal.
 arrives, which can be after the push, so the same commit can arrive again with a
 higher weight. Every merge of two versions of a commit (push, log, iCloud) keeps
 the earliest of each time and the higher weight, and never lowers one. It keeps
-every account either version names. A version without `coAuthors` (from before
-the field existed) doesn't say who co-authored it; among the versions that do,
-an account is a co-author only when none names it as the author.
+every account either version names, and as co-authors every account a version
+names as one. A version without `coAuthors` (from before the field existed)
+doesn't say who co-authored it, so it adds none; when no version says, every
+account counts as an author.
 
 ## Push payload
 

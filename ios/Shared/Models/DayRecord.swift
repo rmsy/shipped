@@ -22,9 +22,9 @@ public struct CommitRecord: Codable, Equatable, Sendable {
     public var accounts: [GitHubUserID]
     /// Of `accounts`, those named only in a Co-authored-by line: not its
     /// author, nor the pull request's author for a squash. They stop
-    /// counting when co-authored commits are turned off. `nil` when it
-    /// isn't known, from a sender or app before the field existed: then
-    /// every account counts as an author.
+    /// counting when co-authored commits are turned off. `nil` when no
+    /// version of the commit said, from a sender or app before the field
+    /// existed: then every account counts as an author.
     public var coAuthors: [GitHubUserID]?
     /// When GitHub received the push that first brought it, on any branch.
     public var receivedAt: Date
