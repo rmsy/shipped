@@ -72,7 +72,7 @@ private struct YouStats: View {
         )
         LazyVGrid(columns: columns, alignment: .leading, spacing: Spacing.l) {
             YouStat(
-                value: Text(numbers.currentStreak, format: .number),
+                value: numbers.currentStreak.formatted(.number),
                 label: Text("current streak", tableName: "You", comment: "You: under the current streak's number."),
                 spoken: Text("Current streak: \(numbers.currentStreak) days", tableName: "You",
                              comment: "VoiceOver: the current streak on You."),
@@ -80,7 +80,7 @@ private struct YouStats: View {
             )
             if let longest = numbers.longestStreak {
                 YouStat(
-                    value: Text(longest, format: .number),
+                    value: longest.formatted(.number),
                     label: Text("longest streak", tableName: "You", comment: "You: under the longest streak's number."),
                     spoken: Text("Longest streak: \(longest) days", tableName: "You",
                                  comment: "VoiceOver: the longest streak on You.")
@@ -88,7 +88,7 @@ private struct YouStats: View {
             }
             if let total = numbers.commitsThisYear {
                 YouStat(
-                    value: Text(total, format: .number),
+                    value: total.formatted(.number),
                     label: Text("shipped this year", tableName: "You",
                                 comment: "You: under the number of commits this year."),
                     spoken: Text("\(total) commits this year", tableName: "You",
@@ -98,7 +98,7 @@ private struct YouStats: View {
             if let average = numbers.averagePerDay {
                 let format = FloatingPointFormatStyle<Double>().precision(.fractionLength(1))
                 YouStat(
-                    value: Text(average, format: format),
+                    value: average.formatted(format),
                     label: Text("a day, on average", tableName: "You",
                                 comment: "You: under the average commits per day this year, as '4.2'."),
                     spoken: Text("\(average, format: format) commits a day, on average", tableName: "You",
@@ -113,14 +113,14 @@ private struct YouStats: View {
 /// number, so it can't agree with it; VoiceOver reads `spoken` instead,
 /// which says both.
 private struct YouStat: View {
-    let value: Text
+    let value: String
     let label: Text
     let spoken: Text
     var isBrand = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
-            value
+            number
                 .shippedFont(.stat)
                 .foregroundStyle(isBrand ? Color.brandText : Color.textPrimary)
                 .lineLimit(1)
@@ -132,6 +132,14 @@ private struct YouStat: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
+    }
+
+    /// The number with the stat's tight tracking between its digits but none
+    /// after the last. Negative tracking after the last digit makes the text
+    /// narrower than the digit, and at large sizes the digit is cut off.
+    private var number: Text {
+        guard let last = value.last else { return Text(verbatim: value) }
+        return Text(verbatim: String(value.dropLast())) + Text(verbatim: String(last)).tracking(0)
     }
 }
 
