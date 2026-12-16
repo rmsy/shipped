@@ -66,31 +66,14 @@
     "Before Shipped" : {
       "comment" : "History: a day before the user started using the app."
     },
+    "commit" : {
+      "comment" : "History, beside a count of 1 on a day off or a lapsed day: '1' commit."
+    },
     "Commits" : {
       "comment" : "VoiceOver on History: the chart's axis of commits, and its one series."
     },
-    "commits after %lld" : {
-      "comment" : "History, beside the count of a day off or a lapsed day: '3' commits. The number is the count, shown before it, not here.",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "commit"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "commits"
-                }
-              }
-            }
-          }
-        }
-      }
+    "commits" : {
+      "comment" : "History, beside a count other than 1 on a day off or a lapsed day: '3' commits."
     },
     "Commits each day" : {
       "comment" : "VoiceOver on History: the grid's name as a chart."
