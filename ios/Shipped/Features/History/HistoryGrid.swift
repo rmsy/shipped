@@ -176,24 +176,15 @@ struct HistoryDays {
     }
 }
 
-/// A day key's conversions to and from a `Date` in a time zone. Whole-day
-/// arithmetic is `DayKey`'s own (`DayMath.swift`).
+/// The calendar day a `Date` falls on. Whole-day arithmetic is `DayKey`'s
+/// own (`DayMath.swift`), and a key's own date to format is `DayKey.noon(in:)`.
 enum HistoryCalendar {
     /// The calendar day `date` falls on in `timeZone`.
     static func key(of date: Date, in timeZone: TimeZone) -> DayKey? {
-        let parts = calendar(in: timeZone).dateComponents([.year, .month, .day], from: date)
-        guard let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
-        return DayKey(year: year, month: month, day: day)
-    }
-
-    /// The day as a date in `timeZone`, at noon, for formatting.
-    static func date(of key: DayKey, in timeZone: TimeZone) -> Date? {
-        calendar(in: timeZone).date(from: DateComponents(year: key.year, month: key.month, day: key.day, hour: 12))
-    }
-
-    private static func calendar(in timeZone: TimeZone) -> Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
-        return calendar
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        guard let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
+        return DayKey(year: year, month: month, day: day)
     }
 }

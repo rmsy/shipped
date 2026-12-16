@@ -86,13 +86,11 @@ struct ShareArtwork: View {
         if let day = facts.day {
             VStack(alignment: .leading, spacing: 0) {
                 mark
-                if let date = ShareDayMath.date(of: day.day, in: timeZone) {
-                    Text(date, format: dateStyle.weekday(.wide).month(.wide).day())
-                        .shippedFont(.footnote)
-                        .foregroundStyle(.textSecondary)
-                        .minimumScaleFactor(0.6)
-                        .padding(.top, Spacing.m)
-                }
+                Text(day.day.noon(in: timeZone), format: dateStyle.weekday(.wide).month(.wide).day())
+                    .shippedFont(.footnote)
+                    .foregroundStyle(.textSecondary)
+                    .minimumScaleFactor(0.6)
+                    .padding(.top, Spacing.m)
                 Spacer(minLength: Spacing.m)
                 bigNumber(day.commits, style: .display)
                     .foregroundStyle(.brandText)

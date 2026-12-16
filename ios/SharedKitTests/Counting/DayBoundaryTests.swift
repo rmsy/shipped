@@ -143,6 +143,60 @@ final class DayBoundaryTests: XCTestCase {
         }
     }
 
+    // MARK: Noon
+
+    func testNoonIsTwelveOnTheDaysDate() throws {
+        let day = try Counting.day("2026-12-16")
+        XCTAssertEqual(day.noon(in: try Counting.chicago()), try Counting.time("2026-12-16T18:00:00Z"))
+        XCTAssertEqual(day.noon(in: try Counting.zone("Asia/Tokyo")), try Counting.time("2026-12-16T03:00:00Z"))
+        XCTAssertEqual(day.noon(in: try Counting.zone("Asia/Kolkata")), try Counting.time("2026-12-16T06:30:00Z"))
+    }
+
+    func testNoonOnADayWhoseMidnightIsSkipped() throws {
+        // São Paulo's clocks jumped from midnight to 1:00 AM on November 4,
+        // 2018, so the day started at 1:00 AM; noon was still noon, -02:00.
+        let saoPaulo = try Counting.zone("America/Sao_Paulo")
+        XCTAssertEqual(try Counting.day("2018-11-04").noon(in: saoPaulo), try Counting.time("2018-11-04T14:00:00Z"))
+        XCTAssertEqual(try Counting.day("2018-11-03").noon(in: saoPaulo), try Counting.time("2018-11-03T15:00:00Z"))
+    }
+
+    func testNoonOnDaylightSavingDays() throws {
+        let chicago = try Counting.chicago()
+        // Spring forward and fall back happen before noon: CDT, then CST.
+        XCTAssertEqual(try Counting.day("2027-03-14").noon(in: chicago), try Counting.time("2027-03-14T17:00:00Z"))
+        XCTAssertEqual(try Counting.day("2027-11-07").noon(in: chicago), try Counting.time("2027-11-07T18:00:00Z"))
+    }
+
+    func testNoonOnADateTheZoneSkipsIsTheJump() throws {
+        // Samoa went from the end of December 29, 2011 (-10:00) straight to
+        // December 31 (+14:00).
+        let apia = try Counting.zone("Pacific/Apia")
+        XCTAssertEqual(try Counting.day("2011-12-30").noon(in: apia), try Counting.time("2011-12-30T10:00:00Z"))
+        XCTAssertEqual(try Counting.day("2011-12-29").noon(in: apia), try Counting.time("2011-12-29T22:00:00Z"))
+        XCTAssertEqual(try Counting.day("2011-12-31").noon(in: apia), try Counting.time("2011-12-30T22:00:00Z"))
+    }
+
+    /// Across a year, in zones with odd offsets and changes at midnight,
+    /// noon formats as 12:00 on the day's own date.
+    func testNoonShowsTheDaysDateInEveryZone() throws {
+        let zones = ["America/Chicago", "Europe/London", "Australia/Lord_Howe", "America/Santiago",
+                     "America/Sao_Paulo", "Asia/Kolkata", "Pacific/Chatham", "Pacific/Kiritimati", "UTC"]
+        let first = try Counting.day("2018-01-01")
+        let last = try Counting.day("2019-12-31")
+        for identifier in zones {
+            let zone = try Counting.zone(identifier)
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = zone
+            var day = first
+            while day <= last {
+                let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: day.noon(in: zone))
+                XCTAssertEqual([parts.year, parts.month, parts.day, parts.hour, parts.minute],
+                               [day.year, day.month, day.day, 12, 0], "\(identifier) \(day)")
+                day = try XCTUnwrap(day.adding(days: 1))
+            }
+        }
+    }
+
     // MARK: The calendar's ends
 
     func testATimeOutsideTheCalendarThrows() throws {
@@ -159,5 +213,10 @@ final class DayBoundaryTests: XCTestCase {
         let noon = Date(timeIntervalSince1970: -719_162 * 86_400 + 43_200)
         let first = try DayBoundary.day(containing: noon, dayEnd: .fourAM, timeZone: utc)
         XCTAssertEqual(first.day.rawValue, "0001-01-01")
+        XCTAssertEqual(first.day.noon(in: utc), noon)
+        // Noon on the last day there is, in a zone 14 hours ahead.
+        let last = try Counting.day("9999-12-31")
+        XCTAssertEqual(last.noon(in: try Counting.zone("Pacific/Kiritimati")),
+                       Date(timeIntervalSince1970: 2_932_896 * 86_400 + 43_200 - 14 * 3600))
     }
 }
