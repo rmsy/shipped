@@ -37,7 +37,6 @@ final class StubTests: XCTestCase {
         await assertStub(95) { _ = try DayProgress.counted(record, settings: settings) }
         await assertStub(95) { _ = try DayProgress.isGoalMet(record, settings: settings) }
         await assertStub(96) { _ = try Streaks.current(days: [], today: day) }
-        await assertStub(97) { _ = try Stats.baseline(days: [], today: day) }
         await assertStub(98) { _ = try LockDecision.decide(input) }
         await assertStub(98) { try LockEnforcer.run(.appOpen) }
         await assertStub(99) { _ = try PushApplier.apply(userInfo: [:]) }
