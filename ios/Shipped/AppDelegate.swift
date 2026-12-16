@@ -70,6 +70,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         Ingest.client = WorkerClient(baseURL: BackendClient.baseURL, authorizer: appCheckAuthorizer)
 
         reportStoreProblems()
+        CloudSync.shared.start()
 
         // Decides the lock, which also registers the day-end schedule.
         _ = try? LockEnforcer.run(.appOpen)

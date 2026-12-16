@@ -144,6 +144,12 @@ bundle exec fastlane beta   # TestFlight
   when the day end or time zone changed. A device locks only once onboarding
   finished on it (`LockEnforcer.finishSetup`), and it has picks and a linked
   GitHub account. See `ios/Shared/Lock/README.md`.
+- **iCloud sync** (#105): the app alone (`Services/CloudSync.swift`, Apple's
+  `CKSyncEngine`) syncs the store's synced side with the user's CloudKit private
+  database, one record per day, setting, account, pass use and dismissal.
+  Records and merge rules live in `ios/Shared/Sync/` and are pure: a merge never
+  drops a commit or lowers a count, each setting takes its latest change.
+  Extensions never touch CloudKit. See `ios/Shared/Sync/README.md`.
 - **No alert-notification permission is requested.** The app uses only silent
   `content-available: 1` background pushes, which do not require user consent.
 
