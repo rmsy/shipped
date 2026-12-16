@@ -5,7 +5,8 @@
 set -euo pipefail
 
 script=$(cd "$(dirname "$0")" && pwd)/ios-sim.sh
-tmp=$(mktemp -d)
+# Under TMPDIR, which Claude Code's sandbox allows and macOS's mktemp -d ignores.
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/ios-sim-test.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 
 # The fake xcrun: `simctl list devices -j`, `simctl create <name> <type>`
@@ -37,10 +38,10 @@ chmod +x "$tmp/bin/xcrun" "$tmp/bin/simslim"
 export PATH="$tmp/bin:$PATH"
 export SHIPPED_SIM_HOLDS="$tmp/holds"
 
-# A repository with worktrees a to e.
+# A repository with worktrees a to e, and p1 to p4 for the parallel case.
 git init -q "$tmp/repo"
 git -C "$tmp/repo" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m init
-for wt in a b c d e; do git -C "$tmp/repo" worktree add -q --detach "$tmp/$wt"; done
+for wt in a b c d e p1 p2 p3 p4; do git -C "$tmp/repo" worktree add -q --detach "$tmp/$wt"; done
 
 failed=0
 sim() { (cd "$tmp/$1" && "$script" "${@:2}" 2>/dev/null); }
@@ -84,6 +85,15 @@ set_state "$c" Shutdown
 expect "a shut-down simulator idle past the limit goes to the next one" "$c" "$(sim e)"
 expect "and its old holder gets the free one" "$e" "$(sim c)"
 
+# Four checkouts asking at once get four different simulators. C, D and E
+# hold the three there are, so all four are new.
+for wt in p1 p2 p3 p4; do sim "$wt" --name >"$tmp/$wt.out" & done
+wait
+expect "checkouts asking at once get different simulators" \
+  "Shipped-sim-4 Shipped-sim-5 Shipped-sim-6 Shipped-sim-7" \
+  "$(cat "$tmp"/p?.out | sort | tr '\n' ' ' | sed 's/ $//')"
+for wt in p1 p2 p3 p4; do sim "$wt" --release; done
+
 # --prune: old per-worktree simulators go with their worktree; the pool stays.
 xcrun simctl create Shipped-wt-d x >/dev/null
 xcrun simctl create Shipped-wt-gone x >/dev/null
@@ -91,7 +101,7 @@ rm -rf "$tmp/d"
 git -C "$tmp/repo" worktree prune
 sim a --prune
 expect "--prune deletes the gone worktree's old simulators and keeps the pool" \
-  "Shipped-sim-1 Shipped-sim-2 Shipped-sim-3" \
+  "$(printf 'Shipped-sim-%s ' 1 2 3 4 5 6 7 | sed 's/ $//')" \
   "$(jq -r '[.devices[][].name] | sort | join(" ")' "$FAKE_DEVICES")"
 expect "--prune drops the gone checkout's hold" "" "$(cat "$SHIPPED_SIM_HOLDS/$d" 2>/dev/null || true)"
 
