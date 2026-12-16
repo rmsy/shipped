@@ -85,7 +85,9 @@ final class HistoryTextTests: XCTestCase {
     func testTheYearFixtureLoadsInPagesOfTwelveWeeks() {
         let model = AppModel(source: FakeStore(.yearOfHistory, timeZone: zone))
         let grid = HistoryGrid(records: model.days, today: today, firstWeekday: .sunday)
-        XCTAssertEqual(grid.weekStarts.count, 53)
+        XCTAssertEqual(grid.firstDay.rawValue, "2026-01-01")
+        XCTAssertEqual(grid.weekStarts.first?.rawValue, "2025-12-28")
+        XCTAssertEqual(grid.weekStarts.count, 51)
         XCTAssertGreaterThan(grid.weekStarts.count, HistoryGrid.pageWeeks)
         XCTAssertFalse(grid.isNew)
     }

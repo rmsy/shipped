@@ -22,6 +22,9 @@ enum Fixture: String, CaseIterable, Sendable {
     case goalMet
     /// 7 of 5 today: past the goal, still counting.
     case sevenOfFive
+    /// 3 of 5 today, and every day since January 1 on record: a 9-day
+    /// streak, a best of 31 and 1,470 commits this year.
+    case yearOfHistory
     /// Thursday isn't a counting day.
     case dayOff
     /// Yesterday missed the goal; the end of the streak not seen yet.
@@ -44,8 +47,6 @@ enum Fixture: String, CaseIterable, Sendable {
     case appsUnreadable
     /// Registering this device with the Worker keeps failing.
     case registrationFailing
-    /// A year of history: a few missed days, a lapsed week, today 3 of 5.
-    case yearOfHistory
     /// Set up two days ago: two days of history, one missed, and today.
     case threeDays
 
@@ -139,6 +140,9 @@ private struct FixtureBuilder {
             snapshot.days[snapshot.days.count - 1].goalMetAt = calendar.date(daysBeforeToday: 0, hour: 11, minute: 40)
             return snapshot
 
+        case .yearOfHistory:
+            return setUp(today: 3, history: history(missed: [14, 58, 104, 148, 192, 237, 281, 325], days: 350))
+
         case .dayOff:
             var snapshot = setUp(today: 0, history: history(missed: [14]))
             snapshot.settings.countingDays = Stamped(
@@ -209,9 +213,6 @@ private struct FixtureBuilder {
             snapshot.deviceMarkers.registrationError = .githubUnreachable
             return snapshot
 
-        case .yearOfHistory:
-            return setUp(today: 3, history: history(missed: [3, 14, 45, 100, 200, 300], lapsed: 150...156, days: 365))
-
         case .threeDays:
             return setUp(today: 1, history: history(missed: [1], days: 2))
         }
@@ -255,10 +256,10 @@ private struct FixtureBuilder {
         )
     }
 
-    /// The `days` days (40 unless given) before today, oldest first.
-    /// Counting days (Monday to Friday) meet a goal of 5, except those
-    /// `missed` days ago, which ship 2; other days are days off with nothing
-    /// shipped. `lapsed` days were in a lapsed subscription.
+    /// The `days` days before today, oldest first. Counting days (Monday to
+    /// Friday) meet a goal of 5, except those `missed` days ago, which ship
+    /// 2; other days are days off with nothing shipped. `lapsed` days were
+    /// in a lapsed subscription.
     private func history(missed: Set<Int>, lapsed: ClosedRange<Int>? = nil, days: Int = 40) -> [DayRecord] {
         (1...days).reversed().map { ago in
             let counting = CountingDays.weekdays.days.contains(calendar.weekday(daysBeforeToday: ago))
