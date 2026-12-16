@@ -5,7 +5,8 @@ import SharedKit
 /// The recap and the pages after the goal, one at a time, from the Recap
 /// and After the goal boards. A tap anywhere skips to the next page; the
 /// last page offers Share and Done; the close button, or the escape
-/// gesture in VoiceOver, closes the whole sequence.
+/// gesture in VoiceOver, closes the whole sequence, and closing it may ask
+/// for an App Store rating (`ReviewPrompt`).
 struct RecapSequence: View {
     enum Page: Equatable {
         case recap
@@ -15,6 +16,7 @@ struct RecapSequence: View {
     let content: RecapContent
     let pages: [Page]
 
+    @Environment(AppModel.self) private var model
     @Environment(Router.self) private var router
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -150,6 +152,7 @@ struct RecapSequence: View {
 
     private func close() {
         router.dismiss()
+        model.askForReviewIfDue()
     }
 }
 
