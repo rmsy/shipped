@@ -66,10 +66,9 @@ struct TodayState: Equatable {
             return
         }
 
-        let counts = TodayCalendar.weekday(today).map(input.countingDays.days.contains) ?? true
-        phase = counts
+        phase = input.countingDays.days.contains(today.weekday)
             ? .counting
-            : .dayOff(back: TodayCalendar.nextCountingDay(after: today, countingDays: input.countingDays))
+            : .dayOff(back: Self.nextCountingDay(after: today, countingDays: input.countingDays))
 
         let summary = Streaks.summary(days: input.days, today: today, todayMet: isGoalMet,
                                       countingDays: input.countingDays, endedSeen: input.endedSeen)
@@ -103,12 +102,20 @@ struct TodayState: Equatable {
     /// goal isn't met yet.
     var canStartStreakToday: Bool { phase == .counting && !isGoalMet }
 
+    /// The first day after `day` that counts. Every week has one, so it is
+    /// `nil` only past the year 9999.
+    static func nextCountingDay(after day: DayKey, countingDays: CountingDays) -> DayKey? {
+        (1...7).lazy
+            .compactMap { day.adding(days: $0) }
+            .first { countingDays.days.contains($0.weekday) }
+    }
+
     /// When the counting day that ended a streak was, as the headline says it.
     private static func missed(after last: DayKey, today: DayKey, countingDays: CountingDays) -> StreakEnd.Missed {
-        guard let day = TodayCalendar.nextCountingDay(after: last, countingDays: countingDays) else { return .earlier }
-        if day == TodayCalendar.adding(-1, to: today) { return .yesterday }
+        guard let day = nextCountingDay(after: last, countingDays: countingDays) else { return .earlier }
+        if day == today.adding(days: -1) { return .yesterday }
         // Within the last week a weekday names it without doubt.
-        if let weekAgo = TodayCalendar.adding(-7, to: today), day > weekAgo, day < today { return .on(day) }
+        if let weekAgo = today.adding(days: -7), day > weekAgo, day < today { return .on(day) }
         return .earlier
     }
 }
@@ -132,50 +139,4 @@ struct StreakEnd: Equatable, Identifiable {
 
     var id: DayKey { lastDay }
     var wasTheBest: Bool { length >= best }
-}
-
-/// Weekday arithmetic on `DayKey`s, with no clock or time zone in play: a
-/// day key already names its day. Also gives a key as a date to format.
-enum TodayCalendar {
-    private static let gregorian: Calendar = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .gmt
-        return calendar
-    }()
-
-    static func weekday(_ day: DayKey) -> Weekday? {
-        guard let date = noonGMT(day) else { return nil }
-        // Calendar's weekday: 1 is Sunday. `Weekday` starts on Monday.
-        return Weekday.allCases[(gregorian.component(.weekday, from: date) + 5) % 7]
-    }
-
-    static func adding(_ days: Int, to day: DayKey) -> DayKey? {
-        guard let date = noonGMT(day), let moved = gregorian.date(byAdding: .day, value: days, to: date) else {
-            return nil
-        }
-        let parts = gregorian.dateComponents([.year, .month, .day], from: moved)
-        guard let year = parts.year, let month = parts.month, let dayOfMonth = parts.day else { return nil }
-        return DayKey(year: year, month: month, day: dayOfMonth)
-    }
-
-    /// The first day after `day` that counts. Every week has one.
-    static func nextCountingDay(after day: DayKey, countingDays: CountingDays) -> DayKey? {
-        for offset in 1...7 {
-            if let next = adding(offset, to: day), let weekday = weekday(next), countingDays.days.contains(weekday) {
-                return next
-            }
-        }
-        return nil
-    }
-
-    /// Noon on the day in `timeZone`, for formatting it as a date there.
-    static func date(of day: DayKey, in timeZone: TimeZone) -> Date? {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        return calendar.date(from: DateComponents(year: day.year, month: day.month, day: day.day, hour: 12))
-    }
-
-    private static func noonGMT(_ day: DayKey) -> Date? {
-        gregorian.date(from: DateComponents(year: day.year, month: day.month, day: day.day, hour: 12))
-    }
 }

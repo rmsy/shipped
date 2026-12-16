@@ -43,7 +43,7 @@ struct DayOffView: View {
                         comment: "Today on a day off: the first sentence.")
         guard case .dayOff(let back?) = state.phase, let today = state.day else { return open }
         let space = Text(verbatim: " ")
-        if back == TodayCalendar.adding(1, to: today) {
+        if back == today.adding(days: 1) {
             return open + space + Text("Back tomorrow.", tableName: "Today",
                                        comment: "Today on a day off, after the first sentence, when tomorrow counts.")
         }
