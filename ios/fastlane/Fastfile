@@ -43,7 +43,12 @@ SCHEME = "Shipped"
 # names no simulator, so it neither waits for one nor for its runtime to
 # mount, which on a fresh CI runner takes minutes; it builds for this Mac's
 # architecture, which is the simulator's.
-def xcodebuild_test(scheme, action: "test")
+# The accessibility audit (#193): every scene at two text sizes, and the
+# helper's own tests. It runs on demand in the `audit` lane, not with every
+# pull request's UI tests, because it takes minutes.
+ACCESSIBILITY_TESTS = %w[ShippedUITests/EverySceneAuditTests ShippedUITests/AuditSelfTests].freeze
+
+def xcodebuild_test(scheme, action: "test", only_testing: [], skip_testing: [])
   destination =
     if action == "build-for-testing"
       "generic/platform=iOS Simulator"
@@ -60,6 +65,8 @@ def xcodebuild_test(scheme, action: "test")
     "-project ../#{XCODE_PROJECT} " \
     "-scheme #{scheme} " \
     "-destination '#{destination}' " \
+    "#{only_testing.map { |test| "-only-testing:#{test} " }.join}" \
+    "#{skip_testing.map { |test| "-skip-testing:#{test} " }.join}" \
     "#{settings}",
   )
 end
@@ -149,10 +156,16 @@ platform :ios do
     xcodebuild_test(SCHEME, action: test_action(options))
   end
 
-  desc "Run ShippedUITests, with the StoreKit test file."
+  desc "Run ShippedUITests, with the StoreKit test file, all but the accessibility audit."
   desc "Pass without_building:true to run them off the last build_for_testing."
   lane :uitest do |options|
-    xcodebuild_test("ShippedUITests", action: test_action(options))
+    xcodebuild_test("ShippedUITests", action: test_action(options), skip_testing: ACCESSIBILITY_TESTS)
+  end
+
+  desc "Run the accessibility audit on every scene, or on those named in"
+  desc "TEST_RUNNER_AUDIT_SCENES (\"today share\"). Takes without_building:true too."
+  lane :audit do |options|
+    xcodebuild_test("ShippedUITests", action: test_action(options), only_testing: ACCESSIBILITY_TESTS)
   end
 
   desc "Build Release, signed for the App Store, and upload it to TestFlight."
