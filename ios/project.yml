@@ -152,8 +152,12 @@ targets:
         NSPhotoLibraryAddUsageDescription: "Save images you share to Photos."
         # The emergency pass shows its hour as a Live Activity (Widgets).
         NSSupportsLiveActivities: true
-        # Only Apple's own encryption (HTTPS, CryptoKit), so TestFlight and
-        # App Store builds skip the export compliance question.
+        # Export compliance (#56). All the encryption is the OS's own, which
+        # is exempt: HTTPS through URLSession (ours, Sentry, Firebase and
+        # RevenueCat), the Keychain, CryptoKit's SHA-256 for PKCE, and
+        # CloudKit. So TestFlight and App Store builds skip the question.
+        # Revisit if we add our own crypto, or a library that ships its own
+        # TLS (Firestore's gRPC and BoringSSL, for one).
         ITSAppUsesNonExemptEncryption: false
     entitlements:
       path: Shipped/Shipped.entitlements
