@@ -323,11 +323,11 @@ struct WeekPageView: View {
 
     private var bestLine: Text? {
         switch page.best {
-        case .since(let monday):
-            let sameYear = Calendar.current.isDate(monday, equalTo: .now, toGranularity: .year)
+        case .since(let weekStart):
+            let sameYear = Calendar.current.isDate(weekStart, equalTo: .now, toGranularity: .year)
             let month = sameYear
-                ? monday.formatted(.dateTime.month(.wide))
-                : monday.formatted(.dateTime.month(.wide).year())
+                ? weekStart.formatted(.dateTime.month(.wide))
+                : weekStart.formatted(.dateTime.month(.wide).year())
             return Text("Your best week since \(month).", tableName: "Recap",
                         comment: "Under the week's bars, as 'Your best week since October.'.")
         case .onRecord:
