@@ -209,6 +209,8 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(payload.commits.first?.message, "Ship it")
         XCTAssertEqual(payload.commits.first?.landedAt, t0)
         XCTAssertThrowsError(try PushPayload.decode(fromUserInfo: ["aps": [:] as [String: Any]]))
+        XCTAssertThrowsError(try PushPayload.decode(fromUserInfo: ["shipped": "oops"]))
+        XCTAssertThrowsError(try PushPayload.decode(fromUserInfo: ["shipped": 1]))
     }
 
     func testARegisterResultWithAnUnknownStatusIsRefused() {

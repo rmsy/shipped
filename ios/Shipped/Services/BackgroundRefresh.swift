@@ -26,13 +26,11 @@ public enum BackgroundRefresh {
         schedule() // chain the next run
 
         let op = Task { () -> Bool in
-            do {
-                try await CatchUp.run()
-                try LockEnforcer.run(.backgroundRefresh)
-                return true
-            } catch {
-                return false
-            }
+            // Decide the lock even when the catch-up fails, so a missed day
+            // end or pass end is still corrected offline.
+            let caughtUp = (try? await CatchUp.run()) != nil
+            let decided = (try? LockEnforcer.run(.backgroundRefresh)) != nil
+            return caughtUp && decided
         }
 
         task.expirationHandler = { op.cancel() }

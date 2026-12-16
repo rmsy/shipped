@@ -41,18 +41,18 @@ Both sides are frozen: see "Changing a format" below.
 
 One counted commit, as both the push and the log carry it:
 
-| Field           | Meaning                                                                                  |
-| --------------- | ---------------------------------------------------------------------------------------- |
-| `id`            | The commit ID                                                                            |
-| `repo`          | `owner/name`                                                                             |
-| `branch`        | The branch it arrived on                                                                 |
-| `defaultBranch` | The repo's default branch when it arrived                                                |
-| `receivedAt`    | When GitHub received the push that first brought it                                      |
-| `landedAt`      | When GitHub received the push that brought it to the default branch. Left out until then |
-| `weight`        | 1, or a squash merge's pull request commit count                                         |
-| `squash`        | Whether it is a squash merge                                                             |
-| `accounts`      | The linked accounts it counts for: author, co-authors, or the pull request's author      |
-| `message`       | The first line of the commit message, at most 100 UTF-8 bytes. Push only                 |
+| Field           | Meaning                                                                                       |
+| --------------- | --------------------------------------------------------------------------------------------- |
+| `id`            | The commit ID                                                                                 |
+| `repo`          | `owner/name`                                                                                  |
+| `branch`        | The branch it arrived on                                                                      |
+| `defaultBranch` | The repo's default branch when it arrived                                                     |
+| `receivedAt`    | When GitHub received the push that first brought it                                           |
+| `landedAt`      | When GitHub received the push that brought it to the default branch. Left out until then      |
+| `weight`        | 1, or a squash merge's pull request commit count                                              |
+| `squash`        | Whether it is a squash merge                                                                  |
+| `accounts`      | The linked accounts it counts for: author, co-authors, or the pull request's author           |
+| `message`       | The first line of the commit message, at most 100 UTF-8 bytes. Left out when blank. Push only |
 
 A commit counts on the day GitHub received the push, never the time written in
 the commit. **One commit, two arrivals**: a commit pushed to a branch and merged
@@ -79,8 +79,9 @@ The silent push carries `{"aps": {...}, "shipped": <payload>}`. The payload:
 | `accounts`  | Accounts whose state changed: `active`, `needsReconnect` or `removed`          |
 
 Apple allows 4,096 bytes for the whole notification. The `shipped` value may
-take at most 3,584 of them as compact JSON, which leaves the rest for `aps`, even
-a visible alert's. The Worker adds commits until the next would go over and sets
+take at most 3,584 of them as compact JSON, and `aps` at most 480, so even a
+visible alert fits. An alert's text is cut by UTF-8 bytes, not characters. The
+Worker adds commits until the next would go over and sets
 `more` if any were left out. A commit left out of a push loses its message line,
 since the log never carries one. The emails are passed through and never stored.
 
