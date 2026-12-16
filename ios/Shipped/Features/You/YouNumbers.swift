@@ -3,8 +3,7 @@ import Foundation
 import SharedKit
 
 /// The four numbers on You, from the streaks and the year that `AppModel`
-/// works out once per load, so You agrees with Today and does no arithmetic
-/// of its own. A number that can't be worked out yet is `nil`, and You
+/// works out once per load. A number that can't be worked out yet is `nil`, and You
 /// leaves it out rather than show a 0 that isn't true.
 struct YouNumbers: Equatable {
     /// The streak still running; 0 when there is none.

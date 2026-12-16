@@ -85,49 +85,39 @@ final class AppModelTests: XCTestCase {
 
     // MARK: Streaks and the year
 
-    /// A model on `fixture`, after `change`.
-    private func model(_ fixture: Fixture, change: (inout AppSnapshot) -> Void) -> AppModel {
-        let now = Fixture.now(in: .current)
-        var snapshot = fixture.snapshot(now: now, timeZone: .current)
-        change(&snapshot)
-        return AppModel(source: FakeStore(snapshot, now: now, timeZone: .current))
-    }
-
-    /// `.yearOfHistory` with a goal of 3, so today's 3 commits meet it, and
-    /// the subscription in `status`.
-    private func todayMet(subscription status: SubscriptionState.Status) -> AppModel {
-        model(.yearOfHistory) { snapshot in
-            snapshot.settings.goal = Stamped(3, changedAt: Fixture.now(in: .current))
-            snapshot.subscription?.status = status
+    func testWorksOutTheStreaksAndTheYearOncePerLoad() {
+        for zone in ["America/Chicago", "Pacific/Auckland", "UTC"].compactMap(TimeZone.init(identifier:)) {
+            let model = AppModel(source: FakeStore(.yearOfHistory, timeZone: zone))
+            XCTAssertEqual(model.streaks?.current?.length, 9, "\(zone)")
+            XCTAssertEqual(model.streaks?.longest?.length, 31, "\(zone)")
+            XCTAssertEqual(model.streak, 9, "\(zone)")
+            // 1,467 before today and 3 today, over January 1 to December 17.
+            XCTAssertEqual(model.year?.total, 1_470, "\(zone)")
+            XCTAssertEqual(model.year?.days, 351, "\(zone)")
         }
     }
 
-    func testWorksOutTheStreaksAndTheYearOncePerLoad() {
-        let model = AppModel(source: FakeStore(.yearOfHistory))
-        XCTAssertEqual(model.streaks?.current?.length, 9)
-        XCTAssertEqual(model.streaks?.longest?.length, 31)
-        XCTAssertEqual(model.streak, 9)
-        XCTAssertEqual(model.year?.total, 1_470)
-        XCTAssertEqual(model.year?.days, 351)
-    }
+    func testTodayAddsToTheStreakUnlessTheSubscriptionHasEnded() async {
+        let store = FakeStore(.yearOfHistory)
+        let model = AppModel(source: store)
+        let watching = Task { await model.watchChanges() }
+        defer { watching.cancel() }
+        for _ in 0..<10 { await Task.yield() }
 
-    func testMeetingTodaysGoalAddsTodayToTheStreak() {
-        let model = todayMet(subscription: .active)
-        XCTAssertEqual(model.isGoalMet, true)
-        XCTAssertEqual(model.streak, 10)
-        XCTAssertEqual(model.streaks?.longest?.length, 31)
-    }
-
-    func testTodayDoesNotAddToTheStreakOnceTheSubscriptionHasEnded() {
-        let model = todayMet(subscription: .expired)
-        XCTAssertEqual(model.isGoalMet, true, "Today's goal is still met")
+        // A goal of 3 is met by today's 3 commits.
+        var changed = store.snapshot
+        changed.settings.goal = Stamped(3, changedAt: store.now)
+        changed.subscription?.status = .expired
+        store.replace(changed)
+        for _ in 0..<100 where model.isGoalMet != true { await Task.yield() }
         XCTAssertEqual(model.streak, 9)
         XCTAssertEqual(model.year?.total, 1_470, "Today's commits still count toward the year")
-    }
 
-    func testAPaymentProblemStillAddsTodayToTheStreak() {
-        XCTAssertEqual(todayMet(subscription: .gracePeriod).streak, 10)
-        XCTAssertEqual(todayMet(subscription: .billingRetry).streak, 10)
+        changed.subscription?.status = .active
+        store.replace(changed)
+        for _ in 0..<100 where model.streak != 10 { await Task.yield() }
+        XCTAssertEqual(model.streak, 10)
+        XCTAssertEqual(model.streaks?.longest?.length, 31)
     }
 
     func testOnlyAnEndedSubscriptionStopsTodayAddingToTheStreak() {
@@ -142,26 +132,6 @@ final class AppModelTests: XCTestCase {
         XCTAssertFalse(AppModel.todayAddsToStreak(isGoalMet: true, subscription: state(.expired)))
         XCTAssertFalse(AppModel.todayAddsToStreak(isGoalMet: false, subscription: state(.active)))
         XCTAssertFalse(AppModel.todayAddsToStreak(isGoalMet: nil, subscription: state(.active)))
-    }
-
-    func testTheStreakFollowsAChangeInTheStore() async {
-        let store = FakeStore(.yearOfHistory)
-        let model = AppModel(source: store)
-        let watching = Task { await model.watchChanges() }
-        defer { watching.cancel() }
-        for _ in 0..<10 { await Task.yield() }
-
-        var changed = store.snapshot
-        changed.subscription?.status = .expired
-        changed.settings.goal = Stamped(3, changedAt: store.now)
-        store.replace(changed)
-        for _ in 0..<100 where model.isGoalMet != true { await Task.yield() }
-        XCTAssertEqual(model.streak, 9)
-
-        changed.subscription?.status = .active
-        store.replace(changed)
-        for _ in 0..<100 where model.streak != 10 { await Task.yield() }
-        XCTAssertEqual(model.streak, 10)
     }
 
     // MARK: Keeping time
