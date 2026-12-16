@@ -9,7 +9,8 @@ import Foundation
 ///
 /// Each run, in order:
 /// 1. Holding the store's lock, so two processes apply their decisions in
-///    the order they made them: on a device that is set up, closes the
+///    the order they made them: on a device that is set up (onboarding
+///    finished, `finishSetup`), closes the
 ///    days that ended without a close (`DayCloser`); decides; applies the
 ///    shield; and saves the outcome for the shield's screen
 ///    (`DeviceMarkers.lastLock`). A failure to close a day doesn't stop the
@@ -55,6 +56,15 @@ public enum LockEnforcer {
         #endif
     }
 
+    /// Onboarding finished on this device: from now on it can lock. The app
+    /// calls this when the last onboarding step is done. Calling it again
+    /// keeps the first time.
+    public static func finishSetup(store: SharedStore, at now: Date = Date()) throws {
+        try store.update(.lockState) { state in
+            if state.setupFinishedAt == nil { state.setupFinishedAt = now }
+        }
+    }
+
     /// Screen Time's frameworks aren't on this platform.
     public struct ScreenTimeUnavailable: Error {}
 
@@ -91,8 +101,10 @@ public enum LockEnforcer {
             // Picks that read back empty are no picks: not set up.
             if picks == .empty { device.appSelection = nil }
             let appsReadable = picks != .unreadable
+            let setupFinished = try transaction.read(.lockState).setupFinishedAt != nil
 
-            if LockDecision.setupProblem(device: device, appsReadable: appsReadable, settings: settings) != .notSetUp {
+            if LockDecision.setupProblem(device: device, appsReadable: appsReadable, settings: settings,
+                                         setupFinished: setupFinished) != .notSetUp {
                 // A failure here doesn't stop the decision; the next run
                 // tries again.
                 _ = try? DayCloser.closeEndedDays(transaction, store: store, settings: settings,
@@ -103,7 +115,7 @@ public enum LockEnforcer {
                 now: now, timeZone: timeZone, device: device, appsReadable: appsReadable, settings: settings,
                 today: try transaction.read(.day(today)), subscription: subscription,
                 passUses: try transaction.read(.passUses)
-            ))
+            ), setupFinished: setupFinished)
             shield.apply(locked: outcome.isLocked, picks: device.appSelection)
             try transaction.update(.deviceMarkers) { $0.lastLock = outcome }
             return (outcome, settings.dayEnd.value)

@@ -26,6 +26,7 @@ final class LockEnforcerTests: StoreTestCase {
             }
             try transaction.write(.subscription, subscription)
         }
+        try LockEnforcer.finishSetup(store: store, at: Counting.time("2026-11-01T00:00:00Z"))
     }
 
     @discardableResult
@@ -99,6 +100,35 @@ final class LockEnforcerTests: StoreTestCase {
         XCTAssertEqual(shield.lastLocked, false)
         XCTAssertNil(try record("2026-12-15").close)
         XCTAssertEqual(try store.dayKeys(), [try Counting.day("2026-12-15")])
+    }
+
+    func testNothingLocksOrClosesUntilOnboardingFinishes() throws {
+        // Picks and an account, but onboarding is still on its last steps.
+        let settings = try Lock.settings()
+        try store.write { transaction in
+            try transaction.write(.settings, settings)
+            try transaction.update(.deviceSetup) { device in
+                device.screenTimeAllowed = true
+                device.appSelection = Lock.picks
+            }
+            try transaction.write(.subscription, try Lock.active())
+        }
+        try add(Lock.record("2026-12-15", commits: 1, at: "2026-12-15T15:00:00Z"))
+        XCTAssertEqual(try run(at: "2026-12-16T18:00:00Z").reason, .notSetUp)
+        XCTAssertEqual(shield.lastLocked, false)
+        XCTAssertNil(try record("2026-12-15").close)
+
+        try LockEnforcer.finishSetup(store: store, at: Counting.time("2026-12-16T18:10:00Z"))
+        XCTAssertEqual(try run(at: "2026-12-16T18:11:00Z", .settingsChanged).reason, .goalNotMet)
+        XCTAssertEqual(shield.lastLocked, true)
+        // Days before setup finished stay as they were.
+        XCTAssertNil(try record("2026-12-15").close)
+    }
+
+    func testFinishingSetupAgainKeepsTheFirstTime() throws {
+        try LockEnforcer.finishSetup(store: store, at: Counting.time("2026-12-16T18:00:00Z"))
+        try LockEnforcer.finishSetup(store: store, at: Counting.time("2026-12-17T18:00:00Z"))
+        XCTAssertEqual(try store.read(.lockState).setupFinishedAt, try Counting.time("2026-12-16T18:00:00Z"))
     }
 
     func testEmptyPicksAreNotSetUp() throws {

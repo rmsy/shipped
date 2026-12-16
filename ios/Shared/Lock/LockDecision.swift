@@ -6,7 +6,8 @@ import Foundation
 /// come in through `LockInput`.
 ///
 /// In order, the first that applies wins:
-/// 1. not set up on this device, Screen Time access off, or picked apps
+/// 1. not set up on this device (onboarding not finished here, no picks, or
+///    no linked account), Screen Time access off, or picked apps
 ///    unreadable: unlocked;
 /// 2. subscription ended, after Apple's grace period: unlocked;
 /// 3. today is a day off: unlocked until the day ends;
@@ -15,12 +16,15 @@ import Foundation
 /// 6. otherwise locked, with the reason "reconnect" when every linked
 ///    account needs reconnecting.
 public enum LockDecision {
-    public static func decide(_ input: LockInput) throws -> LockOutcome {
+    /// - Parameter setupFinished: Whether onboarding finished on this
+    ///   device. Until it has, nothing locks.
+    public static func decide(_ input: LockInput, setupFinished: Bool) throws -> LockOutcome {
         let settings = input.settings
         let today = try DayBoundary.day(containing: input.now, dayEnd: settings.dayEnd.value,
                                         timeZone: input.timeZone)
 
-        if let reason = setupProblem(device: input.device, appsReadable: input.appsReadable, settings: settings) {
+        if let reason = setupProblem(device: input.device, appsReadable: input.appsReadable, settings: settings,
+                                     setupFinished: setupFinished) {
             return LockOutcome(reason: reason)
         }
         if SubscriptionLapse.hasEnded(input.subscription, at: input.now) {
@@ -47,12 +51,13 @@ public enum LockDecision {
     }
 
     /// Why this device can't lock at all, or `nil` once it is set up and
-    /// working: picked apps and a linked GitHub account, with Screen Time
-    /// still allowed and the picks still readable. No picks, or no linked
-    /// account, is "not set up"; picks with Screen Time turned off is
-    /// "Screen Time off".
-    public static func setupProblem(device: DeviceSetup, appsReadable: Bool, settings: UserSettings) -> LockReason? {
-        guard device.appSelection != nil, !linkedAccounts(settings).isEmpty else { return .notSetUp }
+    /// working: onboarding finished, picked apps and a linked GitHub
+    /// account, with Screen Time still allowed and the picks still readable.
+    /// Onboarding not finished, no picks, or no linked account is "not set
+    /// up"; picks with Screen Time turned off is "Screen Time off".
+    public static func setupProblem(device: DeviceSetup, appsReadable: Bool, settings: UserSettings,
+                                    setupFinished: Bool) -> LockReason? {
+        guard setupFinished, device.appSelection != nil, !linkedAccounts(settings).isEmpty else { return .notSetUp }
         guard device.screenTimeAllowed else { return .screenTimeOff }
         guard appsReadable else { return .appsUnreadable }
         return nil
