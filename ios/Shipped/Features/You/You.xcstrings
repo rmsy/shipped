@@ -1,6 +1,64 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%lld commits this year" : {
+      "comment" : "You: under the number of commits this year, which shows above it, so the number is left out.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "commit this year"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "commits this year"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld days in a row" : {
+      "comment" : "You: under the current streak's number, which shows above it, so the number is left out.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "day in a row"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "days in a row"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "a day, on average" : {
+      "comment" : "You: under the average commits per day this year, as '4.2'."
+    },
+    "longest streak" : {
+      "comment" : "You: under the longest streak's number."
+    },
+    "Settings" : {
+      "comment" : "You: row that opens Settings."
+    },
+    "Share your streak" : {
+      "comment" : "You: row that opens Share on the streak card."
+    },
     "You" : {
       "comment" : "Title of the You tab."
     }
