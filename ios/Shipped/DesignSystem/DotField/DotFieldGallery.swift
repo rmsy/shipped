@@ -67,7 +67,7 @@ struct DotFieldGallery: View {
                 .shippedFont(.eyebrow)
             DotField(
                 shape: scene.shape,
-                tint: scene.tint ?? (scene.ground == .brand ? .onBrand : .textPrimary),
+                tint: scene.tint,
                 label: scene.hasLabel ? Text(verbatim: "Apps open") : nil,
                 ripple: ripple
             )
@@ -113,7 +113,7 @@ struct DotFieldGallery: View {
                     ForEach(0..<7, id: \.self) { day in
                         Button {
                             week[day].toggle()
-                            ripple = .day(day, id: (ripple?.id ?? 0) + 1)
+                            ripple = .day(day)
                         } label: {
                             Text(verbatim: ["M", "T", "W", "T", "F", "S", "S"][day])
                                 .frame(maxWidth: .infinity, minHeight: Size.minimumHitTarget)
@@ -137,7 +137,7 @@ struct DotFieldGallery: View {
 
     private func shipTestCommit() {
         commits += 1
-        ripple = .commit((ripple?.id ?? 0) + 1)
+        ripple = .commit()
     }
 
     private func playStep() {

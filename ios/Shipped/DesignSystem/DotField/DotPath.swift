@@ -143,8 +143,7 @@ enum DotPath {
                 return DotPoint(x: base.x + x, y: base.y + y)
             }
 
-            switch cmd.uppercased() {
-            case "M":
+            if cmd == "M" || cmd == "m" {
                 finish()
                 point = try next()
                 start = point
@@ -153,8 +152,6 @@ enum DotPath {
                 // Numbers after a moveto are linetos.
                 command = relative ? "l" : "L"
                 continue
-            default:
-                break
             }
 
             var polygon = current ?? [point]
@@ -214,11 +211,7 @@ enum DotPath {
     /// Points along a cubic Bézier after `p0`, ending exactly on `p3`.
     static func cubic(_ p0: DotPoint, _ p1: DotPoint, _ p2: DotPoint, _ p3: DotPoint, steps: Int) -> [DotPoint] {
         var points: [DotPoint] = []
-        for k in 1...steps {
-            if k == steps {
-                points.append(p3)
-                break
-            }
+        for k in 1..<steps {
             let t = Double(k) / Double(steps)
             let u = 1 - t
             let a = u * u * u
@@ -230,17 +223,14 @@ enum DotPath {
                 y: a * p0.y + b * p1.y + c * p2.y + e * p3.y
             ))
         }
+        points.append(p3)
         return points
     }
 
     /// Points along a quadratic Bézier after `p0`, ending exactly on `p2`.
     static func quad(_ p0: DotPoint, _ p1: DotPoint, _ p2: DotPoint, steps: Int) -> [DotPoint] {
         var points: [DotPoint] = []
-        for k in 1...steps {
-            if k == steps {
-                points.append(p2)
-                break
-            }
+        for k in 1..<steps {
             let t = Double(k) / Double(steps)
             let u = 1 - t
             let a = u * u
@@ -248,6 +238,7 @@ enum DotPath {
             let c = t * t
             points.append(DotPoint(x: a * p0.x + b * p1.x + c * p2.x, y: a * p0.y + b * p1.y + c * p2.y))
         }
+        points.append(p2)
         return points
     }
 
@@ -291,16 +282,13 @@ enum DotPath {
         if sweep, delta < 0 { delta += 2 * Double.pi }
         let steps = max(1, Int((abs(delta) / arcStep).rounded(.up)))
         var points: [DotPoint] = []
-        for k in 1...steps {
-            if k == steps {
-                points.append(p2)
-                break
-            }
+        for k in 1..<steps {
             let t = theta + delta * Double(k) / Double(steps)
             let ex = rx * cos(t)
             let ey = ry * sin(t)
             points.append(DotPoint(x: cp * ex - sp * ey + cx, y: sp * ex + cp * ey + cy))
         }
+        points.append(p2)
         return points
     }
 }

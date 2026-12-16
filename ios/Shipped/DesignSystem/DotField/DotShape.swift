@@ -141,21 +141,21 @@ struct Dot: Equatable {
 }
 
 /// A ripple through the dots, from a point in reference points from the
-/// shape's centre. A new `id` starts a new ripple.
+/// shape's centre. Each new ripple is a new value, so setting one starts it.
 struct DotRipple: Equatable {
-    var id: Int
+    var id = UUID()
     var x: Double
     var y: Double
     var force: Double
 
     /// A commit arriving: from the count under the lock, as the practice
     /// steps' `wave(195, 491, 1.45)` does.
-    static func commit(_ id: Int) -> DotRipple {
-        DotRipple(id: id, x: 0, y: 93, force: 1.45)
+    static func commit() -> DotRipple {
+        DotRipple(x: 0, y: 93, force: 1.45)
     }
 
     /// A day toggled on the week, as `wave(center(i), 410, .55)` does.
-    static func day(_ index: Int, id: Int) -> DotRipple {
-        DotRipple(id: id, x: DotLayouts.weekCenter(index), y: 0, force: 0.55)
+    static func day(_ index: Int) -> DotRipple {
+        DotRipple(x: DotLayouts.weekCenter(index), y: 0, force: 0.55)
     }
 }

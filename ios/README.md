@@ -121,10 +121,11 @@ font of their own. It follows the approved design reference and Apple's HIG.
   light, dark and the largest accessibility size, and `DesignSystemGallery`
   shows them all on one page in debug builds.
 - **The dot field** (`Shipped/DesignSystem/DotField/`, #107): the
-  onboarding's dots, ported from the onboarding prototype. `DotField(shape:
-  .lock(fill: 1.0 / 3), tint: .onBrand)` forms a number, a silhouette, the
-  paywall's commit grid or the week, and flies to the next shape it is given
-  (it cross-fades under Reduce Motion). It fills the space offered and scales
+  onboarding's dots, ported from the onboarding prototype.
+  `DotField(shape: .lock(fill: 1.0 / 3))` forms a number, a silhouette, the
+  paywall's commit grid or the week, in the foreground style unless given a
+  `tint`, and flies to the next shape it is given (it cross-fades under Reduce
+  Motion). It fills the space offered and scales
   the prototype's 390-point phone to it. `DotFieldGallery` steps through every
   shape and move in debug builds; `ShippedTests/DotField/` pins each layout.
 - `ShippedTests/DesignSystem/` checks every text colour against its

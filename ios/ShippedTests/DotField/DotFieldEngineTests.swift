@@ -1,6 +1,7 @@
 // DotFieldEngineTests.swift
 // The dot field through time: how dots fly between shapes, the Reduce
 // Motion cross-fade, the lock's fill, the flame and ripples.
+import SwiftUI
 import XCTest
 @testable import Shipped
 
@@ -168,8 +169,8 @@ final class DotFieldEngineTests: XCTestCase {
         let rippled = engine()
         let still = engine()
         for field in [calm, rippled, still] { field.show(.lock(fill: 0), at: 0, style: .fly) }
-        rippled.ripple(.commit(1), at: 2, reduceMotion: false)
-        still.ripple(.commit(1), at: 2, reduceMotion: true)
+        rippled.ripple(.commit(), at: 2, reduceMotion: false)
+        still.ripple(.commit(), at: 2, reduceMotion: true)
         let base = calm.frame(at: 2.2, still: false).dots
         XCTAssertGreaterThan(meanDistance(rippled.frame(at: 2.2, still: false).dots, base), 0.1)
         XCTAssertEqual(meanDistance(still.frame(at: 2.2, still: false).dots, base), 0)
@@ -201,7 +202,7 @@ final class DotFieldEngineTests: XCTestCase {
         field.show(.flame(lit: false), at: 0, style: .fly)
         field.show(.flame(lit: true), at: 1, style: .fly)
         field.touch = DotPoint(x: 0, y: 0)
-        field.ripple(.commit(1), at: 1, reduceMotion: false)
+        field.ripple(.commit(), at: 1, reduceMotion: false)
         var time = 1.0
         measure {
             for _ in 0..<60 {
@@ -214,11 +215,12 @@ final class DotFieldEngineTests: XCTestCase {
 
 final class DotFieldViewTests: XCTestCase {
     func testDecorativeUnlessLabelledOrANumber() {
-        XCTAssertEqual(DotFieldAccessibility(shape: .symbol(.lock), hasLabel: false), .hidden)
-        XCTAssertEqual(DotFieldAccessibility(shape: .flame(lit: true), hasLabel: false), .hidden)
-        XCTAssertEqual(DotFieldAccessibility(shape: .symbol(.lock), hasLabel: true), .labelled)
-        XCTAssertEqual(DotFieldAccessibility(shape: .number(12), hasLabel: false), .number(12))
-        XCTAssertEqual(DotFieldAccessibility(shape: .number(2), hasLabel: true), .labelled)
+        let label = Text(verbatim: "Apps open")
+        XCTAssertEqual(DotFieldAccessibility(shape: .symbol(.lock), label: nil), .hidden)
+        XCTAssertEqual(DotFieldAccessibility(shape: .flame(lit: true), label: nil), .hidden)
+        XCTAssertEqual(DotFieldAccessibility(shape: .symbol(.lock), label: label), .labelled(label))
+        XCTAssertEqual(DotFieldAccessibility(shape: .number(12), label: nil), .number(12))
+        XCTAssertEqual(DotFieldAccessibility(shape: .number(2), label: label), .labelled(label))
     }
 
     func testScalesWithItsContainer() {
