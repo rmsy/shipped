@@ -15,12 +15,6 @@ public enum ContractCoding {
         return encoder
     }
 
-    public static func wireDecoder() -> JSONDecoder {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .secondsSince1970
-        return decoder
-    }
-
     /// For the models the device stores and syncs: dates are Unix seconds,
     /// with their fraction.
     public static func modelEncoder() -> JSONEncoder {
@@ -30,7 +24,8 @@ public enum ContractCoding {
         return encoder
     }
 
-    public static func modelDecoder() -> JSONDecoder {
+    /// For both: reads Unix seconds, whole or with a fraction.
+    public static func decoder() -> JSONDecoder {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .secondsSince1970
         return decoder

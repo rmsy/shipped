@@ -56,9 +56,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
         // Background-only push; no user alert prompt required.
         application.registerForRemoteNotifications()
-        BackgroundRefresh.register(storage: appState.storage,
-                                    keychain: appState.keychain,
-                                    tokenManager: appState.tokenManager)
+        BackgroundRefresh.register()
         DeviceActivityScheduler.rescheduleDailyInterval(
             minutesAfterLocalMidnight: appState.storage.resetTimeOfDayMinutes
         )
