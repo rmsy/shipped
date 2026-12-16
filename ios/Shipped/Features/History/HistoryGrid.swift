@@ -155,14 +155,12 @@ struct HistoryDays {
         guard let grid, let count = grid.count, let kind = grid.kind else {
             return HistoryDay(day: key, kind: .unrecorded, isToday: false, count: nil, goal: nil)
         }
-        switch kind {
-        case .counting:
-            return HistoryDay(day: key, kind: .counting, isToday: false, count: count, goal: grid.goal)
-        case .dayOff:
-            return HistoryDay(day: key, kind: .dayOff, isToday: false, count: count, goal: grid.goal)
-        case .lapsed:
-            return HistoryDay(day: key, kind: .lapsed, isToday: false, count: count, goal: grid.goal)
+        let mapped: HistoryDay.Kind = switch kind {
+        case .counting: .counting
+        case .dayOff: .dayOff
+        case .lapsed: .lapsed
         }
+        return HistoryDay(day: key, kind: mapped, isToday: false, count: count, goal: grid.goal)
     }
 }
 
@@ -176,11 +174,11 @@ enum HistoryCalendar {
     }()
 
     static func date(of key: DayKey) -> Date? {
-        date(of: key, in: .gmt)
+        calendar.date(from: DateComponents(year: key.year, month: key.month, day: key.day, hour: 12))
     }
 
     static func key(of date: Date) -> DayKey? {
-        key(of: date, in: .gmt)
+        key(of: date, calendar: calendar)
     }
 
     static func adding(days: Int, to key: DayKey) -> DayKey? {
@@ -221,7 +219,11 @@ enum HistoryCalendar {
     static func key(of date: Date, in timeZone: TimeZone) -> DayKey? {
         var local = Calendar(identifier: .gregorian)
         local.timeZone = timeZone
-        let parts = local.dateComponents([.year, .month, .day], from: date)
+        return key(of: date, calendar: local)
+    }
+
+    private static func key(of date: Date, calendar: Calendar) -> DayKey? {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
         guard let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
         return DayKey(year: year, month: month, day: day)
     }

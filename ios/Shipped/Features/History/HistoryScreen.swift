@@ -10,6 +10,7 @@ import SharedKit
 struct HistoryScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.calendar) private var calendar
+    @Environment(\.locale) private var locale
     @State private var selected: DayKey?
     @State private var shownWeeks = HistoryGrid.pageWeeks
 
@@ -45,6 +46,7 @@ struct HistoryScreen: View {
         let weeks = builder.weeks(starting: Array(grid.weekStarts.suffix(shownWeeks)))
         let days = weeks.flatMap(\.days)
         let selection = days.first { $0.day == selected && $0.isSelectable } ?? days.first(where: \.isToday)
+        let labels = Self.labels(weeks, timeZone: model.timeZone, locale: locale)
 
         return VStack(alignment: .leading, spacing: 0) {
             Text("History", tableName: "History", comment: "Title of the History tab.")
@@ -67,6 +69,7 @@ struct HistoryScreen: View {
                 weeks: weeks,
                 selection: selection?.day ?? today,
                 timeZone: model.timeZone,
+                labels: labels,
                 canLoadOlder: shownWeeks < grid.weekStarts.count,
                 loadOlder: { shownWeeks += HistoryGrid.pageWeeks },
                 select: { selected = $0 }
@@ -75,6 +78,24 @@ struct HistoryScreen: View {
         .padding(.horizontal, Spacing.screen)
         .padding(.top, Spacing.m)
     }
+
+    private static func labels(_ weeks: [HistoryWeek], timeZone: TimeZone, locale: Locale) -> HistoryLabels {
+        var labels = HistoryLabels()
+        for week in weeks {
+            labels.weeks[week.start] = HistoryText.weekSummary(week, timeZone: timeZone, locale: locale)
+            for day in week.days where day.isSelectable {
+                labels.days[day.day] = HistoryText.sentence(day, timeZone: timeZone, locale: locale)
+            }
+        }
+        return labels
+    }
+}
+
+/// VoiceOver's sentence for each day that can be selected, and summary for
+/// each week, by its first day.
+struct HistoryLabels {
+    var days: [DayKey: String] = [:]
+    var weeks: [DayKey: String] = [:]
 }
 
 /// The selected day: its date, its count against that day's goal, and how
@@ -138,20 +159,25 @@ struct HistoryWeeksView: View {
     let weeks: [HistoryWeek]
     let selection: DayKey
     let timeZone: TimeZone
+    /// VoiceOver's sentence for each day and summary for each week, by day
+    /// and by week start, made once per change of data rather than on
+    /// every frame of a drag.
+    let labels: HistoryLabels
     let canLoadOlder: Bool
     let loadOlder: () -> Void
     let select: (DayKey) -> Void
 
     @Environment(\.locale) private var locale
-    @State private var layout = HistoryLayout(width: Size.historyCell * 7 + Spacing.xs * 6)
+    @State private var layout = HistoryLayout.board
     /// Where a held finger is, in cells; `nil` when none is.
     @State private var finger: CGPoint?
 
     var body: some View {
+        let centre = lensCentre
         ScrollView {
             LazyVStack(spacing: Spacing.xs) {
                 ForEach(Array(weeks.enumerated()), id: \.element.id) { row, week in
-                    weekRow(week, row: row)
+                    weekRow(week, row: row, centre: centre)
                         .onAppear {
                             if row == 0, canLoadOlder { loadOlder() }
                         }
@@ -162,10 +188,10 @@ struct HistoryWeeksView: View {
             }
             .contentShape(Rectangle())
             .onTapGesture(coordinateSpace: .local) { location in
-                pick(at: location, holding: false)
+                pick(at: location)
             }
             .gesture(scrub)
-            .shippedAnimation(Motion.select, value: lensCentre)
+            .shippedAnimation(Motion.select, value: centre)
             .haptic(.selection, trigger: selection)
             .padding(.vertical, Spacing.l)
             .accessibilityElement(children: .contain)
@@ -188,9 +214,8 @@ struct HistoryWeeksView: View {
         return CGPoint(x: -10, y: -10)
     }
 
-    private func weekRow(_ week: HistoryWeek, row: Int) -> some View {
-        let centre = lensCentre
-        return HStack(spacing: Spacing.xs) {
+    private func weekRow(_ week: HistoryWeek, row: Int, centre: CGPoint) -> some View {
+        HStack(spacing: Spacing.xs) {
             ForEach(Array(week.days.enumerated()), id: \.element.id) { column, day in
                 dayCell(day, row: row, column: column, centre: centre)
             }
@@ -198,7 +223,7 @@ struct HistoryWeeksView: View {
         .frame(maxWidth: .infinity)
         .zIndex(-abs(Double(row) - Double(centre.y)))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(HistoryText.weekSummary(week, timeZone: timeZone, locale: locale))
+        .accessibilityLabel(labels.weeks[week.start] ?? "")
     }
 
     private func dayCell(_ day: HistoryDay, row: Int, column: Int, centre: CGPoint) -> some View {
@@ -208,7 +233,7 @@ struct HistoryWeeksView: View {
             .scaleEffect(scale)
             .zIndex(isSelected ? 1 : -abs(Double(column) - Double(centre.x)))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(HistoryText.sentence(day, timeZone: timeZone, locale: locale))
+            .accessibilityLabel(labels.days[day.day] ?? "")
             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
             .accessibilityAction { select(day.day) }
             .accessibilityHidden(!day.isSelectable)
@@ -222,21 +247,21 @@ struct HistoryWeeksView: View {
             .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .local))
             .onChanged { value in
                 guard case .second(true, let drag?) = value else { return }
-                pick(at: drag.location, holding: true)
+                finger = layout.position(of: drag.location, rows: weeks.count)
+                pick(at: drag.location)
             }
             .onEnded { _ in
                 finger = nil
             }
     }
 
-    private func pick(at location: CGPoint, holding: Bool) {
-        if holding {
-            finger = layout.position(of: location, rows: weeks.count)
-        }
+    /// Selects the day nearest `location`, unless it is still to come or
+    /// already selected.
+    private func pick(at location: CGPoint) {
         let cell = layout.cell(at: location, rows: weeks.count)
         guard weeks.indices.contains(cell.row), weeks[cell.row].days.indices.contains(cell.column) else { return }
         let day = weeks[cell.row].days[cell.column]
-        if day.isSelectable { select(day.day) }
+        if day.isSelectable, day.day != selection { select(day.day) }
     }
 }
 

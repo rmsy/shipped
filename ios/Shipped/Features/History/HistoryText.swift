@@ -5,22 +5,21 @@ import Foundation
 import SharedKit
 
 enum HistoryText {
-    /// "Thursday, December 17", in the user's locale.
-    static func date(_ key: DayKey, timeZone: TimeZone, locale: Locale) -> String {
+    /// "Thursday, December 17", or without the weekday "December 14", in
+    /// the user's locale.
+    static func date(_ key: DayKey, timeZone: TimeZone, locale: Locale, weekday: Bool = true) -> String {
         guard let date = HistoryCalendar.date(of: key, in: timeZone) else { return key.rawValue }
-        return date.formatted(Date.FormatStyle(locale: locale, timeZone: timeZone).weekday(.wide).month(.wide).day())
+        let style = Date.FormatStyle(locale: locale, timeZone: timeZone).month(.wide).day()
+        return date.formatted(weekday ? style.weekday(.wide) : style)
     }
 
-    /// "December 14", for a week's summary.
-    static func shortDate(_ key: DayKey, timeZone: TimeZone, locale: Locale) -> String {
-        guard let date = HistoryCalendar.date(of: key, in: timeZone) else { return key.rawValue }
-        return date.formatted(Date.FormatStyle(locale: locale, timeZone: timeZone).month(.wide).day())
+    static var today: String {
+        String(localized: "Today", table: "History", comment: "History, above the count: the selected day is today.")
     }
 
     /// Above the count: "Today", or the day's date.
     static func title(_ day: HistoryDay, timeZone: TimeZone, locale: Locale) -> String {
-        guard day.isToday else { return date(day.day, timeZone: timeZone, locale: locale) }
-        return String(localized: "Today", table: "History", comment: "History, above the count: the selected day is today.")
+        day.isToday ? today : date(day.day, timeZone: timeZone, locale: locale)
     }
 
     /// Beside the count's number: "of 5 commits" on a day with a goal,
@@ -80,16 +79,13 @@ enum HistoryText {
     /// One sentence for a day: "Today, Thursday, December 17, 3 of 5
     /// commits, 2 to go".
     static func sentence(_ day: HistoryDay, timeZone: TimeZone, locale: Locale) -> String {
-        let today = day.isToday
-            ? String(localized: "Today", table: "History", comment: "History, above the count: the selected day is today.")
-            : nil
-        let parts = [today, date(day.day, timeZone: timeZone, locale: locale), count(day), status(day)]
+        let parts = [day.isToday ? today : nil, date(day.day, timeZone: timeZone, locale: locale), count(day), status(day)]
         return parts.compactMap { $0 }.formatted(.list(type: .unit, width: .standard).locale(locale))
     }
 
     /// A week for VoiceOver: "Week of December 14: goal met on 4 of 5 days".
     static func weekSummary(_ week: HistoryWeek, timeZone: TimeZone, locale: Locale) -> String {
-        let start = shortDate(week.start, timeZone: timeZone, locale: locale)
+        let start = date(week.start, timeZone: timeZone, locale: locale, weekday: false)
         let counting = week.countingDays.count
         guard counting > 0 else {
             return String(localized: "Week of \(start): no counting days", table: "History",
