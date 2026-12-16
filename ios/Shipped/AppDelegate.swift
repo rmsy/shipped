@@ -29,6 +29,28 @@ private let appCheckAuthorizer: RequestAuthorizer = { req in
     }
 }
 
+/// Starts Sentry only in the app on a real device, outside tests. CI
+/// runs only on simulators, so nothing it runs can reach Sentry.
+private func startSentry() {
+    #if targetEnvironment(simulator)
+    return
+    #else
+    guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+    SentrySDK.start { options in
+        options.dsn = "https://f60b8f8292657cf63af9e236cbde7b42@o225140.ingest.us.sentry.io/4511252871118848"
+        // sendDefaultPii stays at its default (false): crash and error
+        // reports don't need IP addresses or request data. Environment
+        // defaults to "production".
+        #if DEBUG
+        options.environment = "development"
+        options.tracesSampleRate = 1.0
+        #else
+        options.tracesSampleRate = 0.1
+        #endif
+    }
+    #endif
+}
+
 final class AppDelegate: NSObject, UIApplicationDelegate {
     let appState = AppState(authorizer: appCheckAuthorizer)
     private lazy var backend = BackendClient(authorizer: appCheckAuthorizer)
@@ -42,18 +64,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         AppCheck.setAppCheckProviderFactory(ShippedAppCheckProviderFactory())
         FirebaseApp.configure()
 
-        SentrySDK.start { options in
-            options.dsn = "https://f60b8f8292657cf63af9e236cbde7b42@o225140.ingest.us.sentry.io/4511252871118848"
-            // sendDefaultPii stays at its default (false): crash and error
-            // reports don't need IP addresses or request data. Environment
-            // defaults to "production".
-            #if DEBUG
-            options.environment = "development"
-            options.tracesSampleRate = 1.0
-            #else
-            options.tracesSampleRate = 0.1
-            #endif
-        }
+        startSentry()
 
         reportStoreProblems()
 
