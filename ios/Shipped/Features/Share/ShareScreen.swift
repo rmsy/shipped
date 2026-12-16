@@ -90,10 +90,12 @@ private struct ShareContent: View {
         .task(id: export) {
             // The card at the screen's scale; the full-size image is drawn
             // only when the share sheet asks for it.
-            guard let export, let image = export.render(scale: displayScale) else {
+            guard let export else {
                 drawn = nil
                 return
             }
+            // Until it is drawn, the last card drawn stays.
+            guard let image = export.render(scale: displayScale) else { return }
             withShippedAnimation(Motion.fade) {
                 drawn = Drawn(export: export, image: image)
             }
@@ -182,11 +184,12 @@ private struct ShareContent: View {
     private func buttons(export: ShareExport?) -> some View {
         StackedButtons {
             if let export {
-                if let drawn, drawn.export == export {
+                // The last card drawn is the sheet's picture, so a change
+                // to the facts doesn't swap the link out while its sheet is
+                // open. Before the first is drawn, the sheet has none.
+                if let drawn {
                     shareLink(export, preview: SharePreview(shareTitle, image: Image(uiImage: drawn.image)))
                 } else {
-                    // For the moment before the card is drawn: the same
-                    // button, with no picture in the sheet's header.
                     shareLink(export, preview: SharePreview(shareTitle))
                 }
             }
