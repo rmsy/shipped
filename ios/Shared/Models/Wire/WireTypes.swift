@@ -56,13 +56,15 @@ public struct WireCommit: Codable, Equatable, Sendable {
     public var weight: Int
     public var squash: Bool
     public var accounts: [GitHubUserID]
+    /// Of `accounts`, those that only co-authored it; left out when none.
+    public var coAuthors: [GitHubUserID]?
     /// The first line of the commit message: in the push only, never in
     /// the log.
     public var message: String?
 
     public init(id: CommitID, repo: String, branch: String, defaultBranch: String,
                 receivedAt: Date, landedAt: Date? = nil, weight: Int = 1, squash: Bool = false,
-                accounts: [GitHubUserID], message: String? = nil) {
+                accounts: [GitHubUserID], coAuthors: [GitHubUserID]? = nil, message: String? = nil) {
         self.id = id
         self.repo = repo
         self.branch = branch
@@ -72,6 +74,7 @@ public struct WireCommit: Codable, Equatable, Sendable {
         self.weight = weight
         self.squash = squash
         self.accounts = accounts
+        self.coAuthors = coAuthors
         self.message = message
     }
 }
