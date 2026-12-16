@@ -3,6 +3,7 @@
 // rotor can play and summarise it: one point a day, commits against days.
 import Accessibility
 import Foundation
+import SwiftUI
 import SharedKit
 
 struct HistoryChart: AXChartDescriptorRepresentable {
