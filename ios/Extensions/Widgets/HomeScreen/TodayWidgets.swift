@@ -91,10 +91,8 @@ struct TodaySmallView: View {
 /// The board's medium Today: the mark, "Today" and the count on the left;
 /// on the right the latest commits, newest first, and what's left to
 /// unlock. With the messages hidden, each row shows when the commit counted.
-/// At accessibility text sizes only the latest one fits.
 struct TodayMediumView: View {
     let entry: HomeScreenEntry
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HomeScreenFrame(look: .light, link: WidgetLink.today,
@@ -133,14 +131,13 @@ struct TodayMediumView: View {
     }
 
     @ViewBuilder private func rows(_ model: WidgetModel, colors: HomeScreenColors) -> some View {
-        let limit = typeSize.isAccessibilitySize ? 1 : WidgetModel.recentLimit
         if model.recent.isEmpty {
             HomeScreenCopy.goShip
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(colors.secondary)
                 .padding(.vertical, 5)
         } else {
-            ForEach(Array(model.recent.prefix(limit).enumerated()), id: \.offset) { _, commit in
+            ForEach(Array(model.recent.enumerated()), id: \.offset) { _, commit in
                 row(commit)
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(colors.primary)
