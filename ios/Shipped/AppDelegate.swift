@@ -68,17 +68,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
         reportStoreProblems()
 
-        // Nothing decides the lock until #98 fills `LockEnforcer`, so lift
-        // any shield a 0.1 build left: otherwise those apps stay blocked.
-        // #98 replaces this line with its own entry-point call.
-        ShieldController().clear()
+        // Decides the lock, which also registers the day-end schedule.
+        _ = try? LockEnforcer.run(.appOpen)
 
         // Background-only push; no user alert prompt required.
         application.registerForRemoteNotifications()
         BackgroundRefresh.register()
-        DeviceActivityScheduler.rescheduleDailyInterval(
-            minutesAfterLocalMidnight: appState.dayEndMinutes
-        )
         return true
     }
 
