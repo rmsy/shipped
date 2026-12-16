@@ -114,8 +114,7 @@ final class EverySceneAuditTests: XCTestCase {
             return
         }
         close.tap()
-        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: close)
-        XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed, "The scene didn't close.")
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5), "The scene didn't close.")
     }
 
     /// The scene list's buttons on screen now, top to bottom, by identifier.
@@ -130,8 +129,7 @@ final class EverySceneAuditTests: XCTestCase {
             snapshot.children.forEach(collect)
         }
         collect(root)
-        var unique: Set<String> = []
-        return found.sorted { $0.top < $1.top }.map { $0.identifier }.filter { unique.insert($0).inserted }
+        return found.sorted { $0.top < $1.top }.map { $0.identifier }
     }
 
     /// Scrolls the list half a screen, slowly, so no row is flung past.
