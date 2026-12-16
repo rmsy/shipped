@@ -64,6 +64,7 @@ enum SceneRegistry {
 
         // Tools
         SceneEntry("designSystem", ticket: 87, fixtures: [.threeOfFive]) { DesignSystemGallery() },
+        SceneEntry("dotField", ticket: 107, fixtures: [.threeOfFive], inNavigationStack: false) { DotFieldGallery() },
     ]
 
     @MainActor static func entry(named name: String) -> SceneEntry? {
