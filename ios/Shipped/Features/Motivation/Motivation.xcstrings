@@ -1,8 +1,188 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Today's line" : {
-      "comment" : "Placeholder for the line under Today's count, shown until it is built."
+    "%lld days in a row." : {
+      "comment" : "Today, first line, on the day the streak reaches a milestone (7, 30, 100, 365 days): the streak in days.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld day in a row."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld days in a row."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld more commits and your apps unlock." : {
+      "comment" : "Today, second line, before the goal is met: how many commits are left. From the board.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more commit and your apps unlock."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more commits and your apps unlock."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "A big run lately. Easy days help keep it going." : {
+      "comment" : "Today, second line, once the goal is met, after three weekly checks in a row above the usual pace: a light note about recharging."
+    },
+    "A new best streak." : {
+      "comment" : "Today, second line, once the goal is met, when the running streak (3 days or more) is the longest so far."
+    },
+    "A steady week." : {
+      "comment" : "Today, second line, once the goal is met, when the last 7 days match the user's 28-day average."
+    },
+    "Above and beyond." : {
+      "comment" : "Today, first line, once the count has gone past the goal."
+    },
+    "Almost there." : {
+      "comment" : "Today, first line, when one commit is left to the goal."
+    },
+    "Back at it." : {
+      "comment" : "Today, first line, the day after a day off, with nothing shipped yet."
+    },
+    "Day one, shipped." : {
+      "comment" : "Today, first line, once the goal is met on the user's first day."
+    },
+    "Day one." : {
+      "comment" : "Today, first line, on the user's first day with nothing shipped yet."
+    },
+    "Enjoy the rest of your day." : {
+      "comment" : "Today, second line, once the goal is met, when nothing more particular applies."
+    },
+    "First day done." : {
+      "comment" : "Today, first line, once the goal is met on the user's first day."
+    },
+    "Go ship!" : {
+      "comment" : "Today, first line, before the goal is met, when nothing more particular applies. From the board."
+    },
+    "Good morning." : {
+      "comment" : "Today, first line, in the morning with nothing shipped yet."
+    },
+    "Good start." : {
+      "comment" : "Today, first line, once something has shipped and more than one commit is left."
+    },
+    "Keep going." : {
+      "comment" : "Today, first line, once something has shipped and more than one commit is left."
+    },
+    "Let’s begin." : {
+      "comment" : "Today, first line, on the user's first day with nothing shipped yet."
+    },
+    "More than your usual this week." : {
+      "comment" : "Today, second line, once the goal is met, when the last 7 days are above the user's 28-day average."
+    },
+    "Most of this week went to %@." : {
+      "comment" : "Today, second line, once the goal is met, when most of the last 7 days' commits went to one repo: the repo, as 'mona/hello-world'."
+    },
+    "New day." : {
+      "comment" : "Today, first line, in the morning with nothing shipped yet."
+    },
+    "Nice work." : {
+      "comment" : "Today, first line, once the goal is met, when nothing more particular applies."
+    },
+    "On your way." : {
+      "comment" : "Today, first line, once something has shipped and more than one commit is left."
+    },
+    "One more push." : {
+      "comment" : "Today, first line, before the goal is met, in the last three hours of the day."
+    },
+    "One to go." : {
+      "comment" : "Today, first line, when one commit is left to the goal."
+    },
+    "Ready when you are." : {
+      "comment" : "Today, first line, before the goal is met, in the afternoon or evening with nothing shipped yet."
+    },
+    "Right on your usual pace." : {
+      "comment" : "Today, second line, once the goal is met, when the last 7 days match the user's 28-day average."
+    },
+    "Shipped." : {
+      "comment" : "Today, first line, once the goal is met, when nothing more particular applies."
+    },
+    "Still shipping." : {
+      "comment" : "Today, first line, once the count has gone past the goal."
+    },
+    "That’s %lld days." : {
+      "comment" : "Today, first line, on the day the streak reaches a milestone (7, 30, 100, 365 days): the streak in days.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "That’s %lld day."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "That’s %lld days."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "That’s the day." : {
+      "comment" : "Today, first line, once the goal is met, when nothing more particular applies."
+    },
+    "The rest of the day is yours." : {
+      "comment" : "Today, second line, once the goal is met, when nothing more particular applies."
+    },
+    "There’s still time." : {
+      "comment" : "Today, first line, before the goal is met, in the last three hours of the day."
+    },
+    "Three strong weeks. Rest counts too." : {
+      "comment" : "Today, second line, once the goal is met, after three weekly checks in a row above the usual pace: a light note about recharging."
+    },
+    "Welcome back." : {
+      "comment" : "Today, first line, the day after a day off, with nothing shipped yet."
+    },
+    "Well done!" : {
+      "comment" : "Today, first line, once the goal is met, when nothing more particular applies. From the board."
+    },
+    "What ships today?" : {
+      "comment" : "Today, first line, before the goal is met, in the afternoon or evening with nothing shipped yet."
+    },
+    "Your apps are open for the rest of the day." : {
+      "comment" : "Today, second line, once the goal is met, when nothing more particular applies. From the board."
+    },
+    "Your longest streak yet." : {
+      "comment" : "Today, second line, once the goal is met, when the running streak (3 days or more) is the longest so far."
+    },
+    "Your pace is up this week." : {
+      "comment" : "Today, second line, once the goal is met, when the last 7 days are above the user's 28-day average."
+    },
+    "— %@" : {
+      "comment" : "Under a quote on Today: who said it, as '— Linus Torvalds'."
+    },
+    "“%@”" : {
+      "comment" : "Today, second line once the goal is met: a quote, in quotation marks."
     }
   },
   "version" : "1.0"

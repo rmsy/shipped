@@ -27,29 +27,6 @@
         }
       }
     },
-    "%lld more commits and your apps unlock." : {
-      "comment" : "Today, second line under the count before the goal is met: how many commits are left.",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld more commit and your apps unlock."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld more commits and your apps unlock."
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "Back on %@." : {
       "comment" : "Today on a day off, after the first sentence: the weekday locking starts again, as 'Monday'."
     },
@@ -58,9 +35,6 @@
     },
     "Day off." : {
       "comment" : "Today on a day that doesn't count: the headline."
-    },
-    "Go ship!" : {
-      "comment" : "Today, first line under the count before the goal is met."
     },
     "Got it" : {
       "comment" : "Streak ended: the button that closes it for good."
@@ -74,17 +48,11 @@
     "Ship today to start a new one." : {
       "comment" : "Streak ended: the last sentence, on a counting day whose goal isn't met yet."
     },
-    "Well done!" : {
-      "comment" : "Today, first line under the count once the goal is met."
-    },
     "Yesterday didn’t count." : {
       "comment" : "Streak ended: the headline, when yesterday was the missed day."
     },
     "Your %lld-day streak ended." : {
       "comment" : "Streak ended: the streak that ended, in days."
-    },
-    "Your apps are open for the rest of the day." : {
-      "comment" : "Today, second line under the count once the goal is met."
     },
     "Your apps are open today, and your streak is safe." : {
       "comment" : "Today on a day off: the first sentence."

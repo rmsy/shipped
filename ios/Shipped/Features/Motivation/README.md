@@ -1,0 +1,14 @@
+# Lines on Today
+
+Paths are from `ios/`.
+
+The two lines under Today's count come from `Shipped/Features/Motivation/`
+(#125). `MotivationPicker` chooses them from the moment (time of day,
+progress, streak, trend, a day off, the first day) and the day, so every
+device shows the same ones. Lines live in `Motivation.xcstrings` and are
+listed by ID in `MotivationLineID`; quotes, with who said them and where, in
+`Quotes.swift`.
+
+Every line and quote is a draft until Isaac approves it on #125: only the IDs
+in `MotivationApproval.shipping` ever show. A debug build launched with
+`-MotivationShowsDrafts YES` shows the drafts too.

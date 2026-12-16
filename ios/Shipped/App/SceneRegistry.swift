@@ -28,7 +28,9 @@ enum SceneRegistry {
             ShareScreen(subject: .streak)
         },
         SceneEntry("cards", ticket: 122, fixtures: [.threeOfFive]) { TodayCards() },
-        SceneEntry("motivation", ticket: 125, fixtures: [.threeOfFive, .goalMet]) { MotivationLine() },
+        SceneEntry("motivation", ticket: 125, fixtures: [.firstDay, .threeOfFive, .goalMet, .sevenOfFive]) {
+            MotivationScene()
+        },
 
         // History and You
         SceneEntry("history", ticket: 115, fixtures: [
