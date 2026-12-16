@@ -161,6 +161,8 @@ Each part documents itself in a `README.md` in its own folder.
 - [Lock](Shared/Lock/README.md): the lock decision, closing missed days,
   the shield and the day-end schedule.
 - [Widgets](Extensions/Widgets/README.md).
+- [iCloud sync](Shared/Sync/README.md): records, merge rules and
+  `CloudSync`.
 
 A ticket that adds or changes a part writes its docs in that part's folder,
 in `Shipped/Features/<Feature>/`, `Shared/<Module>/` or

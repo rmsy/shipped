@@ -67,6 +67,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         startSentry()
 
         reportStoreProblems()
+        CloudSync.shared.start()
 
         // Decides the lock, which also registers the day-end schedule.
         _ = try? LockEnforcer.run(.appOpen)
