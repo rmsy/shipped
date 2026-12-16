@@ -81,18 +81,21 @@ final class OnboardingNavigationTests: XCTestCase {
             walked.append(step)
         }
         XCTAssertEqual(walked, OnboardingStep.allCases)
+        // Go ship has no Back: walk back from the paywall.
+        step = .paywall
         while let previous = OnboardingNavigation.previous(before: step, snapshot: data) {
             step = previous
             walked.append(step)
         }
         XCTAssertEqual(step, .distractions)
-        XCTAssertEqual(walked.count, 25)
+        XCTAssertEqual(walked.count, 24)
     }
 
-    func testOnlyTheFirstStepHasNoBack() {
+    func testTheFirstStepAndGoShipHaveNoBack() {
         let data = snapshot(.notSetUp)
         XCTAssertNil(OnboardingNavigation.previous(before: .distractions, snapshot: data))
-        for step in OnboardingStep.allCases.dropFirst() {
+        XCTAssertNil(OnboardingNavigation.previous(before: .goShip, snapshot: data))
+        for step in OnboardingStep.allCases.dropFirst().dropLast() {
             XCTAssertNotNil(OnboardingNavigation.previous(before: step, snapshot: data), "\(step)")
         }
         XCTAssertNil(OnboardingNavigation.next(after: .goShip, snapshot: data))

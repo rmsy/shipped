@@ -114,9 +114,11 @@ enum OnboardingNavigation {
         return all[(index + 1)...].first { !$0.isSatisfied(by: snapshot) }
     }
 
-    /// The step before `step`, skipping satisfied ones; nil on the first
-    /// step, which has no Back, as in the prototype.
+    /// The step before `step`, skipping satisfied ones. Nil on the first
+    /// step, as in the prototype, and on Go ship: the paywall is done by
+    /// then and isn't shown again.
     static func previous(before step: OnboardingStep, snapshot: AppSnapshot) -> OnboardingStep? {
+        guard step != .goShip else { return nil }
         let all = OnboardingStep.allCases
         guard let index = all.firstIndex(of: step) else { return nil }
         return all[..<index].last { !$0.isSatisfied(by: snapshot) }

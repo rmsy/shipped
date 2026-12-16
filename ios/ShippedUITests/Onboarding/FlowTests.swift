@@ -38,11 +38,8 @@ final class FlowTests: XCTestCase {
         XCTAssertEqual(progress(app), "Step 13 of 13")
         XCTAssertFalse(app.buttons["onboarding.continue"].exists)
 
-        // Go ship has Back too, as in the prototype.
-        back.tap()
-        expect(app, at: "paywall")
-        next(app)
-        expect(app, at: "goShip")
+        // The paywall is done by now: Go ship has no Back.
+        XCTAssertFalse(back.exists)
 
         // A tab leaves the flow for the app's own tabs.
         let tabBar = app.tabBars.firstMatch
