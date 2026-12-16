@@ -1,0 +1,45 @@
+# Lock
+
+Paths are from `ios/`.
+
+`Shared/Lock/` decides whether the picked apps are shielded, and puts the
+shield up or takes it down. It runs in the app and in the
+`DeviceActivityMonitor` extension.
+
+- **One entry point.** Everything that can change the answer calls
+  `LockEnforcer.run(_:)` (or `run(_:store:)` with a store already open) with a
+  `Trigger`: app open, a push, background refresh, the shield's button, a
+  settings change, a pass ending, the day ending. One run holds the store's lock once: it closes any days
+  that ended without a close, decides, applies the shield and saves
+  `DeviceMarkers.lastLock`. If it can't read its inputs, it takes the shield
+  down and rethrows.
+- **The decision** (`LockDecision.decide`) is pure, and checks in this order:
+  not set up, Screen Time off or picks unreadable (unlocked); subscription
+  ended after its grace period (unlocked); a day off; a pass still running;
+  the goal met; otherwise locked, with the reason `reconnect` when every
+  linked account needs reconnecting. It returns the reason and until when it
+  holds. `SubscriptionLapse` says when a subscription ended.
+- **Not set up** means onboarding hasn't finished on this device, no apps
+  are picked, or no GitHub account is linked. Onboarding finishes at the
+  paywall, when `StoreSource.save(.setupFinished)` calls
+  `LockEnforcer.finishSetup(store:)`. That time is kept in the device-only
+  `LockState` (`device/lock-state.json`), because the app's own flag is in
+  its `UserDefaults`, which extensions can't read.
+- **Closing days** (`DayCloser`): each day that ended without a close gets
+  one, with the kind it had (lapsed if the subscription had ended before the
+  day did). It closes only days since this device was set up
+  (`LockState.setUpSince`), at most 31 per run and 400 back, starts after a
+  "start fresh", and skips a day written by a newer app.
+- **The shield** (`LockShield`, `ManagedSettingsShield`) shields the picked
+  apps, categories, web domains and web categories in the store named
+  `me.isaacmoore.shipped.shield`. Shipped itself is never shielded, and
+  applying the same answer twice changes nothing.
+- **The day-end schedule** (`DayEndSchedule`) is a repeating
+  `DeviceActivity` activity, `shipped.dailyReset`, starting at the day end.
+  `run` registers it again, outside the store's lock, when the day end or
+  time zone changed, and on app open or day end if the system has lost it.
+  The extension runs `.dayEnd` when it starts, and `.passEnd` for any other
+  activity.
+
+Tests are in `SharedKitTests/Lock/`, with a fake shield and scheduler. Real
+shielding works only on a device.
