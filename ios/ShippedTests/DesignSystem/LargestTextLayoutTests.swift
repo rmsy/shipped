@@ -2,7 +2,8 @@
 // Each shared part, laid out on a 390-point phone at the largest
 // accessibility text size with long fixture strings, must fit the width and
 // be at least as tall as its text wrapped at that size: if a part truncated
-// a string to fewer lines, it would come out shorter.
+// a string to fewer lines, it would come out shorter. Text styles keep a long
+// word whole on the narrowest phone.
 import XCTest
 import SwiftUI
 import UIKit
@@ -13,6 +14,9 @@ import SharedKit
 final class LargestTextLayoutTests: XCTestCase {
     /// A 390-point phone less the screen margins.
     private let width: CGFloat = 390 - 2 * Spacing.screen
+    /// The narrowest iPhone v1 runs on (iPhone SE, 375 points) less the
+    /// screen margins.
+    private let narrowWidth: CGFloat = 375 - 2 * Spacing.screen
     private let largest = UIContentSizeCategory.accessibilityExtraExtraExtraLarge
 
     private let longTitle = "Commits that name you as a co-author"
@@ -21,39 +25,61 @@ final class LargestTextLayoutTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func fittedSize<V: View>(_ view: V) -> CGSize {
+    private func fittedSize<V: View>(_ view: V, width: CGFloat? = nil,
+                                     size: DynamicTypeSize = .accessibility5) -> CGSize {
+        let width = width ?? self.width
         let root = view
-            .environment(\.dynamicTypeSize, .accessibility5)
+            .environment(\.dynamicTypeSize, size)
             .frame(width: width)
             .fixedSize(horizontal: false, vertical: true)
         let host = UIHostingController(rootView: root)
         return host.sizeThatFits(in: CGSize(width: width, height: 100_000))
     }
 
-    /// The height `string` needs in `style` at the largest size when wrapped
+    /// The rect `string` takes in `style` at the largest size when wrapped
     /// to `width`.
-    private func wrappedHeight(_ string: String, _ style: ShippedTextStyle, width: CGFloat) -> CGFloat {
+    private func textRect(_ string: String, _ style: ShippedTextStyle, width: CGFloat) -> CGRect {
         let font = style.uiFont(at: largest)
         let attributes: [NSAttributedString.Key: Any] = [
             .font: font,
             .kern: font.pointSize * style.trackingEm,
         ]
-        let rect = (string as NSString).boundingRect(
+        return (string as NSString).boundingRect(
             with: CGSize(width: width, height: .greatestFiniteMagnitude),
             options: [.usesLineFragmentOrigin, .usesFontLeading],
             attributes: attributes,
             context: nil
         )
-        return ceil(rect.height)
+    }
+
+    /// The height `string` needs in `style` at the largest size when wrapped
+    /// to `width`.
+    private func wrappedHeight(_ string: String, _ style: ShippedTextStyle, width: CGFloat) -> CGFloat {
+        ceil(textRect(string, style, width: width).height)
+    }
+
+    /// The width `string` takes on one line in `style` at the largest size.
+    private func singleLineWidth(_ string: String, _ style: ShippedTextStyle) -> CGFloat {
+        ceil(textRect(string, style, width: .greatestFiniteMagnitude).width)
+    }
+
+    private func lineHeight(_ style: ShippedTextStyle) -> CGFloat {
+        style.uiFont(at: largest).lineHeight
     }
 
     /// Checks the fixture really wraps at this size, so the test means
     /// something.
     private func assertWraps(_ string: String, _ style: ShippedTextStyle, width: CGFloat,
                              file: StaticString = #filePath, line: UInt = #line) {
-        let lineHeight = style.uiFont(at: largest).lineHeight
-        XCTAssertGreaterThan(wrappedHeight(string, style, width: width), lineHeight * 1.5,
+        XCTAssertGreaterThan(wrappedHeight(string, style, width: width), lineHeight(style) * 1.5,
                              "fixture should wrap", file: file, line: line)
+    }
+
+    /// The text came out on one line: shorter than one and a half full-size
+    /// lines, as a shrunk line is.
+    private func assertOneLine(_ size: CGSize, _ style: ShippedTextStyle, _ message: String,
+                               file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertLessThan(size.height, lineHeight(style) * 1.5, message, file: file, line: line)
     }
 
     /// The part fits the width, and is at least 95% as tall as `minimum`
@@ -63,6 +89,50 @@ final class LargestTextLayoutTests: XCTestCase {
         XCTAssertLessThanOrEqual(size.width, width + 0.5, "overflows the width", file: file, line: line)
         XCTAssertGreaterThanOrEqual(size.height, minimum * 0.95, "shorter than its text: truncated?",
                                     file: file, line: line)
+    }
+
+    // MARK: - Type
+
+    func testHeadlineKeepsALongWordWhole() {
+        let word = "distracting"
+        let full = singleLineWidth(word, .headline)
+        XCTAssertGreaterThan(full, narrowWidth, "fixture should be wider than the line")
+        let size = fittedSize(Text(verbatim: word).shippedFont(.headline), width: narrowWidth)
+        assertOneLine(size, .headline, "broke inside the word")
+        // It shrinks only as far as the word needs.
+        XCTAssertGreaterThanOrEqual(size.height, lineHeight(.headline) * narrowWidth / full * 0.95,
+                                    "shrank more than the word needs")
+    }
+
+    func testEveryTitleStyleKeepsALongWordWhole() {
+        let word = "responsibilities"
+        for style in ShippedTextStyle.all where style.keepsWordsWhole {
+            XCTAssertGreaterThan(singleLineWidth(word, style), narrowWidth, "\(style.name): fixture should be wider")
+            let size = fittedSize(Text(verbatim: word).shippedFont(style), width: narrowWidth)
+            assertOneLine(size, style, "\(style.name) broke inside the word")
+        }
+    }
+
+    func testHeadlineWhoseWordsFitDoesNotShrink() {
+        let string = "What’s on your mind today?"
+        assertWraps(string, .headline, width: narrowWidth)
+        let size = fittedSize(Text(verbatim: string).shippedFont(.headline), width: narrowWidth)
+        assertFits(size, atLeast: wrappedHeight(string, .headline, width: narrowWidth))
+    }
+
+    func testHeadlineGrowsWithEverySize() {
+        var previous: CGFloat = 0
+        for size in DynamicTypeSize.allCases {
+            let height = fittedSize(Text(verbatim: "Need a minute?").shippedFont(.headline),
+                                    width: narrowWidth, size: size).height
+            XCTAssertGreaterThan(height, previous, "\(size)")
+            previous = height
+        }
+    }
+
+    func testAScreensOwnLineLimitWins() {
+        let size = fittedSize(Text(verbatim: longTitle).shippedFont(.headline).lineLimit(1), width: narrowWidth)
+        assertOneLine(size, .headline, "the screen's limit of one line was lost")
     }
 
     // MARK: - Parts
