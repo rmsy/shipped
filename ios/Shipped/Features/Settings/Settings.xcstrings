@@ -1,0 +1,21 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Daily goal" : {
+      "comment" : "Title of the daily goal page in Settings."
+    },
+    "Day ends" : {
+      "comment" : "Title of the page in Settings for when the day ends."
+    },
+    "Days" : {
+      "comment" : "Title of the page in Settings for which days count."
+    },
+    "Locked apps" : {
+      "comment" : "Title of the locked apps page in Settings."
+    },
+    "Settings" : {
+      "comment" : "Title of Settings."
+    }
+  },
+  "version" : "1.0"
+}

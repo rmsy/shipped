@@ -1,0 +1,9 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Today" : {
+      "comment" : "Title of the Today tab."
+    }
+  },
+  "version" : "1.0"
+}

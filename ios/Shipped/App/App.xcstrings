@@ -1,0 +1,18 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Built in #%lld" : {
+      "comment" : "On a screen not built yet: the GitHub issue that builds it, as '#112'."
+    },
+    "History" : {
+      "comment" : "Tab: past days."
+    },
+    "Today" : {
+      "comment" : "Tab: today's progress."
+    },
+    "You" : {
+      "comment" : "Tab: streaks, totals, Share and Settings."
+    }
+  },
+  "version" : "1.0"
+}

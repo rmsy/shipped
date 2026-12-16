@@ -1,0 +1,9 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "You" : {
+      "comment" : "Title of the You tab."
+    }
+  },
+  "version" : "1.0"
+}

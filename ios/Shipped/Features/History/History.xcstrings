@@ -1,0 +1,9 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "History" : {
+      "comment" : "Title of the History tab."
+    }
+  },
+  "version" : "1.0"
+}

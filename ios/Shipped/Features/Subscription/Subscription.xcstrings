@@ -1,0 +1,9 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Subscription" : {
+      "comment" : "Title of the Subscription screen in Settings."
+    }
+  },
+  "version" : "1.0"
+}

@@ -1,0 +1,9 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Onboarding" : {
+      "comment" : "Title of the onboarding flow, shown until it is built."
+    }
+  },
+  "version" : "1.0"
+}

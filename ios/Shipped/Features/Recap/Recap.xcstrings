@@ -1,0 +1,12 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "After the goal" : {
+      "comment" : "Title of the screen after the recap, shown until it is built."
+    },
+    "Recap" : {
+      "comment" : "Title of the recap, shown until it is built."
+    }
+  },
+  "version" : "1.0"
+}
