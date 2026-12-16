@@ -224,8 +224,19 @@ For every ticket, in order:
     why not, then verify, push, and get CI green again.
 12. **Notify Isaac**: only once every check has passed, send one notification with the
     PushNotification tool, for example "Ticket 12: PR #57 is green and ready for
-    review". Then stop. Isaac reviews and merges. If you stopped early at any step,
-    notify him of that instead, leading with what is blocking.
+    review". Then stop, apart from step 13. Isaac reviews and merges. If you stopped
+    early at any step, notify him of that instead, leading with what is blocking.
+13. **Keep it free of conflicts until it merges**, without being asked. When main
+    moves, the Conflicts workflow (`scripts/flag-conflicts.sh`) labels each pull
+    request that can no longer be rebased onto main `merge conflict` and comments
+    on it once per head commit. On that comment, or whenever you see your pull
+    request can't be rebased, rebase onto `origin/main`, resolve, verify, push with
+    `--force-with-lease` and get CI green again; the label comes off by itself. If a
+    resolution is not obvious, `git rebase --abort` and say so. Never merge main into
+    the branch, whatever a tool's default says. Rebase only for a real conflict
+    (`gh api repos/rmsy/shipped/pulls/<n> --jq '.mergeable, .rebaseable'` shows a
+    `false`): a branch that is merely behind main is fine, because Isaac merges with
+    "Rebase and merge", which rebases it then.
 
 ### How much review
 
@@ -294,8 +305,11 @@ there.
 - For "Chain tickets that share files", compare with every open pull request only,
   since the board's In Progress column cannot be read. Say in the pull request that
   the board was not checked.
-- Follow the pull request's checks and comments through the session's own pull
-  request subscription instead of `gh pr checks --watch`.
+- Subscribe to your pull request (`subscribe_pr_activity`) as soon as it is open, and
+  stay subscribed until it merges. Its checks, review comments and the Conflicts
+  workflow's comment reach you only that way; use it instead of
+  `gh pr checks --watch`. A session on a Mac is not woken by that comment: the
+  `merge conflict` label is how Isaac sees which pull requests need a rebase.
 - If PushNotification is not available, the notification is the reply in the
   session's thread.
 - The cloud runs Linux, so there is no Xcode, `xcodegen` or simulator. CI's iOS job is
@@ -373,6 +387,10 @@ failure, fix it; do not work around it.
 needs, so a docs-only change doesn't wait on a macOS runner. A change that adds a path
 the script doesn't know runs everything. When you add a kind of file, update the
 script and `scripts/ci-changes.test.sh` in the same pull request.
+
+A second workflow, Conflicts (`.github/workflows/conflicts.yml`), checks every open
+pull request each time main moves and flags the conflicted ones (see step 13 of the
+ticket steps). It skips Dependabot's, which rebase themselves.
 
 ## Remote and mutating actions
 

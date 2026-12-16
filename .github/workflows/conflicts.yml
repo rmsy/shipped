@@ -1,0 +1,38 @@
+name: Conflicts
+
+# Tells each open pull request's session when its branch conflicts with main,
+# so it rebases without Isaac having to say so (scripts/flag-conflicts.sh).
+# When main moves, every open pull request is checked; when a pull request is
+# pushed, only it is, which takes its label off once a rebase has cleaned it.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, reopened, synchronize]
+  workflow_dispatch:
+
+concurrency:
+  group: conflicts-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  flag:
+    name: Flag conflicts
+    # Dependabot's own pushes get a read-only token, and it rebases its pull
+    # requests itself.
+    if: github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: scripts
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: scripts/flag-conflicts.sh $PR
