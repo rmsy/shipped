@@ -29,7 +29,9 @@ enum SceneRegistry {
         SceneEntry("motivation", ticket: 125, fixtures: [.threeOfFive, .goalMet]) { MotivationLine() },
 
         // History and You
-        SceneEntry("history", ticket: 115, fixtures: [.threeOfFive, .firstDay]) { HistoryScreen() },
+        SceneEntry("history", ticket: 115, fixtures: [
+            .yearOfHistory, .threeOfFive, .threeDays, .firstDay, .dayOff, .subscriptionEnded,
+        ]) { HistoryScreen() },
         SceneEntry("you", ticket: 116, fixtures: [.threeOfFive, .firstDay]) { YouScreen() },
 
         // Settings and its pages

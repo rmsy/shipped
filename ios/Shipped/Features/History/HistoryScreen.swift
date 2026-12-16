@@ -1,14 +1,247 @@
 // HistoryScreen.swift
 import SwiftUI
+import SharedKit
 
-/// The History tab: the 12-week grid and each day.
-///
-/// A stub until #115, which builds it to match the design reference.
+/// The History tab, from the History board: the selected day's date, count
+/// and how it went, over a grid of weeks with today's at the bottom.
+/// Tapping a day selects it; touching and holding, then dragging, runs the
+/// board's lens across the days. Scrolling up loads older weeks, back to
+/// the week Shipped was set up in.
 struct HistoryScreen: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.calendar) private var calendar
+    @State private var selected: DayKey?
+    @State private var shownWeeks = HistoryGrid.pageWeeks
+
     var body: some View {
-        ScreenStub(
-            title: Text("History", tableName: "History", comment: "Title of the History tab."),
-            ticket: 115
+        Group {
+            if let today {
+                content(today: today)
+            } else {
+                Color.clear
+            }
+        }
+        .background(.canvas)
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    /// Today's key: the day boundary's, or the calendar day in the user's
+    /// time zone while that isn't known.
+    private var today: DayKey? {
+        model.todayInterval?.day ?? HistoryCalendar.key(of: model.now, in: model.timeZone)
+    }
+
+    private func content(today: DayKey) -> some View {
+        let firstWeekday = HistoryCalendar.weekday(calendarWeekday: calendar.firstWeekday)
+        let grid = HistoryGrid(records: model.days, today: today, firstWeekday: firstWeekday)
+        let builder = HistoryDays(
+            records: model.days,
+            today: today,
+            todayCount: model.todayCount,
+            goal: model.goal,
+            todayCounts: model.settings.countingDays.value.days.contains(HistoryCalendar.weekday(of: today)),
+            firstDay: grid.firstDay
         )
+        let weeks = builder.weeks(starting: Array(grid.weekStarts.suffix(shownWeeks)))
+        let days = weeks.flatMap(\.days)
+        let selection = days.first { $0.day == selected && $0.isSelectable } ?? days.first(where: \.isToday)
+
+        return VStack(alignment: .leading, spacing: 0) {
+            Text("History", tableName: "History", comment: "Title of the History tab.")
+                .shippedFont(.eyebrow)
+                .foregroundStyle(.textSecondary)
+                .accessibilityAddTraits(.isHeader)
+            if let selection {
+                HistoryDayHeader(day: selection, timeZone: model.timeZone)
+                    .padding(.top, Spacing.xl)
+            }
+            if grid.isNew {
+                Text(HistoryText.welcome)
+                    .shippedFont(.lede)
+                    .foregroundStyle(.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, Spacing.l)
+                    .accessibilityIdentifier("history.welcome")
+            }
+            HistoryWeeksView(
+                weeks: weeks,
+                selection: selection?.day ?? today,
+                timeZone: model.timeZone,
+                canLoadOlder: shownWeeks < grid.weekStarts.count,
+                loadOlder: { shownWeeks += HistoryGrid.pageWeeks },
+                select: { selected = $0 }
+            )
+        }
+        .padding(.horizontal, Spacing.screen)
+        .padding(.top, Spacing.m)
     }
 }
+
+/// The selected day: its date, its count against that day's goal, and how
+/// it went. Read by VoiceOver as one sentence.
+struct HistoryDayHeader: View {
+    let day: HistoryDay
+    let timeZone: TimeZone
+
+    @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.xxs) {
+            Text(HistoryText.title(day, timeZone: timeZone, locale: locale))
+                .shippedFont(.footnote)
+                .foregroundStyle(.textSecondary)
+            // A hidden numeral keeps the height the same for every day, so
+            // the grid doesn't move as the selection does.
+            ZStack(alignment: .bottomLeading) {
+                Text(0, format: .number)
+                    .shippedFont(.stat)
+                    .hidden()
+                countAndStatus
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(HistoryText.sentence(day, timeZone: timeZone, locale: locale))
+        .accessibilityIdentifier("history.selected")
+    }
+
+    private var countAndStatus: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xxs))
+            : AnyLayout(HStackLayout(alignment: .lastTextBaseline, spacing: Spacing.s))
+        return layout {
+            if let count = day.count {
+                Text(count, format: .number)
+                    .shippedFont(.stat)
+                    .foregroundStyle(.textPrimary)
+                    .lineLimit(1)
+                Text(HistoryText.unit(day, count: count))
+                    .shippedFont(.countUnit)
+                    .foregroundStyle(.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let status = HistoryText.status(day) {
+                Text(status)
+                    .shippedFont(.footnote)
+                    .foregroundStyle(day.isGoalMet ? Color.brandText : Color.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+/// The weeks, oldest at the top, scrolled to the bottom to start. The row
+/// at the top loads the page of weeks before it as it scrolls into view.
+struct HistoryWeeksView: View {
+    let weeks: [HistoryWeek]
+    let selection: DayKey
+    let timeZone: TimeZone
+    let canLoadOlder: Bool
+    let loadOlder: () -> Void
+    let select: (DayKey) -> Void
+
+    @Environment(\.locale) private var locale
+    @State private var layout = HistoryLayout(width: Size.historyCell * 7 + Spacing.xs * 6)
+    /// Where a held finger is, in cells; `nil` when none is.
+    @State private var finger: CGPoint?
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: Spacing.xs) {
+                ForEach(Array(weeks.enumerated()), id: \.element.id) { row, week in
+                    weekRow(week, row: row)
+                        .onAppear {
+                            if row == 0, canLoadOlder { loadOlder() }
+                        }
+                }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                layout = HistoryLayout(width: width)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture(coordinateSpace: .local) { location in
+                pick(at: location, holding: false)
+            }
+            .gesture(scrub)
+            .shippedAnimation(Motion.select, value: lensCentre)
+            .haptic(.selection, trigger: selection)
+            .padding(.vertical, Spacing.l)
+            .accessibilityElement(children: .contain)
+            .accessibilityChartDescriptor(HistoryChart(weeks: weeks, timeZone: timeZone, locale: locale))
+            .accessibilityIdentifier("history.grid")
+        }
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .defaultScrollAnchor(.bottom, for: .sizeChanges)
+        .scrollIndicators(.hidden)
+    }
+
+    /// The lens's centre, in cells: the finger, or the selected day.
+    private var lensCentre: CGPoint {
+        if let finger { return finger }
+        for (row, week) in weeks.enumerated() {
+            if let column = week.days.firstIndex(where: { $0.day == selection }) {
+                return CGPoint(x: column, y: row)
+            }
+        }
+        return CGPoint(x: -10, y: -10)
+    }
+
+    private func weekRow(_ week: HistoryWeek, row: Int) -> some View {
+        let centre = lensCentre
+        return HStack(spacing: Spacing.xs) {
+            ForEach(Array(week.days.enumerated()), id: \.element.id) { column, day in
+                dayCell(day, row: row, column: column, centre: centre)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .zIndex(-abs(Double(row) - Double(centre.y)))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(HistoryText.weekSummary(week, timeZone: timeZone, locale: locale))
+    }
+
+    private func dayCell(_ day: HistoryDay, row: Int, column: Int, centre: CGPoint) -> some View {
+        let isSelected = day.day == selection
+        let scale = day.isSelectable ? HistoryLayout.scale(row: row, column: column, centre: centre) : 1
+        return HistoryDayCell(day: day, isSelected: isSelected, side: layout.side)
+            .scaleEffect(scale)
+            .zIndex(isSelected ? 1 : -abs(Double(column) - Double(centre.x)))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(HistoryText.sentence(day, timeZone: timeZone, locale: locale))
+            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
+            .accessibilityAction { select(day.day) }
+            .accessibilityHidden(!day.isSelectable)
+            .accessibilityIdentifier("history.day.\(day.day.rawValue)")
+    }
+
+    /// Touch and hold, then drag: the lens follows the finger and the day
+    /// under it is selected. A quick swipe still scrolls.
+    private var scrub: some Gesture {
+        LongPressGesture(minimumDuration: 0.2)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .local))
+            .onChanged { value in
+                guard case .second(true, let drag?) = value else { return }
+                pick(at: drag.location, holding: true)
+            }
+            .onEnded { _ in
+                finger = nil
+            }
+    }
+
+    private func pick(at location: CGPoint, holding: Bool) {
+        if holding {
+            finger = layout.position(of: location, rows: weeks.count)
+        }
+        let cell = layout.cell(at: location, rows: weeks.count)
+        guard weeks.indices.contains(cell.row), weeks[cell.row].days.indices.contains(cell.column) else { return }
+        let day = weeks[cell.row].days[cell.column]
+        if day.isSelectable { select(day.day) }
+    }
+}
+
+#if DEBUG
+#Preview("A year") { HistoryScreen().onFixture(.yearOfHistory) }
+#Preview("Three days") { HistoryScreen().onFixture(.threeDays) }
+#Preview("Day off") { HistoryScreen().onFixture(.dayOff) }
+#endif

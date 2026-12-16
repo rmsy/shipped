@@ -44,6 +44,10 @@ enum Fixture: String, CaseIterable, Sendable {
     case appsUnreadable
     /// Registering this device with the Worker keeps failing.
     case registrationFailing
+    /// A year of history: a few missed days, a lapsed week, today 3 of 5.
+    case yearOfHistory
+    /// Set up two days ago: two days of history, one missed, and today.
+    case threeDays
 
     static func now(in timeZone: TimeZone) -> Date {
         FixtureCalendar(timeZone: timeZone).date(daysBeforeToday: 0, hour: 14, minute: 0)
@@ -204,6 +208,12 @@ private struct FixtureBuilder {
             var snapshot = setUp(today: 3, history: history(missed: [14]))
             snapshot.deviceMarkers.registrationError = .githubUnreachable
             return snapshot
+
+        case .yearOfHistory:
+            return setUp(today: 3, history: history(missed: [3, 14, 45, 100, 200, 300], lapsed: 150...156, days: 365))
+
+        case .threeDays:
+            return setUp(today: 1, history: history(missed: [1], days: 2))
         }
     }
 
@@ -245,12 +255,12 @@ private struct FixtureBuilder {
         )
     }
 
-    /// The 40 days before today, oldest first. Counting days (Monday to
-    /// Friday) meet a goal of 5, except those `missed` days ago, which ship
-    /// 2; other days are days off with nothing shipped. `lapsed` days were
-    /// in a lapsed subscription.
-    private func history(missed: Set<Int>, lapsed: ClosedRange<Int>? = nil) -> [DayRecord] {
-        (1...40).reversed().map { ago in
+    /// The `days` days (40 unless given) before today, oldest first.
+    /// Counting days (Monday to Friday) meet a goal of 5, except those
+    /// `missed` days ago, which ship 2; other days are days off with nothing
+    /// shipped. `lapsed` days were in a lapsed subscription.
+    private func history(missed: Set<Int>, lapsed: ClosedRange<Int>? = nil, days: Int = 40) -> [DayRecord] {
+        (1...days).reversed().map { ago in
             let counting = CountingDays.weekdays.days.contains(calendar.weekday(daysBeforeToday: ago))
             let kind: DayKind = lapsed?.contains(ago) == true ? .lapsed : (counting ? .counting : .dayOff)
             let shipped = kind == .counting ? (missed.contains(ago) ? 2 : 5 + ago % 3) : 0
