@@ -16,7 +16,7 @@ struct HistoryChart: AXChartDescriptorRepresentable {
         let points = zip(counted, names).map { entry, name in
             AXDataPoint(x: name, y: Double(entry.1), additionalValues: [], label: HistoryText.status(entry.0))
         }
-        let highest = Double(max(counted.map(\.1).max() ?? 0, counted.compactMap(\.0.goal).max() ?? 0, 1))
+        let highest = Double(max(counted.map(\.1).max() ?? 0, counted.compactMap(\.0.countingGoal).max() ?? 0, 1))
         let xAxis = AXCategoricalDataAxisDescriptor(title: HistoryText.dayAxis, categoryOrder: names)
         let yAxis = AXNumericDataAxisDescriptor(
             title: HistoryText.commitsAxis,

@@ -29,10 +29,14 @@ struct HistoryDay: Identifiable, Equatable {
     /// Its count; `nil` when there is none to show (upcoming, before
     /// install, no record, or today before its count is known).
     let count: Int?
-    /// The goal in effect that day, for a counting day.
+    /// The goal in effect that day, whatever kind of day it was; shades
+    /// a day off's commits.
     let goal: Int?
 
     var id: DayKey { day }
+
+    /// The goal the day was held to: a counting day's only.
+    var countingGoal: Int? { kind == .counting ? goal : nil }
 
     var isSelectable: Bool { kind != .upcoming }
 
@@ -121,9 +125,20 @@ struct HistoryDays {
     let todayCount: Int?
     /// The goal in effect now.
     let goal: Int
-    /// Whether today is a counting day.
-    let todayCounts: Bool
+    /// What kind of day today is: `.counting`, `.dayOff` or `.lapsed`.
+    let todayKind: HistoryDay.Kind
     let firstDay: DayKey
+
+    /// What kind of day today is. A day off stays a day off when the
+    /// subscription has lapsed too, as a closed day does.
+    static func todayKind(isCountingDay: Bool, subscription: SubscriptionState?) -> HistoryDay.Kind {
+        guard isCountingDay else { return .dayOff }
+        guard let status = subscription?.status else { return .counting }
+        switch status {
+        case .expired, .billingRetry: return .lapsed
+        case .none, .trial, .active, .gracePeriod: return .counting
+        }
+    }
 
     /// The days of the weeks that start on `weekStarts`, a week each.
     func weeks(starting weekStarts: [DayKey]) -> [HistoryWeek] {
@@ -146,8 +161,7 @@ struct HistoryDays {
             return HistoryDay(day: key, kind: .upcoming, isToday: false, count: nil, goal: nil)
         }
         if key == today {
-            return HistoryDay(day: key, kind: todayCounts ? .counting : .dayOff, isToday: true,
-                              count: todayCount, goal: todayCounts ? goal : nil)
+            return HistoryDay(day: key, kind: todayKind, isToday: true, count: todayCount, goal: goal)
         }
         if key < firstDay {
             return HistoryDay(day: key, kind: .beforeInstall, isToday: false, count: nil, goal: nil)

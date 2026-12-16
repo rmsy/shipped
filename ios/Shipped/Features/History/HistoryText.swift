@@ -25,7 +25,7 @@ enum HistoryText {
     /// Beside the count's number: "of 5 commits" on a day with a goal,
     /// "commits" on one without.
     static func unit(_ day: HistoryDay, count: Int) -> String {
-        if let goal = day.goal {
+        if let goal = day.countingGoal {
             return String(localized: "of \(goal) commits", table: "History",
                           comment: "History, beside the selected day's count: '3' of 5 commits. The number is that day's goal.")
         }
@@ -68,7 +68,7 @@ enum HistoryText {
     /// The count for VoiceOver: "3 of 5 commits", or "3 commits".
     static func count(_ day: HistoryDay) -> String? {
         guard let count = day.count else { return nil }
-        if let goal = day.goal {
+        if let goal = day.countingGoal {
             return String(localized: "\(count) of \(goal) commits", table: "History",
                           comment: "VoiceOver on History: a day's count against its goal.")
         }

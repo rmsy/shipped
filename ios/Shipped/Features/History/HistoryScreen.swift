@@ -40,7 +40,10 @@ struct HistoryScreen: View {
             today: today,
             todayCount: model.todayCount,
             goal: model.goal,
-            todayCounts: model.settings.countingDays.value.days.contains(HistoryCalendar.weekday(of: today)),
+            todayKind: HistoryDays.todayKind(
+                isCountingDay: model.settings.countingDays.value.days.contains(HistoryCalendar.weekday(of: today)),
+                subscription: model.subscription
+            ),
             firstDay: grid.firstDay
         )
         let weeks = builder.weeks(starting: Array(grid.weekStarts.suffix(shownWeeks)))
@@ -49,22 +52,27 @@ struct HistoryScreen: View {
         let labels = Self.labels(weeks, timeZone: model.timeZone, locale: locale)
 
         return VStack(alignment: .leading, spacing: 0) {
-            Text("History", tableName: "History", comment: "Title of the History tab.")
-                .shippedFont(.eyebrow)
-                .foregroundStyle(.textSecondary)
-                .accessibilityAddTraits(.isHeader)
-            if let selection {
-                HistoryDayHeader(day: selection, timeZone: model.timeZone)
-                    .padding(.top, Spacing.xl)
-            }
-            if grid.isNew {
-                Text(HistoryText.welcome)
-                    .shippedFont(.lede)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("History", tableName: "History", comment: "Title of the History tab.")
+                    .shippedFont(.eyebrow)
                     .foregroundStyle(.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, Spacing.l)
-                    .accessibilityIdentifier("history.welcome")
+                    .accessibilityAddTraits(.isHeader)
+                if let selection {
+                    HistoryDayHeader(day: selection, timeZone: model.timeZone)
+                        .padding(.top, Spacing.xl)
+                }
+                if grid.isNew {
+                    Text(HistoryText.welcome)
+                        .shippedFont(.lede)
+                        .foregroundStyle(.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, Spacing.l)
+                        .accessibilityIdentifier("history.welcome")
+                }
             }
+            .padding(.horizontal, Spacing.screen)
+            // The grid runs to the screen's edges and pads itself, so the
+            // lens isn't clipped by its scroll view.
             HistoryWeeksView(
                 weeks: weeks,
                 selection: selection?.day ?? today,
@@ -75,7 +83,6 @@ struct HistoryScreen: View {
                 select: { selected = $0 }
             )
         }
-        .padding(.horizontal, Spacing.screen)
         .padding(.top, Spacing.m)
     }
 
@@ -194,6 +201,7 @@ struct HistoryWeeksView: View {
             .shippedAnimation(Motion.select, value: centre)
             .haptic(.selection, trigger: selection)
             .padding(.vertical, Spacing.l)
+            .padding(.horizontal, Spacing.screen)
             .accessibilityElement(children: .contain)
             .accessibilityChartDescriptor(HistoryChart(weeks: weeks, timeZone: timeZone, locale: locale))
             .accessibilityIdentifier("history.grid")

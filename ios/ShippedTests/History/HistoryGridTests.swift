@@ -88,6 +88,7 @@ final class HistoryGridTests: XCTestCase {
         XCTAssertEqual(busyDayOff.kind, .dayOff)
         XCTAssertFalse(busyDayOff.isGoalMet)
         XCTAssertEqual(busyDayOff.level, .partial, "A day off never takes a goal-met shade")
+        XCTAssertNil(busyDayOff.countingGoal, "A day off wasn't held to a goal")
 
         XCTAssertEqual(try day(days, 6).kind, .lapsed)
         XCTAssertEqual(try day(days, 5).kind, .unrecorded)
@@ -107,11 +108,11 @@ final class HistoryGridTests: XCTestCase {
     }
 
     func testTodayOnADayOff() throws {
-        let days = try allDays(records: [record(daysAgo: 1, count: 5)], todayCount: 0, todayCounts: false,
+        let days = try allDays(records: [record(daysAgo: 1, count: 5)], todayCount: 0, todayKind: .dayOff,
                                firstWeekday: .monday)
         let now = try day(days, 0)
         XCTAssertEqual(now.kind, .dayOff)
-        XCTAssertNil(now.goal)
+        XCTAssertNil(now.countingGoal)
         XCTAssertTrue(now.isSelectable)
     }
 
@@ -139,14 +140,14 @@ final class HistoryGridTests: XCTestCase {
             record(daysAgo: 1, count: 7),
         ]
         let grid = HistoryGrid(records: records, today: today, firstWeekday: .monday)
-        let builder = HistoryDays(records: records, today: today, todayCount: 2, goal: 5, todayCounts: true,
+        let builder = HistoryDays(records: records, today: today, todayCount: 2, goal: 5, todayKind: .counting,
                                   firstDay: grid.firstDay)
         let week = try XCTUnwrap(builder.weeks(starting: grid.weekStarts).last)
         XCTAssertEqual(week.days.count, 7)
         XCTAssertEqual(week.countingDays.count, 3, "Today counts once it is met, not before")
         XCTAssertEqual(week.metDays, 2)
 
-        let metToday = HistoryDays(records: records, today: today, todayCount: 5, goal: 5, todayCounts: true,
+        let metToday = HistoryDays(records: records, today: today, todayCount: 5, goal: 5, todayKind: .counting,
                                    firstDay: grid.firstDay)
         let after = try XCTUnwrap(metToday.weeks(starting: grid.weekStarts).last)
         XCTAssertEqual(after.countingDays.count, 4)
@@ -195,11 +196,11 @@ final class HistoryGridTests: XCTestCase {
         return DayRecord(day: day, close: DayClose(goal: goal, counted: count, kind: kind, closedAt: closedAt))
     }
 
-    private func allDays(records: [DayRecord], todayCount: Int?, todayCounts: Bool = true,
+    private func allDays(records: [DayRecord], todayCount: Int?, todayKind: HistoryDay.Kind = .counting,
                          firstWeekday: Weekday) throws -> [HistoryDay] {
         let grid = HistoryGrid(records: records, today: today, firstWeekday: firstWeekday)
         let builder = HistoryDays(records: records, today: today, todayCount: todayCount, goal: 5,
-                                  todayCounts: todayCounts, firstDay: grid.firstDay)
+                                  todayKind: todayKind, firstDay: grid.firstDay)
         let weeks = builder.weeks(starting: grid.weekStarts)
         XCTAssertEqual(weeks.map(\.start), grid.weekStarts)
         XCTAssertTrue(weeks.allSatisfy { $0.days.count == 7 })
