@@ -32,10 +32,6 @@ final class StubTests: XCTestCase {
                               subscription: nil, passUses: [])
 
         await assertStub(94) { _ = try SharedStore.open() }
-        await assertStub(95) { _ = try DayBoundary.day(containing: self.now, dayEnd: .fourAM, timeZone: self.utc) }
-        await assertStub(95) { _ = try DayLedger.adding([], to: record) }
-        await assertStub(95) { _ = try DayProgress.counted(record, settings: settings) }
-        await assertStub(95) { _ = try DayProgress.isGoalMet(record, settings: settings) }
         await assertStub(98) { _ = try LockDecision.decide(input) }
         await assertStub(98) { try LockEnforcer.run(.appOpen) }
         await assertStub(99) { _ = try PushApplier.apply(userInfo: [:]) }

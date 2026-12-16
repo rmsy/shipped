@@ -121,8 +121,8 @@ final class AppModel {
         }
         todayInterval = interval
         today = record
-        todayCount = record.flatMap { try? DayProgress.counted($0, settings: settings) }
-        isGoalMet = record.flatMap { try? DayProgress.isGoalMet($0, settings: settings) }
+        todayCount = record.flatMap { try? DayProgress.counted($0, settings: settings, timeZone: timeZone) }
+        isGoalMet = record.flatMap { try? DayProgress.isGoalMet($0, settings: settings, timeZone: timeZone) }
         streak = interval.map { interval in
             Streaks.summary(days: days, today: interval.day, todayMet: isGoalMet == true,
                             countingDays: settings.countingDays.value,
