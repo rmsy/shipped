@@ -21,8 +21,8 @@ import SharedKit
     HomeScreenEntry(date: .now, model: nil, week: nil)
 }
 
-#Preview("Today's commits, hidden", as: .systemMedium, using: TodaysCommitsIntent()) {
-    TodaysCommitsWidget()
+#Preview("Today's commits, hidden", as: .systemMedium) {
+    TodaysCommitsPreviewWidget()
 } timeline: {
     HomeScreenEntry.preview(.counting(counted: 0, goal: 5))
     HomeScreenEntry.preview(.counting(counted: 3, goal: 5), streak: 12)
@@ -34,8 +34,8 @@ import SharedKit
     HomeScreenEntry(date: .now, model: nil, week: nil)
 }
 
-#Preview("Today's commits, shown", as: .systemMedium, using: TodaysCommitsIntent()) {
-    TodaysCommitsWidget()
+#Preview("Today's commits, shown", as: .systemMedium) {
+    TodaysCommitsPreviewWidget()
 } timeline: {
     HomeScreenEntry.preview(.counting(counted: 0, goal: 5), hidesLines: false)
     HomeScreenEntry.preview(.counting(counted: 3, goal: 5), streak: 12, hidesLines: false)
@@ -70,4 +70,15 @@ import SharedKit
     HomeScreenEntry.preview(.notSetUp)
     HomeScreenEntry.preview(.subscriptionEnded)
     HomeScreenEntry(date: .now, model: nil, week: nil)
+}
+
+/// Today's commits as a static widget, for the previews above: the timeline
+/// entries carry the setting, so the previews don't need the intent.
+private struct TodaysCommitsPreviewWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: TodaysCommitsWidget.kind, provider: HomeScreenProvider()) { entry in
+            TodayMediumView(entry: entry)
+        }
+        .supportedFamilies([.systemMedium])
+    }
 }
