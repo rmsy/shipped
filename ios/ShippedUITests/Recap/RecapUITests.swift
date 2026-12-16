@@ -1,9 +1,10 @@
 // RecapUITests.swift
 import XCTest
 
-/// The recap plays once a day, over the whole app on a fixture. Its close
-/// button marks it: the scene launcher wraps a scene in an identifier of
-/// its own, which hides the recap's container identifier.
+/// The recap plays once a day, over the whole app on a fixture, and again
+/// whenever Today's met count is tapped. In the scene launcher its close
+/// button marks it: the launcher wraps a scene in an identifier of its
+/// own, which hides the recap's container identifier.
 final class RecapUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -33,6 +34,24 @@ final class RecapUITests: XCTestCase {
         let app = launch(fixture: "goalMetSeen")
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 15))
         XCTAssertFalse(app.buttons["recap.close"].waitForExistence(timeout: 3))
+    }
+
+    @MainActor
+    func testTodaysMetCountReplaysItEveryTime() {
+        let app = launch(fixture: "goalMetSeen")
+        let count = app.buttons["today.count"]
+        let recap = app.otherElements["recap"]
+        let close = app.buttons["recap.close"]
+        XCTAssertTrue(count.waitForExistence(timeout: 15))
+        XCTAssertFalse(recap.waitForExistence(timeout: 3))
+
+        for _ in 1...2 {
+            count.tap()
+            XCTAssertTrue(recap.waitForExistence(timeout: 5))
+            close.tap()
+            XCTAssertTrue(count.waitForExistence(timeout: 5))
+            XCTAssertFalse(recap.exists)
+        }
     }
 
     @MainActor
