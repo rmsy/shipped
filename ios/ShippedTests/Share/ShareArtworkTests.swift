@@ -73,7 +73,7 @@ final class ShareArtworkTests: XCTestCase {
         let english = Locale(identifier: "en_US")
         let past = try XCTUnwrap(DayKey(year: 2026, month: 12, day: 14))
         func label(_ card: ShareCard, _ facts: ShareFacts) -> String {
-            ShareArtwork(card: card, facts: facts, timeZone: timeZone).spokenLabel(locale: english)
+            ShareExport(card: card, facts: facts, timeZone: timeZone, locale: english).spokenLabel
         }
         let facts = ShareFacts(
             streak: 10,

@@ -105,18 +105,15 @@ private struct ShareContent: View {
     /// The card as the image that is sent: a picture of a fixed size,
     /// whatever the text size, that VoiceOver reads as one image. Its
     /// place is kept while it is drawn.
-    @ViewBuilder private var artwork: some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.artwork, style: .continuous)
+    private var artwork: some View {
         ZStack {
             if let drawn {
                 Image(uiImage: drawn.image)
                     .resizable()
-                    .clipShape(shape)
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.artwork, style: .continuous))
                     .id(drawn.export.card)
                     .transition(.opacity)
-                    .accessibilityLabel(ShareArtwork(card: drawn.export.card, facts: drawn.export.facts,
-                                                     timeZone: drawn.export.timeZone)
-                        .spokenLabel(locale: drawn.export.locale))
+                    .accessibilityLabel(drawn.export.spokenLabel)
                     .accessibilityIdentifier("share.artwork")
             }
         }
@@ -186,19 +183,11 @@ private struct ShareContent: View {
         StackedButtons {
             if let export {
                 if let drawn, drawn.export == export {
-                    ShareLink(item: export, subject: shareMessage, message: shareMessage,
-                              preview: SharePreview(shareTitle, image: Image(uiImage: drawn.image))) {
-                        shareLabel
-                    }
-                    .accessibilityIdentifier("share.share")
+                    shareLink(export, preview: SharePreview(shareTitle, image: Image(uiImage: drawn.image)))
                 } else {
                     // For the moment before the card is drawn: the same
                     // button, with no picture in the sheet's header.
-                    ShareLink(item: export, subject: shareMessage, message: shareMessage,
-                              preview: SharePreview(shareTitle)) {
-                        shareLabel
-                    }
-                    .accessibilityIdentifier("share.share")
+                    shareLink(export, preview: SharePreview(shareTitle))
                 }
             }
         } secondary: {
@@ -212,6 +201,14 @@ private struct ShareContent: View {
         .padding(.horizontal, Spacing.screen)
         .padding(.vertical, Spacing.m)
         .background(.surface)
+    }
+
+    private func shareLink<Picture: Transferable>(_ export: ShareExport,
+                                                   preview: SharePreview<Picture, Never>) -> some View {
+        ShareLink(item: export, subject: shareMessage, message: shareMessage, preview: preview) {
+            shareLabel
+        }
+        .accessibilityIdentifier("share.share")
     }
 
     private var shareTitle: Text {
