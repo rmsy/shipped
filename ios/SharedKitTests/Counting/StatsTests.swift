@@ -12,12 +12,8 @@ final class StatsTests: XCTestCase {
 
     // MARK: - Fixtures
 
-    private func shifted(_ day: DayKey, by days: Int) -> DayKey? {
-        StatsCalendar.key(StatsCalendar.number(day) + days)
-    }
-
     private func ago(_ days: Int) throws -> DayKey {
-        try XCTUnwrap(shifted(today, by: -days))
+        try XCTUnwrap(today.adding(days: -days))
     }
 
     private func key(_ raw: String) throws -> DayKey {
@@ -42,8 +38,8 @@ final class StatsTests: XCTestCase {
 
     /// Monday to Friday count; weekends are days off.
     private func weekdaysOnly(_ back: Int) -> DayKind {
-        guard let day = shifted(today, by: -back) else { return .counting }
-        return [.saturday, .sunday].contains(StatsCalendar.weekday(day)) ? .dayOff : .counting
+        guard let day = today.adding(days: -back) else { return .counting }
+        return [.saturday, .sunday].contains(day.weekday) ? .dayOff : .counting
     }
 
     private func commit(_ number: Int, _ repo: String, weight: Int = 1) throws -> CommitRecord {
@@ -57,7 +53,7 @@ final class StatsTests: XCTestCase {
     private func time(_ day: DayKey, _ hour: Int, _ minute: Int, nextMorning: Bool = false) throws -> Date {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = chicago
-        let date = try XCTUnwrap(shifted(day, by: nextMorning ? 1 : 0))
+        let date = try XCTUnwrap(day.adding(days: nextMorning ? 1 : 0))
         return try XCTUnwrap(calendar.date(from: DateComponents(year: date.year, month: date.month, day: date.day,
                                                                 hour: hour, minute: minute)))
     }
@@ -71,32 +67,12 @@ final class StatsTests: XCTestCase {
         return trend
     }
 
-    // MARK: - Calendar
-
-    func testDayNumbersAndWeekdays() throws {
-        XCTAssertEqual(StatsCalendar.number(try key("1970-01-01")), 0)
-        XCTAssertEqual(StatsCalendar.number(today), 20_803)
-        XCTAssertEqual(StatsCalendar.number(try key("2024-02-29")), 19_782)
-        XCTAssertEqual(StatsCalendar.weekday(try key("1970-01-01")), .thursday)
-        XCTAssertEqual(StatsCalendar.weekday(today), .wednesday)
-        XCTAssertEqual(StatsCalendar.weekday(try key("2026-12-14")), .monday)
-        XCTAssertEqual(StatsCalendar.weekday(try key("2026-12-20")), .sunday)
-        XCTAssertEqual(StatsCalendar.weekStart(20_803), 20_801)
-        XCTAssertEqual(StatsCalendar.weekStart(20_801), 20_801)
-        XCTAssertEqual(shifted(try key("2024-02-28"), by: 1), try key("2024-02-29"))
-        XCTAssertEqual(shifted(try key("2026-12-31"), by: 1), try key("2027-01-01"))
-        XCTAssertEqual(shifted(try key("2025-03-01"), by: -1), try key("2025-02-28"))
-        XCTAssertNil(shifted(try key("0001-01-01"), by: -1))
-        for number in stride(from: -719_000, through: 2_900_000, by: 997) {
-            let day = try XCTUnwrap(StatsCalendar.key(number))
-            XCTAssertEqual(StatsCalendar.number(day), number)
-        }
-    }
+    // MARK: - Finish times
 
     func testMinutesCountFromTheDaysMidnight() throws {
-        XCTAssertEqual(StatsCalendar.minutes(of: try time(today, 18, 10), on: today, timeZone: chicago), 1090)
-        XCTAssertEqual(StatsCalendar.minutes(of: try time(today, 1, 30, nextMorning: true), on: today,
-                                             timeZone: chicago), 1530)
+        XCTAssertEqual(Stats.minutesIntoDay(of: try time(today, 18, 10), on: today, timeZone: chicago), 1090)
+        XCTAssertEqual(Stats.minutesIntoDay(of: try time(today, 1, 30, nextMorning: true), on: today,
+                                            timeZone: chicago), 1530)
     }
 
     // MARK: - Baseline
