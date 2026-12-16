@@ -150,10 +150,10 @@ struct ShareArtwork: View {
 }
 
 /// The year card's grid: one column a week, one cell a day, shaded by how
-/// much was shipped, with History's cells. Decorative: the number says what
-/// it shows.
+/// much was shipped, with History's cells and their marks for a day off, a
+/// lapsed day and the goal met. Decorative: the number says what it shows.
 private struct ShareYearGrid: View {
-    let cells: [HistoryLevel]
+    let cells: [ShareFacts.Year.Cell]
     private let gap: CGFloat = 2
 
     var body: some View {
@@ -164,12 +164,20 @@ private struct ShareYearGrid: View {
                 VStack(spacing: gap) {
                     ForEach(0..<7, id: \.self) { weekday in
                         let index = week * 7 + weekday
-                        HistoryCell(level: cells.indices.contains(index) ? cells[index] : .empty, side: side)
+                        HistoryCell(cells.indices.contains(index) ? cells[index] : .empty, side: side)
                     }
                 }
             }
         }
         .accessibilityHidden(true)
+    }
+}
+
+extension HistoryCell {
+    /// A day of the year art: its shade, its goal and its kind, never today
+    /// or selected.
+    init(_ cell: ShareFacts.Year.Cell, side: CGFloat) {
+        self.init(level: cell.level, isGoalMet: cell.isGoalMet, kind: cell.kind, side: side)
     }
 }
 

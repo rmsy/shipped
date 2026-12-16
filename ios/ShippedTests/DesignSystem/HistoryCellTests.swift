@@ -1,6 +1,6 @@
 // HistoryCellTests.swift
 // HistoryCell's marks clear 3:1 on every shade in every appearance, and
-// the goal-met mark follows the day, not its shade, when the day is given.
+// stay lines on the year art's small cells.
 import XCTest
 import SharedKit
 @testable import Shipped
@@ -23,10 +23,14 @@ final class HistoryCellTests: XCTestCase {
         }
     }
 
-    func testGoalMetFollowsTheShadeOnlyWhenNotGiven() {
-        XCTAssertTrue(HistoryCell(level: .met).isGoalMet)
-        XCTAssertFalse(HistoryCell(level: .partial).isGoalMet)
-        XCTAssertFalse(HistoryCell(level: nil).isGoalMet)
-        XCTAssertFalse(HistoryCell(level: .high, isGoalMet: false, kind: .dayOff).isGoalMet)
+    func testMarksStayLinesOnSmallCells() {
+        // History's cells keep the full line.
+        XCTAssertEqual(HistoryCell.markLine(length: Size.historyDayOffBar), Size.historyMarkLine)
+        // The year art's cells, about 6 points: a bar 4 times as long as it
+        // is thick.
+        let scale: CGFloat = 6 / Size.historyCell
+        for length in [Size.historyDayOffBar, Size.historyLapsedSlash] {
+            XCTAssertEqual(HistoryCell.markLine(length: length * scale), length * scale / 4, accuracy: 0.001)
+        }
     }
 }

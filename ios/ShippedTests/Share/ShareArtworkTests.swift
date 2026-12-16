@@ -46,6 +46,20 @@ final class ShareArtworkTests: XCTestCase {
         try await assertRendersFullSize(goalMet, locale: Locale(identifier: "ar"))
     }
 
+    func testTheYearGridMarksADayOffAndALapsedDay() {
+        // A busy day that wasn't held to the goal keeps its shade, gets its
+        // mark and never the goal-met dot.
+        for kind in [DayKind.dayOff, .lapsed] {
+            let cell = HistoryCell(ShareFacts.Year.Cell(level: .high, isGoalMet: false, kind: kind), side: 8)
+            XCTAssertEqual(cell.level, .high, "\(kind)")
+            XCTAssertEqual(cell.kind, kind, "\(kind)")
+            XCTAssertFalse(cell.isGoalMet, "\(kind)")
+            XCTAssertFalse(cell.isToday, "\(kind)")
+        }
+        let met = HistoryCell(ShareFacts.Year.Cell(level: .met, isGoalMet: true, kind: .counting), side: 8)
+        XCTAssertTrue(met.isGoalMet)
+    }
+
     func testTheCardKeepsItsSizeAtTheLargestTextSize() {
         for card in ShareCard.allCases {
             let view = ShareArtwork(card: card, facts: longNumbers, timeZone: timeZone)

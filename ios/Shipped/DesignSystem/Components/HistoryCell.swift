@@ -18,6 +18,8 @@ import SharedKit
 struct HistoryCell: View {
     /// nil for a day still to come or before setup: drawn as nothing.
     let level: HistoryLevel?
+    /// Whether the day was held to its goal and met it, which the shade
+    /// alone can't say: a day off can be shaded as full as a met day.
     let isGoalMet: Bool
     /// How the day ended, for its mark: a bar for a day off, a slash for a
     /// lapsed day, none for a counting day or one with no kind.
@@ -26,19 +28,16 @@ struct HistoryCell: View {
     let isSelected: Bool
     let side: CGFloat
 
-    /// `isGoalMet` defaults to what the shade says, for a caller that passes
-    /// only a shade (the year art, until #215); History passes the
-    /// day's own answer.
     init(
         level: HistoryLevel?,
-        isGoalMet: Bool? = nil,
+        isGoalMet: Bool,
         kind: DayKind? = nil,
         isToday: Bool = false,
         isSelected: Bool = false,
         side: CGFloat = Size.historyCell
     ) {
         self.level = level
-        self.isGoalMet = isGoalMet ?? (level?.isGoalMet ?? false)
+        self.isGoalMet = isGoalMet
         self.kind = kind
         self.isToday = isToday
         self.isSelected = isSelected
@@ -74,7 +73,7 @@ struct HistoryCell: View {
                 if let mark = kindMark {
                     Capsule()
                         .fill(ink)
-                        .frame(width: mark.length * scale, height: Size.historyMarkLine)
+                        .frame(width: mark.length * scale, height: Self.markLine(length: mark.length * scale))
                         .rotationEffect(.degrees(mark.angle))
                 }
             }
@@ -97,6 +96,13 @@ struct HistoryCell: View {
             .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
+    /// The bar's or slash's thickness: the full line, or a quarter of the
+    /// mark's length on a cell so small (the year art's) that the full line
+    /// would make the mark a dot.
+    static func markLine(length: CGFloat) -> CGFloat {
+        min(Size.historyMarkLine, length / 4)
+    }
+
     /// A bar across a day off, a slash across a lapsed day.
     private var kindMark: (length: CGFloat, angle: Double)? {
         switch kind {
@@ -108,7 +114,8 @@ struct HistoryCell: View {
 }
 
 /// The marks inside a History cell, at its full 42 points; a smaller cell
-/// scales the lengths with its side and keeps the line.
+/// scales the lengths with its side and keeps the line, until the line
+/// would be more than a quarter of the mark's length.
 extension Size {
     /// The day-off bar's and lapsed slash's thickness.
     static let historyMarkLine: CGFloat = 3
@@ -127,15 +134,15 @@ struct HistoryCellPreview: View {
             // Every shade, then a day still to come.
             HStack(spacing: Spacing.xs) {
                 ForEach(HistoryLevel.allCases, id: \.self) { level in
-                    HistoryCell(level: level)
+                    HistoryCell(level: level, isGoalMet: level.isGoalMet)
                 }
-                HistoryCell(level: nil)
+                HistoryCell(level: nil, isGoalMet: false)
             }
             // Today: short of the goal, selected; met; met on a day off.
             HStack(spacing: Spacing.xs) {
-                HistoryCell(level: .partial, isToday: true, isSelected: true)
-                HistoryCell(level: .met, isToday: true)
-                HistoryCell(level: .empty, kind: .dayOff, isToday: true)
+                HistoryCell(level: .partial, isGoalMet: false, isToday: true, isSelected: true)
+                HistoryCell(level: .met, isGoalMet: true, isToday: true)
+                HistoryCell(level: .empty, isGoalMet: false, kind: .dayOff, isToday: true)
                 HistoryCell(level: .high, isGoalMet: false, kind: .dayOff, isToday: true)
             }
             // Days off and lapsed days, from no commits to many: the shade
