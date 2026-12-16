@@ -11,12 +11,15 @@ enum TodayLines {
             : Text("Go ship!", tableName: "Today", comment: "Today, first line under the count before the goal is met.")
     }
 
-    static func detail(count: Int, goal: Int, isGoalMet: Bool) -> Text {
+    /// `nil` when the count has reached the goal but the goal isn't met yet,
+    /// so there is no number of commits left to give.
+    static func detail(count: Int, goal: Int, isGoalMet: Bool) -> Text? {
         if isGoalMet {
             return Text("Your apps are open for the rest of the day.", tableName: "Today",
                         comment: "Today, second line under the count once the goal is met.")
         }
-        let remaining = max(goal - count, 1)
+        let remaining = goal - count
+        guard remaining > 0 else { return nil }
         return Text("\(remaining) more commits and your apps unlock.", tableName: "Today",
                     comment: "Today, second line under the count before the goal is met: how many commits are left.")
     }
@@ -33,9 +36,11 @@ struct TodayLinesView: View {
             TodayLines.title(isGoalMet: isGoalMet)
                 .shippedFont(.title)
                 .foregroundStyle(.onBrand)
-            TodayLines.detail(count: count, goal: goal, isGoalMet: isGoalMet)
-                .shippedFont(.lede)
-                .foregroundStyle(.onBrandSecondary)
+            if let detail = TodayLines.detail(count: count, goal: goal, isGoalMet: isGoalMet) {
+                detail
+                    .shippedFont(.lede)
+                    .foregroundStyle(.onBrandSecondary)
+            }
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)

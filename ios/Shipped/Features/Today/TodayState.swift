@@ -84,8 +84,20 @@ struct TodayState: Equatable {
         }
     }
 
-    /// The fill's level: the share of the height below its top edge.
-    var fillLevel: Double { GoalFill.fraction(count: count, goal: goal) }
+    /// The fill's level: the share of the height below its top edge. Until
+    /// the goal is met it stays below the met height, even if the count has
+    /// reached the goal first.
+    var fillLevel: Double {
+        let fraction = GoalFill.fraction(count: count, goal: goal)
+        return isGoalMet ? fraction : min(fraction, Self.highestUnmetLevel)
+    }
+
+    /// The board's highest level before the goal is met.
+    static let highestUnmetLevel = 0.78
+
+    /// Whether shipping today still adds to a streak: a counting day whose
+    /// goal isn't met yet.
+    var canStartStreakToday: Bool { phase == .counting && !isGoalMet }
 
     /// When the counting day that ended a streak was, as the headline says it.
     private static func missed(after last: DayKey, today: DayKey, countingDays: CountingDays) -> StreakEnd.Missed {

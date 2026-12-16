@@ -111,6 +111,22 @@ final class TodayStateTests: XCTestCase {
         XCTAssertFalse(end.wasTheBest)
     }
 
+    func testShippingTodayCanStartAStreakOnlyOnAnUnmetCountingDay() throws {
+        XCTAssertTrue(TodayState(try input(.streakEnded)).canStartStreakToday)
+        XCTAssertFalse(TodayState(try input(.goalMet)).canStartStreakToday)
+        XCTAssertFalse(TodayState(try input(.dayOff)).canStartStreakToday)
+    }
+
+    func testACountAtTheGoalBeforeItIsMetStaysBelowTheMetLevel() throws {
+        var reached = try input(.goalMet)
+        reached.isGoalMet = false
+        let state = TodayState(reached)
+        XCTAssertEqual(state.fillLevel, TodayState.highestUnmetLevel)
+        XCTAssertNil(TodayLines.detail(count: state.count, goal: state.goal, isGoalMet: false))
+        XCTAssertNotNil(TodayLines.detail(count: 3, goal: 5, isGoalMet: false))
+        XCTAssertNotNil(TodayLines.detail(count: 7, goal: 5, isGoalMet: true))
+    }
+
     func testWithoutTodaysDayItShowsTheCountAsItStands() {
         let state = TodayState(TodayInput(day: nil, count: nil, isGoalMet: nil, goal: 5, days: [],
                                           countingDays: .weekdays, endedSeen: nil))
@@ -238,7 +254,7 @@ final class TodayRenderTests: XCTestCase {
             ("met", AnyView(stage(met, now: now))),
             ("dayOff", AnyView(DayOffView(state: dayOff, now: now, timeZone: zone))),
             ("streakEnded", AnyView(StreakEndedPage(end: end, day: today, now: now, timeZone: zone,
-                                                    todayMet: false, gotIt: {}))),
+                                                    canStartToday: true, gotIt: {}))),
         ]
         let window = Self.window()
         defer { window.isHidden = true }

@@ -28,6 +28,8 @@ enum AppTab: String, CaseIterable, Hashable, Sendable {
 /// is presented, and `RouteScreen` knows its view.
 enum Route: Hashable, Identifiable, Sendable {
     case recap
+    /// A streak ended and the user hasn't seen it yet (#112).
+    case streakEnded
     case afterTheGoal
     case share(ShareSubject)
     case settings
@@ -49,7 +51,7 @@ enum Route: Hashable, Identifiable, Sendable {
 
     var presentation: Presentation {
         switch self {
-        case .recap, .afterTheGoal, .paywall, .problem: return .fullScreen
+        case .recap, .afterTheGoal, .streakEnded, .paywall, .problem: return .fullScreen
         case .share: return .sheet
         case .settings, .settingsPage, .accounts, .whatCounts, .notifications,
              .emergencyPass, .subscription, .help:

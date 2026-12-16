@@ -9,6 +9,7 @@ struct RouteScreen: View {
     var body: some View {
         switch route {
         case .recap: RecapScreen()
+        case .streakEnded: StreakEndedScreen()
         case .afterTheGoal: AfterTheGoalScreen()
         case .share(let subject): ShareScreen(subject: subject)
         case .settings: SettingsScreen()
