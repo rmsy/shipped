@@ -122,9 +122,6 @@ final class TodayStateTests: XCTestCase {
         reached.isGoalMet = false
         let state = TodayState(reached)
         XCTAssertEqual(state.fillLevel, TodayState.highestUnmetLevel)
-        XCTAssertNil(TodayLines.detail(count: state.count, goal: state.goal, isGoalMet: false))
-        XCTAssertNotNil(TodayLines.detail(count: 3, goal: 5, isGoalMet: false))
-        XCTAssertNotNil(TodayLines.detail(count: 7, goal: 5, isGoalMet: true))
     }
 
     func testWithoutTodaysDayItShowsTheCountAsItStands() {

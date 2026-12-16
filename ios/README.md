@@ -154,6 +154,8 @@ Each part documents itself in a `README.md` in its own folder.
 - [Design system](Shipped/DesignSystem/README.md), and its
   [dot field](Shipped/DesignSystem/DotField/README.md).
 - [Today](Shipped/Features/Today/README.md): cards on Today.
+- [Lines on Today](Shipped/Features/Motivation/README.md): the picker, its
+  lines and quotes, and which are approved.
 - [Widgets](Extensions/Widgets/README.md).
 
 A ticket that adds or changes a part writes its docs in that part's folder,
