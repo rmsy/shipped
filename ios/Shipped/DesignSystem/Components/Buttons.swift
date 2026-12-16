@@ -71,10 +71,12 @@ extension ButtonStyle where Self == ShippedButtonStyle {
 }
 
 /// Two equal buttons, one above the other, as on Share: the first is
-/// primary, the second secondary, 10 points apart.
+/// primary, the second secondary, 10 points apart. Each slot takes any view
+/// whose buttons should take that style, such as a `Button` or a
+/// `ShareLink`; a slot left empty takes no space.
 struct StackedButtons<Primary: View, Secondary: View>: View {
-    let primary: Button<Primary>
-    let secondary: Button<Secondary>
+    let primary: Primary
+    let secondary: Secondary
 
     var body: some View {
         VStack(spacing: Spacing.s) {
@@ -84,16 +86,24 @@ struct StackedButtons<Primary: View, Secondary: View>: View {
     }
 }
 
+extension StackedButtons {
+    /// The two slots built in place, so a slot can hold a condition.
+    init(@ViewBuilder primary: () -> Primary, @ViewBuilder secondary: () -> Secondary) {
+        self.init(primary: primary(), secondary: secondary())
+    }
+}
+
 #if DEBUG
 struct ButtonsPreview: View {
     var body: some View {
         VStack(spacing: Spacing.l) {
             Button {} label: { Text(verbatim: "Close") }.buttonStyle(.shippedBrand)
             Button {} label: { Text(verbatim: "Got it") }.buttonStyle(.shippedPrimary)
-            StackedButtons(
-                primary: Button {} label: { Text(verbatim: "Share") },
-                secondary: Button {} label: { Text(verbatim: "Done") }
-            )
+            StackedButtons {
+                Button {} label: { Text(verbatim: "Share") }
+            } secondary: {
+                Button {} label: { Text(verbatim: "Done") }
+            }
             Button {} label: { Text(verbatim: "Resubscribe") }
                 .buttonStyle(.shippedOnBrand)
                 .padding(Spacing.m)

@@ -75,10 +75,11 @@ extension ShareFacts {
     ///   - streak: The current streak, as `AppModel` has it.
     ///   - firstWeekday: The locale's first day of the week, where each
     ///     column of the year grid starts.
-    ///   - counts: Whether a commit counted, so the day's repos match its
-    ///     count.
+    ///   - settings: The settings in effect now, which decide which of the
+    ///     day's commits counted and so which repos the day card names.
+    ///   - timeZone: The time zone the day is in.
     static func make(subject: ShareSubject, days: [DayRecord], today: Stats.Today, streak: Int,
-                     firstWeekday: Weekday, counts: (CommitRecord) -> Bool) -> ShareFacts {
+                     firstWeekday: Weekday, settings: UserSettings, timeZone: TimeZone) -> ShareFacts {
         var dayKey = today.day
         var yearNumber = today.day.year
         switch subject {
@@ -88,20 +89,26 @@ extension ShareFacts {
         }
         return ShareFacts(
             streak: max(streak, 0),
-            day: day(dayKey, days: days, today: today, counts: counts),
+            day: day(dayKey, days: days, today: today, settings: settings, timeZone: timeZone),
             year: year(yearNumber, days: days, today: today, firstWeekday: firstWeekday)
         )
     }
 
     private static func day(_ key: DayKey, days: [DayRecord], today: Stats.Today,
-                            counts: (CommitRecord) -> Bool) -> Day? {
+                            settings: UserSettings, timeZone: TimeZone) -> Day? {
         guard let commits = Stats.grid(days: days, from: key, through: key, today: today).first?.count,
               commits > 0 else { return nil }
-        let repos = Stats.repoBreakdown(days: days, from: key, through: key, counts: counts)
-            .repos.filter { $0.commits > 0 }.count
-        // A day with commits went to at least one repo, even if its count
-        // came from commits recorded on another day.
-        return Day(day: key, isToday: key == today.day, commits: commits, repos: max(repos, 1))
+        // The repos of the commits that count on this day, by the same rule
+        // as its count: a filtered-out repo, or a commit that counts on the
+        // other day it is filed in, is left out.
+        let counted = days.first { $0.day == key }
+            .flatMap { try? DayProgress.countedCommits($0, settings: settings, timeZone: timeZone) } ?? []
+        let repos = Set(counted.map { $0.commit.repo.lowercased() }).count
+        // A day that has ended keeps the count it ended with, but its close
+        // holds no repos, so they follow the settings now. Kept between 1
+        // and the count, so a later settings change never shows more repos
+        // than commits, or none.
+        return Day(day: key, isToday: key == today.day, commits: commits, repos: min(max(repos, 1), commits))
     }
 
     /// The year's total, and its last 26 weeks as a grid: from the start of

@@ -27,9 +27,8 @@ struct ShareScreen: View {
             today: Stats.Today(day: day, counted: counted, goal: model.goal),
             streak: model.streak ?? 0,
             firstWeekday: ShareDayMath.weekday(calendarWeekday: calendar.firstWeekday) ?? .monday,
-            // Every commit in the day's record, until #95 says which counted
-            // (#174).
-            counts: { _ in true }
+            settings: model.settings,
+            timeZone: model.timeZone
         )
     }
 }
@@ -151,7 +150,7 @@ private struct ShareContent: View {
     /// Share above Done, two equal buttons. With nothing to share, Done
     /// alone.
     private func buttons(export: ShareExport?) -> some View {
-        VStack(spacing: Spacing.s) {
+        StackedButtons {
             if let export, let preview {
                 ShareLink(
                     item: export,
@@ -165,20 +164,18 @@ private struct ShareContent: View {
                 ) {
                     shareLabel
                 }
-                .buttonStyle(.shippedPrimary)
                 .accessibilityIdentifier("share.share")
             } else if export != nil {
                 // For the moment before the preview is drawn.
                 Button {} label: { shareLabel }
-                    .buttonStyle(.shippedPrimary)
                     .disabled(true)
             }
+        } secondary: {
             Button {
                 router.dismiss()
             } label: {
                 Text("Done", tableName: "Share", comment: "Share: closes the screen.")
             }
-            .buttonStyle(.shippedSecondary)
             .accessibilityIdentifier("share.done")
         }
         .padding(.horizontal, Spacing.screen)
