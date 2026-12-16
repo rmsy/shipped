@@ -44,6 +44,7 @@ struct DotField: View {
     @State private var engine = DotFieldEngine()
     @State private var settled = false
     @State private var softTaps = 0
+    @GestureState private var finger: DotPoint?
 
     var body: some View {
         GeometryReader { proxy in
@@ -80,8 +81,26 @@ struct DotField: View {
         }
         .task(id: shape) {
             settled = false
-            try? await Task.sleep(for: .milliseconds(DotTransitionStyle.crossFadeDuration + 50))
-            settled = true
+            // Only a finished wait settles: a cancelled one belongs to the
+            // shape before.
+            do {
+                try await Task.sleep(for: .milliseconds(DotTransitionStyle.crossFadeDuration + 50))
+                settled = true
+            } catch {}
+        }
+        .onChange(of: finger) { old, new in
+            // A gesture state resets when the drag ends or is cancelled
+            // (a pager taking over), so the dots never stay parted.
+            guard let new else {
+                engine.touch = nil
+                return
+            }
+            if old == nil {
+                let now = Date.timeIntervalSinceReferenceDate
+                if engine.touchBegan(at: new, now: now, reduceMotion: reduceMotion) { softTaps += 1 }
+            } else {
+                engine.touch = new
+            }
         }
         .sensoryFeedback(.impact(flexibility: .soft), trigger: softTaps)
         .modifier(DotFieldAccessibilityModifier(accessibility: DotFieldAccessibility(shape: shape, label: label)))
@@ -89,16 +108,9 @@ struct DotField: View {
 
     private func touches(size: CGSize, scale: Double) -> some Gesture {
         DragGesture(minimumDistance: 0)
-            .onChanged { value in
-                let point = DotFieldGeometry.reference(value.location, in: size, scale: scale)
-                if engine.touch == nil {
-                    let now = Date.timeIntervalSinceReferenceDate
-                    if engine.touchBegan(at: point, now: now, reduceMotion: reduceMotion) { softTaps += 1 }
-                } else {
-                    engine.touch = point
-                }
+            .updating($finger) { value, finger, _ in
+                finger = DotFieldGeometry.reference(value.location, in: size, scale: scale)
             }
-            .onEnded { _ in engine.touch = nil }
     }
 }
 
