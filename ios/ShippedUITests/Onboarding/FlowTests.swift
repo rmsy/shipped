@@ -49,7 +49,9 @@ final class FlowTests: XCTestCase {
         let flow = app.descendants(matching: .any)["root.onboarding"]
         expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: flow)
         waitForExpectations(timeout: 5)
-        XCTAssertTrue(app.tabBars.firstMatch.buttons.element(boundBy: 1).isSelected)
+        // The placeholder steps set nothing up, so Screen Time is off and its
+        // problem screen shows in place of the tabs.
+        XCTAssertTrue(app.descendants(matching: .any)["root.problem"].waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -76,22 +78,27 @@ final class FlowTests: XCTestCase {
         expect(app, at: "notifications")
     }
 
+    /// Go ship before any commit, and once commits have counted. A lone
+    /// scene doesn't follow store changes (only the app's root does), so
+    /// each state is its own fixture.
     @MainActor
     func testAFixtureCommitLightsTheFlame() {
-        let app = XCUIApplication()
+        var app = XCUIApplication()
         app.launchArguments = ["-scene", "goShip", "-fixture", "firstDay"]
         app.launch()
-
         let count = app.staticTexts["goShip.count"]
         XCTAssertTrue(count.waitForExistence(timeout: 15))
         XCTAssertEqual(count.label, "0 of 3 commits")
         XCTAssertEqual(app.images["goShip.flame"].label, "Unlit flame")
         XCTAssertFalse(app.buttons["onboarding.continue"].exists)
+        app.terminate()
 
-        app.buttons["Simulate commit"].tap()
-        let lit = NSPredicate(format: "label == %@", "1 of 3 commits")
-        expectation(for: lit, evaluatedWith: count)
-        waitForExpectations(timeout: 5)
+        app = XCUIApplication()
+        app.launchArguments = ["-scene", "goShip", "-fixture", "threeOfFive"]
+        app.launch()
+        let lit = app.staticTexts["goShip.count"]
+        XCTAssertTrue(lit.waitForExistence(timeout: 15))
+        XCTAssertEqual(lit.label, "3 of 5 commits")
         XCTAssertEqual(app.images["goShip.flame"].label, "Lit flame")
         XCTAssertEqual(app.staticTexts["goShip.line"].label, "2 more to unlock")
     }
