@@ -129,8 +129,10 @@ Each failure names the scene, the audit type and the element, by its
 accessibility identifier or, when it has none, its label. Fix it when you
 can. When you can't, file an issue and add an `AuditExemption` to
 `ShippedUITests/Accessibility/AuditExemptions.swift`, naming the scene, the
-audit type, the element, the reason and the issue. An exemption with no issue
-fails the test. Remove the exemption with the fix.
+audit type, the element, the reason and the issue. The element is a regular
+expression for its identifier, or its label when it has none, so `\d+`
+covers a count whose label changes with the fixture. An exemption with no
+issue fails the test. Remove the exemption with the fix.
 
 `assertAccessible(app, scene:)` in `AccessibilityAudit.swift` runs the same
 audit on whatever a UI test is showing, such as a sheet a flow opens.

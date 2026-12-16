@@ -66,10 +66,10 @@ struct AuditedElement: CustomStringConvertible {
     let identifier: String
     let label: String
 
-    /// Whether `name` is this element's identifier, or its label when it has
-    /// no identifier. An issue on no element is named by the empty string.
-    func isNamed(_ name: String) -> Bool {
-        identifier.isEmpty ? label == name : identifier == name
+    /// Its identifier, or its label when it has no identifier. An issue on
+    /// no element, or on one with neither, is named by the empty string.
+    var name: String {
+        identifier.isEmpty ? label : identifier
     }
 
     var description: String {

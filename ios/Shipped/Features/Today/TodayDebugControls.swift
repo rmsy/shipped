@@ -15,8 +15,11 @@ struct TodayDebugControls: View {
         if let store = model.source as? FakeStore {
             HStack(spacing: Spacing.s) {
                 Button { simulateCommit(in: store) } label: { Text(verbatim: "Simulate commit") }
-                Button { reset(store) } label: { Text(verbatim: "Reset") }
-                    .disabled(original == nil)
+                // Shown only when there is something to reset: a disabled
+                // button fails the accessibility audit's contrast check.
+                if original != nil {
+                    Button { reset(store) } label: { Text(verbatim: "Reset") }
+                }
             }
             .buttonStyle(.shippedSecondary)
             .padding(.horizontal, Spacing.screen)
