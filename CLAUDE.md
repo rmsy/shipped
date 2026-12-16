@@ -92,6 +92,11 @@ bundle exec fastlane beta   # TestFlight
 - **Catch-up** (on foreground, background refresh and the shield's button) reads the
   Worker's 7-day log (#90, #99) and only ever adds commits, so it never re-locks what
   a push unlocked.
+- **Counting** (`ios/Shared/Counting/`, #95) is pure: callers pass the time zone and
+  settings, and nothing there reads a clock or the store. A commit is filed into the
+  day it was first pushed and the day it landed (`DayLedger.filing`), and
+  `DayProgress` counts it on one of them by its repo's branch rule. An ended day
+  answers from its `close`, so later setting changes never rewrite it.
 - **Wave 0 left stubs.** The 0.1 counting pipeline (`Reconciler`, `EventApplier`,
   `GoalEvaluator` and the rest) is gone (#86). Every shared module has a stub at its
   final path that throws `NotImplemented` naming its ticket (#94 to #105), so until
