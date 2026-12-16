@@ -2,8 +2,7 @@
 import XCTest
 @testable import SharedKit
 
-/// Unit tests for `GitHubClient`'s new endpoints: `/user/installations`,
-/// `/search/commits`, and the reset-time boundary computation.
+/// Unit tests for `GitHubClient`'s `/user/installations` call.
 final class GitHubClientTests: XCTestCase {
     override func setUp() {
         super.setUp()
@@ -46,138 +45,34 @@ final class GitHubClientTests: XCTestCase {
         let ids = try await makeClient().fetchInstallationIds()
         XCTAssertTrue(ids.isEmpty)
     }
+}
 
-    // MARK: - fetchTodayCounts: commit search
+/// Lightweight `URLProtocol` for stubbing the GitHub REST responses.
+final class MockURLProtocol: URLProtocol {
+    nonisolated(unsafe) static var handler: ((URLRequest) -> (Data, HTTPURLResponse))?
 
-    func testFetchTodayCountsUsesSearchCommitsAndFilters() async throws {
-        var commitsQueryURL: String?
-        MockURLProtocol.handler = { req in
-            let url = req.url!.absoluteString
-            if url.contains("/search/commits") {
-                commitsQueryURL = url
-                return MockURLProtocol.json(#"""
-                {"items":[
-                  {"sha":"a","repository":{"full_name":"acme/widget"}},
-                  {"sha":"b","repository":{"full_name":"acme/widget"}},
-                  {"sha":"c","repository":{"full_name":"forbidden/secret"}}
-                ]}
-                """#)
-            }
-            return MockURLProtocol.json(#"{"items":[]}"#)
+    static func reset() { handler = nil }
+
+    static func json(_ body: String, status: Int = 200) -> (Data, HTTPURLResponse) {
+        let data = body.data(using: .utf8)!
+        let resp = HTTPURLResponse(url: URL(string: "https://example.com")!,
+                                   statusCode: status,
+                                   httpVersion: "HTTP/1.1",
+                                   headerFields: ["Content-Type": "application/json"])!
+        return (data, resp)
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        guard let handler = MockURLProtocol.handler else {
+            client?.urlProtocol(self, didFailWithError: NSError(domain: "mock", code: -1))
+            return
         }
-
-        let filter = Filter(
-            includeOrgs: [],
-            excludeOrgs: ["forbidden"],
-            includeRepos: [],
-            excludeRepos: []
-        )
-        let since = Date(timeIntervalSince1970: 1_700_000_000)
-
-        let counts = try await makeClient().fetchTodayCounts(
-            login: "alice",
-            filter: filter,
-            since: since
-        )
-
-        // Two commits in acme/widget; forbidden/secret is filtered out.
-        XCTAssertEqual(counts.commits, 2)
-        XCTAssertEqual(counts.prsClosed, 0)
-        XCTAssertEqual(counts.issuesClosed, 0)
-        XCTAssertEqual(counts.date, since)
-
-        let q = try XCTUnwrap(commitsQueryURL)
-        XCTAssertTrue(q.contains("search/commits"))
-        XCTAssertTrue(q.contains("author") && q.contains("alice"),
-                      "query should restrict to alice's commits: \(q)")
-    }
-
-    func testFetchTodayCountsCommitWithoutRepoIsDropped() async throws {
-        MockURLProtocol.handler = { req in
-            if req.url!.absoluteString.contains("/search/commits") {
-                return MockURLProtocol.json(#"""
-                {"items":[{"sha":"x"}]}
-                """#)
-            }
-            return MockURLProtocol.json(#"{"items":[]}"#)
-        }
-        let counts = try await makeClient().fetchTodayCounts(
-            login: "alice",
-            filter: Filter(),
-            since: Date()
-        )
-        XCTAssertEqual(counts.commits, 0)
-    }
-
-    // MARK: - mostRecentResetBoundary
-
-    func testResetBoundaryReturnsTodayResetWhenNowIsAfter() {
-        let tz = TimeZone(identifier: "UTC")!
-        let cal = calendar(in: tz)
-        let now = cal.date(from: DateComponents(
-            year: 2026, month: 4, day: 18, hour: 9, minute: 0
-        ))!
-        let expected = cal.date(from: DateComponents(
-            year: 2026, month: 4, day: 18, hour: 4, minute: 0
-        ))!
-        XCTAssertEqual(
-            GitHubClient.mostRecentResetBoundary(now: now, resetMinutesPastMidnight: 240, timezone: tz),
-            expected
-        )
-    }
-
-    func testResetBoundaryReturnsYesterdayResetWhenNowIsBefore() {
-        let tz = TimeZone(identifier: "UTC")!
-        let cal = calendar(in: tz)
-        let now = cal.date(from: DateComponents(
-            year: 2026, month: 4, day: 18, hour: 2, minute: 0
-        ))!
-        let expected = cal.date(from: DateComponents(
-            year: 2026, month: 4, day: 17, hour: 4, minute: 0
-        ))!
-        XCTAssertEqual(
-            GitHubClient.mostRecentResetBoundary(now: now, resetMinutesPastMidnight: 240, timezone: tz),
-            expected
-        )
-    }
-
-    func testResetBoundaryAtMidnightReset() {
-        let tz = TimeZone(identifier: "UTC")!
-        let cal = calendar(in: tz)
-        let now = cal.date(from: DateComponents(
-            year: 2026, month: 4, day: 18, hour: 0, minute: 30
-        ))!
-        // Midnight reset → boundary is today's 00:00 (now is past it).
-        let expected = cal.date(from: DateComponents(
-            year: 2026, month: 4, day: 18, hour: 0, minute: 0
-        ))!
-        XCTAssertEqual(
-            GitHubClient.mostRecentResetBoundary(now: now, resetMinutesPastMidnight: 0, timezone: tz),
-            expected
-        )
-    }
-
-    func testResetBoundaryHonorsNonUTCTimezone() {
-        let tz = TimeZone(identifier: "America/Los_Angeles")!
-        let cal = calendar(in: tz)
-        // 06:00 PT reset; now is 05:00 PT → boundary is yesterday 06:00 PT.
-        let now = cal.date(from: DateComponents(
-            year: 2026, month: 4, day: 18, hour: 5, minute: 0
-        ))!
-        let expected = cal.date(from: DateComponents(
-            year: 2026, month: 4, day: 17, hour: 6, minute: 0
-        ))!
-        XCTAssertEqual(
-            GitHubClient.mostRecentResetBoundary(now: now, resetMinutesPastMidnight: 360, timezone: tz),
-            expected
-        )
-    }
-
-    // MARK: - Helpers
-
-    private func calendar(in tz: TimeZone) -> Calendar {
-        var c = Calendar(identifier: .gregorian)
-        c.timeZone = tz
-        return c
+        let (data, response) = handler(request)
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: data)
+        client?.urlProtocolDidFinishLoading(self)
     }
 }

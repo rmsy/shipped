@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "commits": [
+    {
+      "id": "5be8d2f01c6a",
+      "repo": "acme-co/billing-api",
+      "branch": "main",
+      "defaultBranch": "main",
+      "receivedAt": 1797368624,
+      "landedAt": 1797368624,
+      "weight": 8,
+      "squash": true,
+      "accounts": [9100231],
+      "message": "Add invoice retries (#412)"
+    }
+  ],
+  "more": false
+}

@@ -1,0 +1,51 @@
+{
+  "v": 1,
+  "asOf": 1797412800,
+  "commits": [
+    {
+      "id": "3f9a1c07be42",
+      "repo": "rmsy/shipped",
+      "branch": "main",
+      "defaultBranch": "main",
+      "receivedAt": 1797350531,
+      "weight": 1,
+      "squash": false,
+      "accounts": [406387],
+      "landedAt": 1797412530
+    },
+    {
+      "id": "a07c55e1d9b3",
+      "repo": "rmsy/shipped",
+      "branch": "main",
+      "defaultBranch": "main",
+      "receivedAt": 1797356400,
+      "landedAt": 1797356400,
+      "weight": 1,
+      "squash": false,
+      "accounts": [406387, 9100231]
+    },
+    {
+      "id": "5be8d2f01c6a",
+      "repo": "acme-co/billing-api",
+      "branch": "main",
+      "defaultBranch": "main",
+      "receivedAt": 1797368624,
+      "landedAt": 1797368624,
+      "weight": 8,
+      "squash": true,
+      "accounts": [9100231]
+    }
+  ],
+  "accounts": [
+    {
+      "id": 406387,
+      "login": "rmsy",
+      "state": "active"
+    },
+    {
+      "id": 9100231,
+      "login": "octo-work",
+      "state": "active"
+    }
+  ]
+}

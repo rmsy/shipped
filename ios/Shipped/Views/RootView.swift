@@ -9,8 +9,10 @@ struct RootView: View {
     @State private var splashShown = false
 
     var body: some View {
-        let palette = Palette.forKind(appState.preferences.palette)
-        let theme = Theme.resolve(colorScheme: systemColorScheme, appearance: appState.preferences.appearance)
+        // The 0.1 palette choice went with its model (#86); #87 replaces
+        // the palettes and #88 this screen.
+        let palette = Palette.forKind(.green)
+        let theme = Theme.resolve(colorScheme: systemColorScheme, appearance: .auto)
 
         Group {
             if appState.isSignedIn, appState.userLogin != nil {
@@ -34,11 +36,7 @@ struct RootView: View {
                 }
                 .onChange(of: scenePhase) { phase in
                     guard phase == .active else { return }
-                    let boundary = GitHubClient.mostRecentResetBoundary(
-                        resetMinutesPastMidnight: appState.storage.resetTimeOfDayMinutes
-                    )
-                    guard appState.storage.dailyProgress.date != boundary else { return }
-                    Task { await reconcileOnNewDay() }
+                    Task { await catchUp() }
                 }
             } else {
                 SignInView()
@@ -47,28 +45,10 @@ struct RootView: View {
                     .tint(palette.accent)
             }
         }
-        .preferredColorScheme(preferredScheme)
         .onAppear { applySegmentedTint(palette.accent) }
-        .onChange(of: appState.preferences.palette) { _ in
-            applySegmentedTint(Palette.forKind(appState.preferences.palette).accent)
-        }
     }
 
-    private var preferredScheme: ColorScheme? {
-        switch appState.preferences.appearance {
-        case .auto: return nil
-        case .light: return .light
-        case .dark: return .dark
-        }
-    }
-
-    private var resolvedIsDark: Bool {
-        switch appState.preferences.appearance {
-        case .auto: return systemColorScheme == .dark
-        case .light: return false
-        case .dark: return true
-        }
-    }
+    private var resolvedIsDark: Bool { systemColorScheme == .dark }
 
     /// UISegmentedControl doesn't read `.tint` for its selected-segment
     /// background on iOS 16, so push the palette accent through the global
@@ -83,18 +63,11 @@ struct RootView: View {
     }
 
     @MainActor
-    private func reconcileOnNewDay() async {
-        do {
-            _ = try await Reconciler.reconcile(
-                tokenManager: appState.tokenManager,
-                storage: appState.storage,
-                shieldSyncer: ShieldController()
-            )
-            appState.refreshFromStorage()
-        } catch {
-            // Swallow: BGAppRefresh and the manual Re-check button are the
-            // visible recovery paths if the silent foreground retry fails.
-        }
+    private func catchUp() async {
+        // Quiet: background refresh and the Re-check button retry.
+        try? await CatchUp.run()
+        _ = try? LockEnforcer.run(.appOpen)
+        appState.refreshFromStorage()
     }
 }
 
@@ -103,10 +76,6 @@ struct MainTabView: View {
         TabView {
             DashboardView()
                 .tabItem { Label("Today", systemImage: "scope") }
-            GoalEditorView()
-                .tabItem { Label("Goal", systemImage: "flag.fill") }
-            FilterEditorView()
-                .tabItem { Label("Filters", systemImage: "line.3.horizontal.decrease.circle.fill") }
             AppPickerView()
                 .tabItem { Label("Apps", systemImage: "square.grid.2x2.fill") }
             SettingsView()

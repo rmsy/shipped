@@ -3,7 +3,7 @@ import Foundation
 import BackgroundTasks
 import SharedKit
 
-/// Registers and handles the periodic reconciliation task.
+/// Registers and handles the periodic catch-up task.
 public enum BackgroundRefresh {
     public static let taskIdentifier = "me.isaacmoore.shipped.refresh"
 
@@ -35,11 +35,8 @@ public enum BackgroundRefresh {
 
         let op = Task { () -> Bool in
             do {
-                _ = try await Reconciler.reconcile(
-                    tokenManager: tokenManager,
-                    storage: storage,
-                    shieldSyncer: ShieldController()
-                )
+                try await CatchUp.run()
+                try LockEnforcer.run(.backgroundRefresh)
                 return true
             } catch {
                 return false

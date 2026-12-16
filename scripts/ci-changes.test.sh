@@ -43,6 +43,9 @@ expect full true pnpm-lock.yaml
 expect full true .github/workflows/ci.yml
 expect full true scripts/issue-start.sh
 expect full true README.MD
+expect format false contract/README.md
+expect full true contract/fixtures/push-payload/commits.json
+expect full true contract/fixtures/github/push.json contract/README.md
 expect format false docs/findings/notification-extension.md
 expect format false docs/notes.mdx docs/findings/a.png
 expect full true notes.mdx

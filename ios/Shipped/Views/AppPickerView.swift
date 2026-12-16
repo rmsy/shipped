@@ -68,6 +68,7 @@ struct AppPickerView: View {
 
     private func persist(_ sel: FamilyActivitySelection) {
         guard let data = try? JSONEncoder().encode(sel) else { return }
-        appState.mutator.setShieldedAppsSelection(data)
+        appState.storage.shieldedAppsSelection = data
+        _ = try? LockEnforcer.run(.settingsChanged)
     }
 }

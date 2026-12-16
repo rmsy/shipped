@@ -1,0 +1,16 @@
+{
+  "results": [
+    {
+      "status": "linked",
+      "account": {
+        "id": 406387,
+        "login": "rmsy",
+        "state": "active"
+      }
+    },
+    {
+      "status": "refused",
+      "code": "badLinkKey"
+    }
+  ]
+}

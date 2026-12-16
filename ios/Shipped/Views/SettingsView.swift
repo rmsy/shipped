@@ -22,22 +22,6 @@ struct SettingsView: View {
                     Text("Counters zero at this local time each day.")
                 }
 
-                Section("Appearance") {
-                    Picker("Palette", selection: paletteBinding) {
-                        Text("Green").tag(PaletteKind.green)
-                        Text("Blue").tag(PaletteKind.blue)
-                        Text("Sunset").tag(PaletteKind.sunset)
-                    }
-                    .pickerStyle(.segmented)
-
-                    Picker("Appearance", selection: appearanceBinding) {
-                        Text("Auto").tag(AppearanceMode.auto)
-                        Text("Light").tag(AppearanceMode.light)
-                        Text("Dark").tag(AppearanceMode.dark)
-                    }
-                    .pickerStyle(.segmented)
-                }
-
                 Section("Account") {
                     if let login = appState.userLogin {
                         LabeledContent("Signed in as", value: "@\(login)")
@@ -78,28 +62,6 @@ struct SettingsView: View {
     private var resetHour: Binding<Int> {
         Binding(get: { resetMinutes / 60 },
                 set: { resetMinutes = $0 * 60 })
-    }
-
-    private var paletteBinding: Binding<PaletteKind> {
-        Binding(
-            get: { appState.preferences.palette },
-            set: {
-                var p = appState.preferences
-                p.palette = $0
-                appState.setPreferences(p)
-            }
-        )
-    }
-
-    private var appearanceBinding: Binding<AppearanceMode> {
-        Binding(
-            get: { appState.preferences.appearance },
-            set: {
-                var p = appState.preferences
-                p.appearance = $0
-                appState.setPreferences(p)
-            }
-        )
     }
 
     private var versionString: String {

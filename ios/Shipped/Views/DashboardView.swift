@@ -45,9 +45,11 @@ struct DashboardView: View {
 
     // MARK: - Hero
 
-    private var commits: Int { appState.progress.commits }
-    private var commitsTarget: Int { appState.goal.commits ?? 1 }
-    private var met: Bool { GoalEvaluator.isMet(goal: appState.goal, progress: appState.progress) }
+    // The 0.1 counts went with their model (#86). Until #112 replaces this
+    // screen it shows the starting goal and nothing counted.
+    private var commits: Int { 0 }
+    private var commitsTarget: Int { UserSettings.initial.goal.value }
+    private var met: Bool { false }
     private var progressFraction: Double {
         min(1, Double(commits) / Double(max(commitsTarget, 1)))
     }
@@ -101,17 +103,8 @@ struct DashboardView: View {
         .overlay(Capsule().stroke(met ? Color.clear : theme.sep, lineWidth: 1))
     }
 
-    private static let unlockTimeFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm"
-        return f
-    }()
-
     private var subtitleText: String {
         if met {
-            if let at = appState.progress.unlockedAt {
-                return "since \(Self.unlockTimeFormatter.string(from: at))"
-            }
             return "since unlock"
         }
         return "\(max(0, commitsTarget - commits)) to go"
@@ -181,11 +174,8 @@ struct DashboardView: View {
         defer { isReconciling = false }
         reconcileError = nil
         do {
-            _ = try await Reconciler.reconcile(
-                tokenManager: appState.tokenManager,
-                storage: appState.storage,
-                shieldSyncer: ShieldController()
-            )
+            try await CatchUp.run()
+            try LockEnforcer.run(.appOpen)
             appState.refreshFromStorage()
         } catch {
             reconcileError = String(describing: error)
