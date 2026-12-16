@@ -30,7 +30,13 @@ final class AppModel {
     /// Today's counted commits, by the current settings.
     private(set) var todayCount: Int?
     private(set) var isGoalMet: Bool?
-    private(set) var streak: Int?
+    /// The current, longest and just-ended streaks. Today adds to the
+    /// current one only while `todayAddsToStreak` says so. Screens read the
+    /// streak here, never from `Streaks.summary`, so they agree.
+    private(set) var streaks: StreakSummary?
+    /// This year's total and the days it is averaged over, today's count so
+    /// far included; `nil` while today's count is unknown.
+    private(set) var year: Stats.YearSoFar?
     private(set) var pass: PassAvailability?
 
     let source: AppDataSource
@@ -63,6 +69,17 @@ final class AppModel {
     var accounts: [LinkedAccount] { snapshot.activeAccounts }
     /// The problem screen to show in place of the tabs, if any.
     var problem: Problem? { Problem.current(snapshot) }
+    /// The current streak's length: 0 when there is none, `nil` while the
+    /// model can't say which day it is.
+    var streak: Int? { streaks.map { $0.current?.length ?? 0 } }
+
+    /// Whether today adds to the streak: its goal is met and the
+    /// subscription hasn't ended, since lapsed days neither add to nor end
+    /// a streak. A payment problem keeps Shipped working, so it still adds.
+    /// Which states count as lapsed is #124's call.
+    static func todayAddsToStreak(isGoalMet: Bool?, subscription: SubscriptionState?) -> Bool {
+        isGoalMet == true && subscription?.status != .expired
+    }
 
     // MARK: Changing
 
@@ -208,10 +225,17 @@ final class AppModel {
         today = record
         todayCount = record.flatMap { try? DayProgress.counted($0, settings: settings, timeZone: timeZone) }
         isGoalMet = record.flatMap { try? DayProgress.isGoalMet($0, settings: settings, timeZone: timeZone) }
-        streak = interval.map { interval in
-            Streaks.summary(days: days, today: interval.day, todayMet: isGoalMet == true,
+        let todayMet = Self.todayAddsToStreak(isGoalMet: isGoalMet, subscription: snapshot.subscription)
+        streaks = interval.map { interval in
+            Streaks.summary(days: days, today: interval.day, todayMet: todayMet,
                             countingDays: settings.countingDays.value,
-                            endedSeen: snapshot.syncedMarkers.streakEndedSeen.value).current?.length ?? 0
+                            endedSeen: snapshot.syncedMarkers.streakEndedSeen.value)
+        }
+        year = interval.flatMap { interval in
+            todayCount.map { counted in
+                Stats.yearSoFar(days: days, today: Stats.Today(day: interval.day, counted: counted,
+                                                               goal: settings.goal.value))
+            }
         }
         pass = try? PassRules.availability(uses: snapshot.passUses, now: now,
                                            dayEnd: settings.dayEnd.value, timeZone: timeZone)

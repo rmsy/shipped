@@ -2,10 +2,10 @@
 import Foundation
 import SharedKit
 
-/// The four numbers on You, worked out from the day records with SharedKit's
-/// streak and stats functions, so the screen does no arithmetic of its own.
-/// A number that can't be worked out yet is `nil`, and You leaves it out
-/// rather than show a 0 that isn't true.
+/// The four numbers on You, from the streaks and the year that `AppModel`
+/// works out once per load, so You agrees with Today and does no arithmetic
+/// of its own. A number that can't be worked out yet is `nil`, and You
+/// leaves it out rather than show a 0 that isn't true.
 struct YouNumbers: Equatable {
     /// The streak still running; 0 when there is none.
     var currentStreak: Int
@@ -22,23 +22,14 @@ struct YouNumbers: Equatable {
     var canShareStreak: Bool { currentStreak > 0 }
 
     /// - Parameters:
-    ///   - days: The day records, any order.
-    ///   - today: The day still open.
-    ///   - todayCount: Today's count so far, or `nil` if it couldn't be
-    ///     worked out.
-    ///   - todayMet: Whether today's goal is met now.
-    ///   - goal: The goal in effect now.
-    ///   - countingDays: Which days count now.
-    init(days: [DayRecord], today: DayKey, todayCount: Int?, todayMet: Bool, goal: Int,
-         countingDays: CountingDays) {
-        let streaks = Streaks.summary(days: days, today: today, todayMet: todayMet, countingDays: countingDays)
+    ///   - streaks: The model's streaks.
+    ///   - year: The model's year so far, or `nil` while today's count is
+    ///     unknown.
+    init(streaks: StreakSummary, year: Stats.YearSoFar?) {
         currentStreak = streaks.current?.length ?? 0
         longestStreak = streaks.longest?.length
-
-        guard let todayCount else { return }
-        let year = Stats.yearSoFar(days: days, today: Stats.Today(day: today, counted: todayCount, goal: goal))
-        commitsThisYear = year.total
-        averagePerDay = year.days > 1 ? year.perDay : nil
+        commitsThisYear = year?.total
+        averagePerDay = year.flatMap { $0.days > 1 ? $0.perDay : nil }
     }
 }
 
@@ -46,21 +37,7 @@ extension YouNumbers {
     /// The numbers for what the model holds now; `nil` while it can't say
     /// which day it is.
     @MainActor init?(_ model: AppModel) {
-        guard let today = model.todayInterval?.day else { return nil }
-        self.init(
-            days: model.days,
-            today: today,
-            todayCount: model.todayCount,
-            todayMet: Self.todayMet(isGoalMet: model.isGoalMet, subscription: model.subscription),
-            goal: model.goal,
-            countingDays: model.settings.countingDays.value
-        )
-    }
-
-    /// Whether today adds to the streak: its goal is met and the
-    /// subscription hasn't ended, since lapsed days neither add to nor end
-    /// a streak. A payment problem keeps Shipped working, so it still adds.
-    static func todayMet(isGoalMet: Bool?, subscription: SubscriptionState?) -> Bool {
-        isGoalMet == true && subscription?.status != .expired
+        guard let streaks = model.streaks else { return nil }
+        self.init(streaks: streaks, year: model.year)
     }
 }
