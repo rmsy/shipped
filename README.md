@@ -30,8 +30,21 @@ open ios/Shipped.xcodeproj
 See `CLAUDE.md` for the architecture overview and `ios/README.md` / `worker/README.md`
 for the per-package quickstarts.
 
-## Design doc
+## Docs and design
 
-See `~/.claude-personal/plans/i-want-to-create-misty-sparkle.md` on Isaac's Mac for the
-full technical design (context, architecture, per-phase plan, verification, and open
-risks).
+The v1 product is described in three docs, kept as Claude artifacts rather than in
+this repo. Only Isaac's account can open them.
+
+- [Requirements](https://claude.ai/artifact/Bbj1L9gUNqibnwkFTbT1Ng): what the app does
+  and why, with the decision log.
+- [Architecture](https://claude.ai/artifact/LW9vdxhrXek4rVs197f3Kq): the target
+  design.
+- [Ticket plan](https://claude.ai/artifact/971cJxwqRpM8CLUCJGU4HT): how the work is
+  split into tickets and waves.
+
+The approved screens are in the
+[design reference](https://claude.ai/artifact/FF7RQU8ftUWAkwS13upGgg) and the
+[onboarding prototype](https://claude.ai/artifact/HmWMkkUrLBCncWk8Thy19D).
+
+Work is tracked as issues on the
+[Shipped project board](https://github.com/users/rmsy/projects/4).

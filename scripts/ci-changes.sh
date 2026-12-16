@@ -44,6 +44,8 @@ while IFS= read -r -d '' path; do
 	# The iOS job reads ios/ and nothing else, except the simulator script the
 	# test lane calls.
 	ios/* | scripts/ios-sim.sh) ios=true ;;
+	# Notes and findings: only the format check reads them.
+	docs/*) needs_node format ;;
 	# Markdown outside ios/: only the format check reads it.
 	*.md) needs_node format ;;
 	# Prettier reads .gitignore as well as its own ignore file.

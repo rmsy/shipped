@@ -40,7 +40,9 @@ expect full true pnpm-lock.yaml
 expect full true .github/workflows/ci.yml
 expect full true scripts/issue-start.sh
 expect full true README.MD
-expect full true docs/notes.mdx
+expect format false docs/findings/notification-extension.md
+expect format false docs/notes.mdx docs/findings/a.png
+expect full true notes.mdx
 expect full true eslint.config.mjs CLAUDE.md
 expect full true ios
 

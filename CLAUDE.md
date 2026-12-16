@@ -11,7 +11,46 @@ compact event descriptor.
   extensions, fastlane. See `ios/README.md`.
 - `/worker` — Cloudflare Worker (Hono + Zod + Vitest). See `worker/README.md`.
 - `/scripts` — the project board, per-worktree simulator and CI helper scripts.
+- `/contract` (from #86) — the wire formats the app and the Worker share, with the JSON fixtures
+  both test suites decode. See `contract/README.md`.
+- `/docs/findings` — what a device or network check found, one Markdown file per check.
 - Root — pnpm workspace, husky + lint-staged + prettier.
+
+The v1 product and its design live outside the repo, as Claude artifacts:
+
+- [Requirements](https://claude.ai/artifact/Bbj1L9gUNqibnwkFTbT1Ng): what the app
+  does, and the decision log.
+- [Architecture](https://claude.ai/artifact/LW9vdxhrXek4rVs197f3Kq): the target
+  design. The "Architecture crib notes" below describe the code as it is; the ticket
+  that changes a fact there updates its note.
+- [Ticket plan](https://claude.ai/artifact/971cJxwqRpM8CLUCJGU4HT): the waves and how
+  the tickets fit together.
+- The design reference and the onboarding prototype: see "Design".
+
+## Design
+
+- [Design reference](https://claude.ai/artifact/FF7RQU8ftUWAkwS13upGgg): every
+  approved v1 screen (approved December 15, 2026).
+- [Onboarding prototype](https://claude.ai/artifact/HmWMkkUrLBCncWk8Thy19D): the
+  onboarding flow, step by step.
+
+Sessions that work tickets run as Isaac, so they can open these directly. A ticket
+links a board as `#artboard-<Name>`. To open one, list the artifact's files with the
+artifact tools (`list_files`) and read `project/<Name>.dc.html` with `read_file`;
+`project/canvas.json` lays the boards out. The boards are not copied into this repo,
+which is public.
+
+- The boards are reference only: build each screen natively in SwiftUI, to match.
+- Where a screen and a decision differ (in the requirements doc, the architecture doc
+  or the ticket), the decision wins.
+- All copy on the boards is a placeholder (see "UI copy").
+- A session that cannot open the artifacts stops and says so. It never builds a screen
+  from the ticket's text alone.
+
+On the boards but design only, not built in v1:
+
+- Year in review and the year card: its number, Apple Wallet and the mailed card.
+- "App icon: Ember" in Settings, and "a new app icon" in After the goal.
 
 ## Commands
 
@@ -85,11 +124,12 @@ approves.
 For every ticket, in order:
 
 1. **Read it**: `gh issue view <n>`. If any issue under "Blocked by" is still open,
-   stop and say which.
+   stop and say which. Open the design boards it links (see "Design").
 2. **Set up**: `pnpm issue:start <n>` to mark the issue In Progress on the board. In a
    new worktree the `SessionStart` hook has already installed the dependencies and
    generated the Xcode project (see Worktrees); if it reported a failed step, run that
-   step by hand first.
+   step by hand first. Then check that no other ticket in flight owns the same files
+   (see "Chain tickets that share files").
 3. **Implement** only inside the ticket's "Owns" paths. Tests ship with the change,
    and so do the docs that describe it, wherever they live (see "Stay inside Owns"
    below).
@@ -197,6 +237,9 @@ there.
 - Read the issue and open the pull request with the REST equivalents.
 - Skip `pnpm issue:start`: the board cannot be reached. Say so in the pull request
   description.
+- For "Chain tickets that share files", compare with every open pull request only,
+  since the board's In Progress column cannot be read. Say in the pull request that
+  the board was not checked.
 - Follow the pull request's checks and comments through the session's own pull
   request subscription instead of `gh pr checks --watch`.
 - If PushNotification is not available, the notification is the reply in the
@@ -222,11 +265,28 @@ Several agents work at the same time, each in its own worktree.
   signing certificates or profiles (those live in `rmsy/shipped-certificates`,
   through `match`), and no path to a real user's home folder. Write such a path as
   `/Users/YOUR_USER`; CI checks for it.
+- **Chain tickets that share files.** After `pnpm issue:start` and before you edit,
+  compare your ticket's "Owns" with the "Owns" of every other issue In Progress and
+  the files of every open pull request. If they overlap, mark your issue blocked by
+  the other issue (see "Allowed"; for a pull request, the issue it fixes) and stop.
+  When two tickets started together find each other, the higher-numbered one yields.
+  If the overlapping pull request fixes no issue (a Dependabot bump, say), stop and
+  say so. Adding a line to a shared list, such as the scene registry, the widget
+  bundle or a route mount, is not an overlap.
+- **The contract is frozen** once #86 has merged: `ios/Shared/Models/` and
+  `contract/`. If the contract is missing something your ticket needs, stop and raise
+  it; do not change it in your pull request.
+- **Stubs name their ticket.** Wave 0 leaves stubs whose "not implemented" error names
+  the ticket that replaces them. Replace your own ticket's stubs; leave the others.
 
 ### UI copy
 
 Say only what will happen or what the user can do, in as few words as possible. Never
 explain how the system works or why.
+
+Every string is a placeholder until Isaac approves it (#129), including the copy on the
+design boards and in tickets. List each new or changed user-facing string in the pull
+request description.
 
 ### Commits
 
@@ -265,7 +325,8 @@ under "Allowed". That includes:
   Apple Developer portal and the signing repo
 - changing the GitHub App, its webhook or its permissions
 - any write to the project board other than `pnpm issue:start`
-- closing, relabelling or editing issues other than creating follow-ups
+- closing, relabelling or editing issues, other than creating follow-ups and marking
+  blockers as "Allowed" says
 
 Allowed:
 
@@ -274,6 +335,11 @@ Allowed:
   plain `--force`).
 - `gh issue create` for follow-ups.
 - `pnpm issue:start <n>` for the issue you are working on.
+- Marking your own issue, or a follow-up you filed, as blocked by another issue:
+  ```bash
+  id=$(gh api repos/rmsy/shipped/issues/<blocker> --jq .id)
+  gh api -X POST repos/rmsy/shipped/issues/<n>/dependencies/blocked_by -F issue_id="$id"
+  ```
 
 When one of the forbidden actions is needed, stop and give Isaac the exact command or
 step.
