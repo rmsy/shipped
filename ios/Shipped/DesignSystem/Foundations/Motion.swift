@@ -75,7 +75,18 @@ enum Motion {
         reduced: .easeInOut(duration: 0.3)
     )
 
-    static let all: [MotionToken] = [fill, pop, press, select, rise, grow, colorChange, fade]
+    /// How long the recap's commits take to stream past.
+    static let streamDuration: Double = 3.6
+    /// The recap's commits streaming up the screen, slow then fast: 3.6 s,
+    /// cubic-bezier(.6, 0, .9, .4). Reduced: nothing streams; the recap
+    /// shows its lines standing still.
+    static let stream = MotionToken(
+        name: "stream",
+        animation: .timingCurve(0.6, 0, 0.9, 0.4, duration: streamDuration),
+        reduced: nil
+    )
+
+    static let all: [MotionToken] = [fill, pop, press, select, rise, grow, colorChange, fade, stream]
 }
 
 /// How a view enters and leaves. Each moves only without Reduce Motion;

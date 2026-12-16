@@ -28,6 +28,11 @@ lines in `SceneRegistry.swift`.
   one with `@Environment(Router.self)` and `router.show(.settings)`, and
   closes it with `router.dismiss()`; the route decides whether it is pushed,
   a sheet or full screen, and `RouteScreen` maps it to the feature's view.
+- **The recap** (#113) plays by itself: `.playsRecap()` on the tabs shows
+  `Route.recap` once a day, by `RecapRules`, and opening it marks today's
+  recap seen (`StoreChange.recapSeen`, synced in the day record). Today
+  replays it with `router.show(.recap)`; the goal-met notification shows it
+  when `model.recapPlays(.notification(day))` says so.
 - **Fixtures** (`Shipped/App/Fixtures/`, debug builds only): named data for
   every state a screen draws, all on Thursday, December 17, 2026 at 2:00 PM.
   A ticket that needs another state adds a case to `Fixture`.

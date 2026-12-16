@@ -40,6 +40,9 @@ enum StoreChange: Equatable, Sendable {
     case device(DeviceSetup)
     case syncedMarkers(SyncedMarkers)
     case passUse(PassUse)
+    /// Today's recap was seen (#113). Sets the day record's `recapSeenAt`
+    /// unless it is already set; synced, so other devices don't play it.
+    case recapSeen(DayKey, at: Date)
     /// This device finished onboarding or the second-device setup.
     case setupFinished
 }

@@ -75,6 +75,12 @@ final class StoreSource: AppDataSource {
             }
         case .setupFinished:
             defaults.set(true, forKey: Self.setupFinishedKey)
+        case .recapSeen(let day, let at):
+            // Keeps the first time, so a second device's later open
+            // doesn't move it.
+            try store().update(.day(day)) { record in
+                if record.recapSeenAt.map({ at < $0 }) ?? true { record.recapSeenAt = at }
+            }
         }
     }
 

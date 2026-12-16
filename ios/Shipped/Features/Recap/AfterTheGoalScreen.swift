@@ -1,15 +1,21 @@
 // AfterTheGoalScreen.swift
 import SwiftUI
+import SharedKit
 
-/// After the goal, shown after the recap.
-///
-/// A stub until #113, which builds it to match the design reference.
+/// The pages after the goal on their own, without the recap before them.
+/// With too little history for any of them, the recap shows instead.
 struct AfterTheGoalScreen: View {
+    @Environment(AppModel.self) private var model
+
     var body: some View {
-        ScreenStub(
-            title: Text("After the goal", tableName: "Recap",
-                        comment: "Title of the screen after the recap, shown until it is built."),
-            ticket: 113
-        )
+        RecapSequence(content: model.recapContent, includesRecap: false)
+            .testMarker("afterTheGoal")
     }
 }
+
+#if DEBUG
+#Preview("Goal met") { AfterTheGoalScreen().onFixture(.goalMet) }
+#Preview("Largest text") {
+    AfterTheGoalScreen().onFixture(.goalMetThirty).environment(\.dynamicTypeSize, .accessibility5)
+}
+#endif

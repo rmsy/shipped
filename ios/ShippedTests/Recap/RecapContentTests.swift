@@ -1,0 +1,150 @@
+// RecapContentTests.swift
+import XCTest
+import SharedKit
+@testable import Shipped
+
+final class RecapContentTests: XCTestCase {
+    private let zone = TimeZone(identifier: "America/Chicago") ?? .current
+    private let start = Date(timeIntervalSince1970: 1_797_500_000)
+
+    private func commit(_ index: Int, repo: String = "mona/app", message: String? = "Fix it",
+                        weight: Int = 1) -> CommitRecord {
+        CommitRecord(
+            id: CommitID(rawValue: String(format: "%012x", index))!,
+            repo: repo, branch: "main", defaultBranch: "main", accounts: [1],
+            receivedAt: start.addingTimeInterval(Double(index) * 60),
+            weight: weight, messageLine: message
+        )
+    }
+
+    private func content(_ fixture: Fixture) throws -> RecapContent {
+        let snapshot = fixture.snapshot(now: Fixture.now(in: zone), timeZone: zone)
+        let today = try XCTUnwrap(snapshot.days.last)
+        return RecapContent.make(today: today, days: snapshot.days, settings: snapshot.settings, counted: nil,
+                                 appsOpenUntil: nil, timeZone: zone)
+    }
+
+    // MARK: Lines
+
+    func testUpToTwentyCommitsShowOneByOneOldestFirst() {
+        let commits = (0..<20).reversed().map { commit($0, message: "Commit \($0)") }
+        let lines = RecapContent.lines(for: commits)
+        XCTAssertEqual(lines.count, 20)
+        XCTAssertEqual(lines.first?.kind, .commit(repo: "mona/app", message: "Commit 0"))
+        XCTAssertEqual(lines.last?.kind, .commit(repo: "mona/app", message: "Commit 19"))
+        XCTAssertEqual(lines.map(\.id), Array(0..<20))
+    }
+
+    func testACommitWithNoMessageShowsItsRepoOnly() {
+        let lines = RecapContent.lines(for: [commit(0, message: nil), commit(1, message: "  \n")])
+        XCTAssertEqual(lines.map(\.kind), [
+            .commit(repo: "mona/app", message: nil),
+            .commit(repo: "mona/app", message: nil),
+        ])
+    }
+
+    func testThirtyInOneRepoShowTheLatestAndTheRest() {
+        let lines = RecapContent.lines(for: (0..<30).map { commit($0, message: "Commit \($0)") })
+        XCTAssertEqual(lines.count, 20)
+        XCTAssertEqual(lines.first?.kind, .commit(repo: "mona/app", message: "Commit 11"))
+        XCTAssertEqual(lines[18].kind, .commit(repo: "mona/app", message: "Commit 29"))
+        XCTAssertEqual(lines.last?.kind, .more(repo: "mona/app", commits: 11))
+    }
+
+    func testManyCommitsGroupByRepoBiggestFirst() {
+        let commits = (0..<18).map { commit($0, repo: "mona/app") }
+            + (18..<26).map { commit($0, repo: "mona/dotfiles") }
+            + (26..<30).map { commit($0, repo: "Mona/Site") }
+        let lines = RecapContent.lines(for: commits)
+        // Each repo shows its latest 5 (20 / 3 repos, less one for "more").
+        XCTAssertEqual(lines.count, 5 + 1 + 5 + 1 + 4)
+        XCTAssertEqual(lines[5].kind, .more(repo: "mona/app", commits: 13))
+        XCTAssertEqual(lines[11].kind, .more(repo: "mona/dotfiles", commits: 3))
+        XCTAssertEqual(lines.last?.kind, .commit(repo: "Mona/Site", message: "Fix it"))
+    }
+
+    func testReposPastTheEighthShareOneLine() {
+        let commits = (0..<30).map { commit($0, repo: "mona/repo\($0 / 3)") }
+        let lines = RecapContent.lines(for: commits)
+        XCTAssertLessThanOrEqual(lines.count, RecapContent.maximumLines)
+        XCTAssertEqual(lines.last?.kind, .otherRepos(repos: 2, commits: 6))
+        XCTAssertEqual(lines.filter { if case .more = $0.kind { true } else { false } }.count, 8)
+    }
+
+    func testTheTotalUsesTheCountOrTheWeights() throws {
+        let today = DayRecord(day: try XCTUnwrap(DayKey(year: 2026, month: 12, day: 17)),
+                              commits: [commit(0, weight: 3), commit(1)])
+        let summed = RecapContent.make(today: today, days: [today], settings: .initial, counted: nil,
+                                       appsOpenUntil: nil, timeZone: zone)
+        XCTAssertEqual(summed.total, 4)
+        let counted = RecapContent.make(today: today, days: [today], settings: .initial, counted: 2,
+                                        appsOpenUntil: nil, timeZone: zone)
+        XCTAssertEqual(counted.total, 2)
+        XCTAssertEqual(counted.lines.count, 2)
+    }
+
+    // MARK: Pages
+
+    func testANewUserGetsTheShortSequence() throws {
+        let recap = try content(.goalMetFirstDay)
+        XCTAssertEqual(recap.lines.count, 3)
+        XCTAssertEqual(recap.total, 3)
+        XCTAssertTrue(recap.pages.isEmpty)
+    }
+
+    func testAUsualDayHasTheStreakTheWeekAndTheNextStopInOrder() throws {
+        let recap = try content(.goalMet)
+        // Met at 1:40 PM against a usual 11:40 AM: slower, so no finish page.
+        guard recap.pages.count == 3,
+              case .streak(let streak) = recap.pages[0],
+              case .week(let week) = recap.pages[1],
+              case .milestone(let milestone) = recap.pages[2] else {
+            return XCTFail("\(recap.pages)")
+        }
+        // Met every weekday since the miss on December 3, and today.
+        XCTAssertEqual(streak.length, 10)
+        XCTAssertEqual(streak.week.map(\.state), [.met, .met, .met, .met, .upcoming, .upcoming, .upcoming])
+        XCTAssertEqual(week.total, 5 + 7 + 6 + 5)
+        XCTAssertEqual(week.days.map(\.commits), [5, 7, 6, 5, nil, nil, nil])
+        XCTAssertEqual(week.best, .none)
+        XCTAssertEqual(milestone.milestone, 30)
+        XCTAssertEqual(milestone.daysToGo, 20)
+    }
+
+    func testAnEarlyFinishGetsItsPageSecond() throws {
+        let recap = try content(.goalMetThirty)
+        XCTAssertEqual(recap.total, 30)
+        XCTAssertLessThanOrEqual(recap.lines.count, RecapContent.maximumLines)
+        guard recap.pages.count == 4, case .finish(let finish) = recap.pages[1] else {
+            return XCTFail("\(recap.pages)")
+        }
+        // 9:32 AM against a usual 11:40 AM on Thursdays: 128 minutes, to the hour.
+        XCTAssertEqual(finish.earlierBy, .seconds(2 * 60 * 60))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let usual = calendar.dateComponents([.day, .hour, .minute], from: finish.usual)
+        XCTAssertEqual([usual.day, usual.hour, usual.minute], [17, 11, 40])
+        XCTAssertLessThan(finish.todayShare, finish.usualShare)
+    }
+
+    func testTheMilestonePageFollowsTheStreak() throws {
+        for fixture in Fixture.allCases {
+            let snapshot = fixture.snapshot(now: Fixture.now(in: zone), timeZone: zone)
+            guard let today = snapshot.days.last else { continue }
+            let pages = RecapContent.make(today: today, days: snapshot.days, settings: snapshot.settings,
+                                          counted: nil, appsOpenUntil: nil, timeZone: zone).pages
+            let hasStreak = pages.contains { if case .streak = $0 { true } else { false } }
+            let hasMilestone = pages.contains { if case .milestone = $0 { true } else { false } }
+            XCTAssertEqual(hasStreak, hasMilestone, "\(fixture)")
+        }
+    }
+
+    func testCalendarTimesPastMidnightBelongToTheNextMorning() throws {
+        let day = try XCTUnwrap(DayKey(year: 2026, month: 12, day: 31))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let time = RecapCalendar(timeZone: zone).time(minutes: 24 * 60 + 90, on: day)
+        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: time)
+        XCTAssertEqual([parts.year, parts.month, parts.day, parts.hour, parts.minute], [2027, 1, 1, 1, 30])
+    }
+}

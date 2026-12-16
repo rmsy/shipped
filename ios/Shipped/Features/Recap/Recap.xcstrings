@@ -1,11 +1,294 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "After the goal" : {
-      "comment" : "Title of the screen after the recap, shown until it is built."
+    "%@ %@" : {
+      "comment" : "Under 'Well done.': the count, then when the apps lock again, as two sentences."
     },
-    "Recap" : {
-      "comment" : "Title of the recap, shown until it is built."
+    "%@ early" : {
+      "comment" : "How much earlier than usual today's goal was met, as '3 hours early'."
+    },
+    "%@: %lld commits" : {
+      "comment" : "VoiceOver: a day's bar on the week page, as 'Monday: 6 commits'.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: %2$#@commits@"
+          },
+          "substitutions" : {
+            "commits" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commit"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commits"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%@: day off" : {
+      "comment" : "VoiceOver: a day on the streak page."
+    },
+    "%@: goal met" : {
+      "comment" : "VoiceOver: a day on the streak page."
+    },
+    "%@: goal not met" : {
+      "comment" : "VoiceOver: a day on the streak page."
+    },
+    "%@: still to come" : {
+      "comment" : "VoiceOver: a day later this week."
+    },
+    "%lld commits" : {
+      "comment" : "Recap line: the commits in repos past the ones it names.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld commit"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld commits"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld commits (unit)" : {
+      "comment" : "After a big count, without the number: 'commits' after '37'.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "commit"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "commits"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld commits today" : {
+      "comment" : "VoiceOver: the recap's count.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld commit today"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld commits today"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld commits today." : {
+      "comment" : "Under 'Well done.': today's count.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld commit today."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld commits today."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld days" : {
+      "comment" : "How many days are left to the next streak milestone, as '17 days'.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld day"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld days"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld days in a row (unit)" : {
+      "comment" : "Under the streak's big number, without the number: 'days in a row' after '13'.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "day in a row"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "days in a row"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld more commits" : {
+      "comment" : "Recap line: the rest of a repo's commits, under the repo's name.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more commit"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more commits"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld other repos" : {
+      "comment" : "Recap line's small label, for repos past the ones it names.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld other repo"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld other repos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "A usual %@" : {
+      "comment" : "Label of the usual time's bar, as 'A usual Thursday'."
+    },
+    "Close" : {
+      "comment" : "VoiceOver: closes the recap."
+    },
+    "Continue" : {
+      "comment" : "Button: the next page of the recap."
+    },
+    "Day %lld of %lld" : {
+      "comment" : "Under the bar to the next milestone, as 'Day 13 of 30'."
+    },
+    "Done" : {
+      "comment" : "Button on the recap's last page: closes it."
+    },
+    "Faster than usual" : {
+      "comment" : "Title of the page when today's goal was met earlier than usual."
+    },
+    "Goal met" : {
+      "comment" : "Title of the streak page after the recap."
+    },
+    "Next stop" : {
+      "comment" : "Title of the page about the next streak milestone."
+    },
+    "Page %lld of %lld" : {
+      "comment" : "VoiceOver: where the recap is, as 'Page 2 of 4'."
+    },
+    "Share" : {
+      "comment" : "Button on the recap's last page: opens Share."
+    },
+    "This week so far" : {
+      "comment" : "Title of the week page after the recap."
+    },
+    "Today" : {
+      "comment" : "Label of today's bar on the faster page."
+    },
+    "Well done." : {
+      "comment" : "The recap's headline, once the commits have played."
+    },
+    "You usually finish a %@ around %@. Today you were done at %@." : {
+      "comment" : "Under '3 hours early': the usual time for this weekday, then today's."
+    },
+    "Your apps are open until %@." : {
+      "comment" : "Under 'Well done.', after the count: when the day ends and the apps lock again."
+    },
+    "Your best week since %@." : {
+      "comment" : "Under the week's bars, as 'Your best week since October.'."
+    },
+    "Your best week yet." : {
+      "comment" : "Under the week's bars, when no earlier week was bigger."
+    },
+    "to %lld in a row." : {
+      "comment" : "Under '17 days': the milestone, as 'to 30 in a row.'."
     }
   },
   "version" : "1.0"
