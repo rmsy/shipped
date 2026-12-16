@@ -1,0 +1,239 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%lld of %lld" : {
+      "comment" : "Lock Screen widget: today's commits of the goal, as in “3 of 5”."
+    },
+    "%lld of %lld commits today, %lld to go." : {
+      "comment" : "VoiceOver, Lock Screen widget: today's commits of the goal, and how many are left.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$#@commits@ today, %3$lld to go."
+          },
+          "substitutions" : {
+            "commits" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commit"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commits"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld of %lld · %lld to go" : {
+      "comment" : "Lock Screen inline widget: today's commits of the goal, and how many are left."
+    },
+    "%lld to go" : {
+      "comment" : "Lock Screen widget: commits left before today's goal is met.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld to go"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld to go"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld-day streak" : {
+      "comment" : "Lock Screen widget: the current streak, in days.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld-day streak"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld-day streak"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Day off" : {
+      "comment" : "Lock Screen widget: today doesn't count."
+    },
+    "Day off today, on a %lld-day streak." : {
+      "comment" : "VoiceOver, Lock Screen widget: today doesn't count; the streak in days.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Day off today, on a %lld-day streak."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Day off today, on a %lld-day streak."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Day off today." : {
+      "comment" : "VoiceOver, Lock Screen widget: today doesn't count, and there's no streak."
+    },
+    "Finish setting up" : {
+      "comment" : "Lock Screen widget: Shipped isn't set up on this phone yet. Tapping opens it."
+    },
+    "Finish setting up Shipped." : {
+      "comment" : "VoiceOver, Lock Screen widget: Shipped isn't set up on this phone yet."
+    },
+    "Goal met" : {
+      "comment" : "Lock Screen widget: today's goal is met."
+    },
+    "Goal met · %lld-day streak" : {
+      "comment" : "Lock Screen inline widget: today's goal is met, and the streak in days.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Goal met · %lld-day streak"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Goal met · %lld-day streak"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Goal met: %lld of %lld commits today, on a %lld-day streak." : {
+      "comment" : "VoiceOver, Lock Screen widget: today's commits of the goal, met; the streak in days.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Goal met: %1$lld of %2$#@commits@ today, on a %3$lld-day streak."
+          },
+          "substitutions" : {
+            "commits" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commit"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commits"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Goal met: %lld of %lld commits today." : {
+      "comment" : "VoiceOver, Lock Screen widget: today's commits of the goal, met.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Goal met: %1$lld of %2$#@commits@ today."
+          },
+          "substitutions" : {
+            "commits" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commit"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commits"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Open Shipped" : {
+      "comment" : "Lock Screen widget: today's progress couldn't be read. Tapping opens Shipped."
+    },
+    "Open Shipped to see today’s progress." : {
+      "comment" : "VoiceOver, Lock Screen widget: today's progress couldn't be read."
+    },
+    "Shipped" : {
+      "comment" : "Lock Screen widget: the app's name, above the count."
+    },
+    "Subscription ended" : {
+      "comment" : "Lock Screen widget: the subscription ended, so apps stay unlocked."
+    },
+    "Today" : {
+      "comment" : "Widget gallery: the Lock Screen widget's name."
+    },
+    "Today’s commits toward your goal, and your streak." : {
+      "comment" : "Widget gallery: what the Lock Screen widget shows."
+    },
+    "Your Shipped subscription ended." : {
+      "comment" : "VoiceOver, Lock Screen widget: the subscription ended."
+    }
+  },
+  "version" : "1.0"
+}
