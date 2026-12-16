@@ -1,6 +1,8 @@
 // BigCount.swift
 // Today's big count ("3 of 5 commits") and the orange fill that rises
 // behind it as commits arrive, from the Today and Today, goal met boards.
+// Today (`FillStage`) and the previews both lay the fill out with
+// `FillStageLayout`, so there is one fill.
 import SwiftUI
 import SharedKit
 
@@ -33,31 +35,86 @@ struct BigCount: View {
     }
 }
 
-/// The orange that fills the screen from the bottom: up to 78% of the
-/// height as commits arrive, all of it once the goal is met, and never
-/// less than 6% so the day's start still shows a sliver.
-struct GoalFill: View {
-    let count: Int
-    let goal: Int
-
-    /// The share of the height filled, from the board's formula.
+/// The orange fill's height, from the board's formula. `FillStageLayout`
+/// draws it.
+enum GoalFill {
+    /// The share of the height filled: up to 78% as commits arrive, all of
+    /// it once the goal is met, and never less than 6% so the day's start
+    /// still shows a sliver.
     static func fraction(count: Int, goal: Int) -> Double {
         guard goal > 0, count < goal else { return 1 }
         return max(0.06, Double(max(count, 0)) / Double(goal) * 0.78)
     }
+}
 
-    var body: some View {
-        let fraction = Self.fraction(count: count, goal: goal)
-        GeometryReader { proxy in
-            VStack(spacing: 0) {
-                Spacer(minLength: 0)
-                Rectangle()
-                    .fill(.brand)
-                    .frame(height: proxy.size.height * fraction)
-            }
+/// Lays out the fill with the text it carries, from the Today and Today,
+/// goal met boards. Its four subviews, in order: the fill, the header, the
+/// count and the lines. The count stands on the fill's top edge and the
+/// lines hang just under it, inside the fill. The edge rises with `level`, but never so
+/// high that the count meets the header, nor so low that the lines leave
+/// the bottom, so text is always on the colour it was made for. Once the
+/// goal is met the fill grows to cover the whole screen (`cover` 1).
+struct FillStageLayout: Layout {
+    /// The share of the height under the edge.
+    var level: Double
+    /// 0 while counting, 1 once the fill covers the screen.
+    var cover: Double
+    /// The least height to fill: the visible area.
+    var minHeight: CGFloat
+    /// How far the fill reaches past the top and bottom, into the safe area.
+    var overscan: EdgeInsets
+
+    var animatableData: AnimatablePair<Double, Double> {
+        get { AnimatablePair(level, cover) }
+        set {
+            level = newValue.first
+            cover = newValue.second
         }
-        .shippedAnimation(Motion.fill, value: fraction)
-        .accessibilityHidden(true)
+    }
+
+    /// Where the edge sits, measured down from the top. Pure, for the tests.
+    static func edge(level: Double, height: CGFloat, header: CGFloat, count: CGFloat, lines: CGFloat) -> CGFloat {
+        let wanted = height * (1 - level)
+        let highest = header + count
+        let lowest = max(height - lines, highest)
+        return min(max(wanted, highest), lowest)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 0
+        let needed = heights(width: width, subviews).reduce(0, +)
+        return CGSize(width: width, height: max(minHeight, needed))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 4 else { return }
+        let width = bounds.width
+        let measured = heights(width: width, subviews)
+        let header = measured[0], count = measured[1], lines = measured[2]
+        let edge = bounds.minY + Self.edge(level: level, height: bounds.height, header: header,
+                                           count: count, lines: lines)
+
+        subviews[1].place(at: bounds.origin, anchor: .topLeading,
+                          proposal: ProposedViewSize(width: width, height: header))
+        subviews[2].place(at: CGPoint(x: bounds.minX, y: edge), anchor: .bottomLeading,
+                          proposal: ProposedViewSize(width: width, height: count))
+        subviews[3].place(at: CGPoint(x: bounds.minX, y: edge), anchor: .topLeading,
+                          proposal: ProposedViewSize(width: width, height: lines))
+
+        let screenTop = bounds.minY - overscan.top
+        let fillTop = edge + (screenTop - edge) * cover
+        let fillBottom = bounds.maxY + overscan.bottom
+        subviews[0].place(
+            at: CGPoint(x: bounds.minX - overscan.leading, y: fillTop),
+            anchor: .topLeading,
+            proposal: ProposedViewSize(width: width + overscan.leading + overscan.trailing,
+                                       height: max(0, fillBottom - fillTop))
+        )
+    }
+
+    /// The header's, count's and lines' heights at `width`.
+    private func heights(width: CGFloat, _ subviews: Subviews) -> [CGFloat] {
+        subviews.dropFirst().map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
     }
 }
 
@@ -67,22 +124,31 @@ struct BigCountPreview: View {
     private let goal = 5
 
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            GoalFill(count: count, goal: goal)
-            VStack(alignment: .leading) {
-                StreakCount(days: count >= goal ? 14 : 13, onFill: count >= goal)
-                Spacer()
-                BigCount(count: count, goal: goal, onFill: count >= goal)
-                Button {
-                    count = count >= goal ? 0 : count + 1
-                } label: {
-                    Text(verbatim: "Add a commit")
-                }
-                .buttonStyle(.shippedSecondary)
+        let met = count >= goal
+        // As Today does: once met, the text rests 40% up and the fill covers.
+        let level = met ? 0.4 : GoalFill.fraction(count: count, goal: goal)
+        let cover: Double = met ? 1 : 0
+        FillStageLayout(level: level, cover: cover, minHeight: 640, overscan: EdgeInsets()) {
+            Rectangle()
+                .fill(.brand)
+                .accessibilityHidden(true)
+            StreakCount(days: met ? 14 : 13, onFill: met)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding([.horizontal, .top], Spacing.screen)
+            BigCount(count: count, goal: goal, onFill: met)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Spacing.screen)
+                .padding(.bottom, Spacing.m)
+            Button {
+                count = met ? 0 : count + 1
+            } label: {
+                Text(verbatim: "Add a commit")
             }
-            .padding(Spacing.screen)
+            .buttonStyle(.shippedSecondary)
+            .padding(.horizontal, Spacing.screen)
+            .padding(.vertical, Spacing.m)
         }
-        .frame(height: 640)
+        .shippedAnimation(Motion.fill, value: [level, cover])
     }
 }
 
