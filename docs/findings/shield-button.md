@@ -86,9 +86,12 @@ Other developers report the same route:
   where the button should open Shipped. It's documented API, so it carries no App
   Review risk from private API.
 - Shipped supports iOS 18.0 and later (`ios/project.yml`), so iOS 18.0 to 26.4 still
-  needs another route, most likely the notification route in #80.
+  needs another route, most likely the notification route in #80. That route needs
+  alert-notification permission, which the app doesn't ask for today, and it can't
+  reach a user who chose Never. The recommendation has to say what those users get.
 - To open Shipped on the right screen, the extension writes what the user was doing,
   such as reconnecting GitHub, to the App Group before it returns. The app reads it
   when it becomes active.
-- CI builds with `latest-stable` Xcode, which must ship the iOS 26.5 SDK or later for
-  the case to compile.
+- CI pins Xcode 26.3.0 (`XCODE_VERSION` in `.github/workflows/ci.yml`), whose SDK
+  predates iOS 26.5 and doesn't have the case. Using it needs that pin moved to an
+  Xcode with the iOS 26.5 SDK or later, in a change that owns CI.
