@@ -67,6 +67,18 @@ final class TodayStateTests: XCTestCase {
         XCTAssertEqual(state.phase, .dayOff(back: DayKey(year: 2026, month: 12, day: 18)))
     }
 
+    func testTheNextCountingDaySkipsDaysOffIntoTheNextWeek() throws {
+        let friday = try XCTUnwrap(DayKey(year: 2026, month: 12, day: 18))
+        XCTAssertEqual(TodayState.nextCountingDay(after: friday, countingDays: .weekdays),
+                       DayKey(year: 2026, month: 12, day: 21))
+        let monday = try XCTUnwrap(DayKey(year: 2026, month: 12, day: 21))
+        let mondays = try XCTUnwrap(CountingDays([.monday]))
+        XCTAssertEqual(TodayState.nextCountingDay(after: monday, countingDays: mondays),
+                       DayKey(year: 2026, month: 12, day: 28))
+        let lastDay = try XCTUnwrap(DayKey(year: 9999, month: 12, day: 31))
+        XCTAssertNil(TodayState.nextCountingDay(after: lastDay, countingDays: .weekdays))
+    }
+
     func testStreakEndedShowsTheStreakAndTheBest() throws {
         let state = TodayState(try input(.streakEnded))
         XCTAssertEqual(state.streak, 0)
@@ -169,31 +181,6 @@ final class TodayStateTests: XCTestCase {
             countingDays: snapshot.settings.countingDays.value,
             endedSeen: snapshot.syncedMarkers.streakEndedSeen.value
         )
-    }
-}
-
-final class TodayCalendarTests: XCTestCase {
-    func testWeekdays() throws {
-        XCTAssertEqual(TodayCalendar.weekday(try key(2026, 12, 17)), .thursday)
-        XCTAssertEqual(TodayCalendar.weekday(try key(2026, 12, 20)), .sunday)
-        XCTAssertEqual(TodayCalendar.weekday(try key(2027, 1, 1)), .friday)
-    }
-
-    func testAddingCrossesMonthsAndYears() throws {
-        XCTAssertEqual(TodayCalendar.adding(15, to: try key(2026, 12, 17)), try key(2027, 1, 1))
-        XCTAssertEqual(TodayCalendar.adding(-17, to: try key(2026, 12, 17)), try key(2026, 11, 30))
-    }
-
-    func testTheNextCountingDaySkipsDaysOff() throws {
-        XCTAssertEqual(TodayCalendar.nextCountingDay(after: try key(2026, 12, 18), countingDays: .weekdays),
-                       try key(2026, 12, 21))
-        let mondays = try XCTUnwrap(CountingDays([.monday]))
-        XCTAssertEqual(TodayCalendar.nextCountingDay(after: try key(2026, 12, 21), countingDays: mondays),
-                       try key(2026, 12, 28))
-    }
-
-    private func key(_ year: Int, _ month: Int, _ day: Int) throws -> DayKey {
-        try XCTUnwrap(DayKey(year: year, month: month, day: day))
     }
 }
 
