@@ -17,7 +17,7 @@ enum SceneRegistry {
 
         // Every day
         SceneEntry("today", ticket: 112, fixtures: [
-            .firstDay, .threeOfFive, .goalMet, .dayOff, .streakEnded, .passRunning,
+            .firstDay, .threeOfFive, .goalMet, .sevenOfFive, .dayOff, .streakEnded, .passRunning,
             .appsUnreadable, .registrationFailing,
         ]) { TodayScreen() },
         SceneEntry("recap", ticket: 113, fixtures: [.goalMet]) { RecapScreen() },

@@ -20,6 +20,8 @@ enum Fixture: String, CaseIterable, Sendable {
     case threeOfFive
     /// 5 of 5 today, the recap not seen yet.
     case goalMet
+    /// 7 of 5 today: past the goal, still counting.
+    case sevenOfFive
     /// Thursday isn't a counting day.
     case dayOff
     /// Yesterday missed the goal; the end of the streak not seen yet.
@@ -126,6 +128,11 @@ private struct FixtureBuilder {
         case .goalMet:
             var snapshot = setUp(today: 5, history: history(missed: [14]))
             snapshot.days[snapshot.days.count - 1].goalMetAt = calendar.date(daysBeforeToday: 0, hour: 13, minute: 40)
+            return snapshot
+
+        case .sevenOfFive:
+            var snapshot = setUp(today: 7, history: history(missed: [14]))
+            snapshot.days[snapshot.days.count - 1].goalMetAt = calendar.date(daysBeforeToday: 0, hour: 11, minute: 40)
             return snapshot
 
         case .dayOff:

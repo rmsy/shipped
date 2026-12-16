@@ -1,8 +1,99 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Today" : {
-      "comment" : "Title of the Today tab."
+    "%@ didn’t count." : {
+      "comment" : "Streak ended: the headline, naming the missed day in the last week, as 'Monday'."
+    },
+    "%lld commits today" : {
+      "comment" : "Today on a day off: how many commits were made today anyway.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld commit today"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld commits today"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld more commits and your apps unlock." : {
+      "comment" : "Today, second line under the count before the goal is met: how many commits are left.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more commit and your apps unlock."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more commits and your apps unlock."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Back on %@." : {
+      "comment" : "Today on a day off, after the first sentence: the weekday locking starts again, as 'Monday'."
+    },
+    "Back tomorrow." : {
+      "comment" : "Today on a day off, after the first sentence, when tomorrow counts."
+    },
+    "Day off." : {
+      "comment" : "Today on a day that doesn't count: the headline."
+    },
+    "Go ship!" : {
+      "comment" : "Today, first line under the count before the goal is met."
+    },
+    "Got it" : {
+      "comment" : "Streak ended: the button that closes it for good."
+    },
+    "It’s your best yet." : {
+      "comment" : "Streak ended: when the streak that ended is the longest so far."
+    },
+    "Plays today's recap." : {
+      "comment" : "VoiceOver hint on Today's count once the goal is met."
+    },
+    "Ship today to start a new one." : {
+      "comment" : "Streak ended: the last sentence, when today's goal isn't met yet."
+    },
+    "Well done!" : {
+      "comment" : "Today, first line under the count once the goal is met."
+    },
+    "Yesterday didn’t count." : {
+      "comment" : "Streak ended: the headline, when yesterday was the missed day."
+    },
+    "Your %lld-day streak ended." : {
+      "comment" : "Streak ended: the streak that ended, in days."
+    },
+    "Your apps are open for the rest of the day." : {
+      "comment" : "Today, second line under the count once the goal is met."
+    },
+    "Your apps are open today, and your streak is safe." : {
+      "comment" : "Today on a day off: the first sentence."
+    },
+    "Your best is still %lld." : {
+      "comment" : "Streak ended: the longest streak so far, in days."
+    },
+    "Your streak ended." : {
+      "comment" : "Streak ended: the headline, when the missed day was over a week ago."
     }
   },
   "version" : "1.0"

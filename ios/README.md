@@ -156,6 +156,12 @@ lines in `SceneRegistry.swift`.
 - **Fixtures** (`Shipped/App/Fixtures/`, debug builds only): named data for
   every state a screen draws, all on Thursday, December 17, 2026 at 2:00 PM.
   A ticket that needs another state adds a case to `Fixture`.
+- **Cards on Today.** Today has one slot under its header and shows one card
+  at a time, the most urgent (`TodayCardOffer.Urgency`: action, then
+  attention, then notice; the first listed wins a tie). A feature with a
+  card adds one line to `TodayCardSources.all` in
+  `Features/Today/TodayCardSlot.swift`: a function from the model to its
+  offer, or `nil`.
 - **Remote Config, analytics and haptics** go through
   `Services/RemoteFlags.swift` (typed keys, in the environment),
   `Services/Analytics.swift` (typed events that can carry no names or
