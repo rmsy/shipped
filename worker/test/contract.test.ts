@@ -101,6 +101,7 @@ function commit(i: number, overrides: Partial<Commit> = {}): Commit {
     weight: 1,
     squash: false,
     accounts: [406387],
+    coAuthors: [],
     message: "Ship it",
     ...overrides,
   };
@@ -233,8 +234,8 @@ describe("push payload validation", () => {
       { ...ok, commits: [commit(1, { coAuthors: [9100231] })] },
     ],
     [
-      "an empty co-author list",
-      { ...ok, commits: [commit(1, { coAuthors: [] })] },
+      "no co-author list",
+      { ...ok, commits: [{ ...commit(1), coAuthors: undefined }] },
     ],
     [
       "a fractional time",

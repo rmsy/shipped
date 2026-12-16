@@ -11,6 +11,7 @@
       "weight": 8,
       "squash": true,
       "accounts": [9100231],
+      "coAuthors": [],
       "message": "Add invoice retries (#412)"
     }
   ],

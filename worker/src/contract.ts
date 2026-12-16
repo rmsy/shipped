@@ -155,11 +155,11 @@ const commitFields = z.object({
   accounts: z.array(githubUserId).min(1),
   /**
    * Of `accounts`, those named only in a Co-authored-by line: not its
-   * author, nor the pull request's author for a squash. Left out when there
-   * are none. The device stops counting these when co-authored commits are
-   * turned off.
+   * author, nor the pull request's author for a squash. Always sent, empty
+   * when there are none. The device stops counting these when co-authored
+   * commits are turned off.
    */
-  coAuthors: z.array(githubUserId).min(1).optional(),
+  coAuthors: z.array(githubUserId),
   /** First line of the commit message. Push only: never in the log. */
   message: commitMessageLine.optional(),
 });
@@ -167,9 +167,9 @@ const commitFields = z.object({
 /** Every co-author is one of the commit's accounts. */
 function coAuthorsAreAccounts(c: {
   accounts: number[];
-  coAuthors?: number[] | undefined;
+  coAuthors: number[];
 }): boolean {
-  return (c.coAuthors ?? []).every((id) => c.accounts.includes(id));
+  return c.coAuthors.every((id) => c.accounts.includes(id));
 }
 
 export const commit = commitFields.refine(

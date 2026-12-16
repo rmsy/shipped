@@ -73,14 +73,24 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(try roundTrip(subscription), subscription)
     }
 
-    func testCoAuthorsAreKeptAndLeftOutWhenNone() throws {
+    func testCoAuthorsAreKeptAndLeftOutWhenNotKnown() throws {
         var commit = try commit()
         XCTAssertNil(try object(try ContractCoding.modelEncoder().encode(commit))["coAuthors"])
+        XCTAssertNil(try roundTrip(commit).coAuthors)
+        commit.coAuthors = []
+        XCTAssertEqual(try roundTrip(commit), commit)
         commit.accounts = [isaac, 9_100_231]
         commit.coAuthors = [9_100_231]
         XCTAssertEqual(try roundTrip(commit), commit)
         XCTAssertEqual(try object(try ContractCoding.modelEncoder().encode(commit))["coAuthors"],
                        .array([.int(9_100_231)]))
+    }
+
+    func testAWireCommitWithoutCoAuthorsStillReads() throws {
+        let json = #"{"id":"3f9a1c07be42","repo":"rmsy/shipped","branch":"main","defaultBranch":"main","#
+            + #""receivedAt":1797350531,"weight":1,"squash":false,"accounts":[406387]}"#
+        let commit = try ContractCoding.decoder().decode(WireCommit.self, from: Data(json.utf8))
+        XCTAssertNil(commit.coAuthors)
     }
 
     func testDatesKeepTheirFractionInStoredModels() throws {
