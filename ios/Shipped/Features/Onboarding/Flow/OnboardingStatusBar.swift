@@ -30,7 +30,8 @@ private struct OnboardingStatusBarModifier: ViewModifier {
 }
 
 /// Keeps `scheme` at the system's light or dark setting. It reads the
-/// screen, which the window's own appearance doesn't change.
+/// screen, which the window's own appearance doesn't change, each time
+/// the window's scene changes between light and dark.
 private struct SystemColorSchemeReader: UIViewRepresentable {
     let scheme: Binding<ColorScheme?>
 
@@ -44,8 +45,8 @@ private struct SystemColorSchemeReader: UIViewRepresentable {
 
     final class Probe: UIView {
         private let scheme: Binding<ColorScheme?>
-        /// The screen watched, and the watch, while the probe is on it.
-        private var watch: (screen: UIScreen, registration: any UITraitChangeRegistration)?
+        /// The scene watched, and the watch, while the probe is in it.
+        private var watch: (scene: UIWindowScene, registration: any UITraitChangeRegistration)?
 
         init(scheme: Binding<ColorScheme?>) {
             self.scheme = scheme
@@ -57,18 +58,20 @@ private struct SystemColorSchemeReader: UIViewRepresentable {
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            let screen = window?.windowScene?.screen
-            guard screen !== watch?.screen else { return }
-            // The screen outlives the probe, so the watch ends with it.
-            if let watch { watch.screen.unregisterForTraitChanges(watch.registration) }
+            let scene = window?.windowScene
+            guard scene !== watch?.scene else { return }
+            // The scene can outlive the probe, so the watch ends with it.
+            if let watch { watch.scene.unregisterForTraitChanges(watch.registration) }
             watch = nil
-            guard let screen else { return }
-            let registration = screen.registerForTraitChanges([UITraitUserInterfaceStyle.self]) {
-                [weak self] (screen: UIScreen, _: UITraitCollection) in
-                self?.report(screen.traitCollection)
+            guard let scene else { return }
+            // The scene says when light or dark changes; its screen says
+            // which, whatever the window asks for.
+            let registration = scene.registerForTraitChanges([UITraitUserInterfaceStyle.self]) {
+                [weak self] (scene: UIWindowScene, _: UITraitCollection) in
+                self?.report(scene.screen.traitCollection)
             }
-            watch = (screen, registration)
-            report(screen.traitCollection)
+            watch = (scene, registration)
+            report(scene.screen.traitCollection)
         }
 
         private func report(_ traits: UITraitCollection) {
