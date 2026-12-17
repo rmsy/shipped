@@ -1,0 +1,129 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%lld days in a row. Seriously, this is a real accomplishment. Well done." : {
+      "comment" : "Notifications step, in the preview: a streak milestone, as '30 days in a row. …'",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld day in a row. Seriously, this is a real accomplishment. Well done."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld days in a row. Seriously, this is a real accomplishment. Well done."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Allow Screen Time access" : {
+      "comment" : "Screen Time step: the button that shows Apple's Screen Time prompt."
+    },
+    "Allow it to choose the apps that lock." : {
+      "comment" : "Screen Time step, after Apple's prompt was declined: what the user can do."
+    },
+    "Choose apps" : {
+      "comment" : "Choose apps step: the button that opens Apple's app picker."
+    },
+    "Continue" : {
+      "comment" : "Notifications step: saves the choice and goes on."
+    },
+    "Continue without apps" : {
+      "comment" : "Choose apps step, after nothing was picked: goes on with nothing to lock."
+    },
+    "Every commit" : {
+      "comment" : "Notifications step: the choice that notifies on each counted commit."
+    },
+    "Goal met. Your apps are open for the rest of the day." : {
+      "comment" : "Notifications step, in the preview: the notification when the day's goal is met."
+    },
+    "How often should we notify you?" : {
+      "comment" : "Notifications step's headline."
+    },
+    "Lock Screen" : {
+      "comment" : "Notifications step: above the preview of the notifications on the Lock Screen."
+    },
+    "Lock apps each morning." : {
+      "comment" : "Screen Time step's headline when every day of the week counts."
+    },
+    "Lock apps on your days." : {
+      "comment" : "Screen Time step's headline when only some days count."
+    },
+    "Never" : {
+      "comment" : "Notifications step: the choice that never notifies."
+    },
+    "Nothing on your Lock Screen." : {
+      "comment" : "Notifications step: the preview when Never is chosen."
+    },
+    "Nothing will lock." : {
+      "comment" : "Choose apps step's headline after the picker closed with nothing picked."
+    },
+    "Only big moments" : {
+      "comment" : "Notifications step: the choice that notifies when the goal is met and on streak milestones."
+    },
+    "Only the apps you choose will lock." : {
+      "comment" : "Screen Time step: the line under the lock."
+    },
+    "Open Settings" : {
+      "comment" : "Screen Time step, after access was declined: opens iOS Settings."
+    },
+    "Screen Time access is off." : {
+      "comment" : "Screen Time step's headline after Apple's prompt was declined."
+    },
+    "Shipped" : {
+      "comment" : "Notifications step, in the preview: the app's name on each notification, as iOS shows it."
+    },
+    "They’ll open after %lld commits." : {
+      "comment" : "Choose apps step: the line under the apps, with the daily goal, as 'They’ll open after 5 commits.'",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "They’ll open after %lld commit."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "They’ll open after %lld commits."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Try again" : {
+      "comment" : "Screen Time step, after access was declined: shows Apple's prompt again."
+    },
+    "Which apps should lock?" : {
+      "comment" : "Choose apps step's headline."
+    },
+    "You can choose apps later in Settings." : {
+      "comment" : "Choose apps step, after nothing was picked: the line under the apps."
+    },
+    "Your commit in %@ counted. %lld of %lld." : {
+      "comment" : "Notifications step, in the preview: a commit that counted, with its repo and the day's count, as 'Your commit in worker counted. 4 of 5.'",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your commit in %1$@ counted. %2$lld of %3$lld."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

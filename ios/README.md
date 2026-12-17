@@ -157,6 +157,7 @@ Each part documents itself in a `README.md` in its own folder.
   [dot field](Shipped/DesignSystem/DotField/README.md).
 - [Onboarding](Shipped/Features/Onboarding/README.md): the flow, and how a
   step plugs into it.
+- [Onboarding's Screen Time, apps and notifications steps](Shipped/Features/Onboarding/Setup/README.md).
 - [Paywall and subscriptions](Shipped/Features/Paywall/README.md): the
   subscription state in the store, the paywall and the trial reminder.
 - [Recap](Shipped/Features/Recap/README.md): when the recap plays, and the

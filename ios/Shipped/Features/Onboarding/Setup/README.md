@@ -1,0 +1,55 @@
+# Onboarding steps 9 to 11: Screen Time, apps and notifications
+
+Paths are from `ios/`. Built in #111, from the boards Onboard09 to Onboard11.
+
+`Shipped/Features/Onboarding/Setup/` holds three steps, registered in
+`Flow/OnboardingSteps.swift`:
+
+- **Screen Time** (`ScreenTimeStep`): says what is about to be asked, then
+  shows Apple's prompt (Family Controls, for this device's own user). Once
+  access is allowed it saves `DeviceSetup.screenTimeAllowed` and finishes.
+  Declined, the step says so and offers Try again and Open Settings; it
+  never goes on without access, and it goes on by itself if access was
+  turned on in Settings meanwhile. The flow skips this step once access is
+  allowed, going back too.
+- **Choose apps** (`ChooseAppsStep`): Apple's picker for apps, categories
+  and websites, opening on this device's earlier picks. What is picked is
+  saved in `DeviceSetup.appSelection` (this device only) and the step
+  finishes. If the picker closes with nothing picked, the step says
+  nothing will lock and offers Continue without apps as a second tap.
+  Nothing locks here: the lock first runs once the paywall finishes setup.
+- **Notifications** (`NotificationsStep`): Every commit, Only big moments
+  (chosen to start) or Never, with a preview of what each puts on the Lock
+  Screen, drawn with the app's own icon (`AppIconImage`, the commit-grid
+  mark if the icon can't be read). Continue with a choice that notifies
+  shows Apple's prompt, which iOS shows once; declined, the setting is
+  saved as Never without comment. Never asks nothing. The choice goes to
+  the synced `UserSettings.notifications`, and `notifyOnThisDevice` is
+  turned on, since this is the first device.
+
+`NotificationStepRules` and `PreviewNotice.notices` hold what the step
+decides, tested in `ShippedTests/Onboarding/SetupStepTests.swift`.
+
+## Using the steps outside the flow
+
+Screen Time and Choose apps don't depend on the flow, so the second-device
+flow (#106) can show them as they are. Each finishes by calling
+`onboarding.finish()`; set `\.onboarding` to be told:
+
+```swift
+ScreenTimeStep()
+    .environment(\.onboarding, OnboardingActions { next() })
+```
+
+## iOS's prompts on fixture data
+
+The steps ask iOS through `SetupSystem` (`AppModel.setupSystem`). On
+fixture data (previews, the scene launcher, UI tests) a fake stands in:
+its prompts are alerts worded like Apple's and marked as a demo, and the
+app picker is a sheet with Pick apps and Done (nothing picked). Like iOS,
+the fake asks about notifications once per launch.
+
+`-scene onboardingSetup` runs the three steps one after the other outside
+the flow, then lists what they saved; `ShippedUITests/Onboarding/SetupTests.swift`
+drives it. The real prompts and picker can only be checked on a phone
+(#134).

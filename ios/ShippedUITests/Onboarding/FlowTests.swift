@@ -1,9 +1,9 @@
 // FlowTests.swift
 import XCTest
 
-/// The onboarding flow with its placeholder steps and the paywall, which a
-/// fixture sells at once: forward and back, resuming after quitting, and Go
-/// ship's flame.
+/// The onboarding flow, with placeholders for the steps not built yet and
+/// the paywall, which a fixture sells at once: forward and back, resuming
+/// after quitting, and Go ship's flame.
 final class FlowTests: XCTestCase {
     private let steps = [
         "distractions", "practiceLocked", "practiceUnlocked", "practiceDayTwo",
@@ -24,16 +24,18 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(back.exists)
         XCTAssertEqual(progress(app), "Step 1 of 13")
 
-        // Forward through every step, and back one from each.
+        // Forward through every step, and back one from each. Once Screen
+        // Time is allowed, Back skips its step.
         for (index, step) in steps.enumerated().dropLast() {
             expect(app, at: step)
             if index > 0 {
                 back.tap()
-                expect(app, at: steps[index - 1])
-                next(app)
+                let previous = step == "chooseApps" ? "countingDays" : steps[index - 1]
+                expect(app, at: previous)
+                pass(app, previous)
                 expect(app, at: step)
             }
-            if step == "paywall" { subscribe(app) } else { next(app) }
+            if step == "paywall" { subscribe(app) } else { pass(app, step) }
         }
         expect(app, at: "goShip")
         XCTAssertEqual(progress(app), "Step 13 of 13")
@@ -50,8 +52,8 @@ final class FlowTests: XCTestCase {
         let flow = app.descendants(matching: .any)["root.onboarding"]
         expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: flow)
         waitForExpectations(timeout: 5)
-        // The placeholder steps set nothing up, so Screen Time is off and its
-        // problem screen shows in place of the tabs.
+        // The placeholder steps link no GitHub account, so its problem
+        // screen shows in place of the tabs.
         XCTAssertTrue(app.descendants(matching: .any)["root.problem"].waitForExistence(timeout: 5))
     }
 
@@ -69,7 +71,7 @@ final class FlowTests: XCTestCase {
 
         app = relaunch(app)
         expect(app, at: "screenTime")
-        for _ in 0..<3 { next(app) }
+        for step in ["screenTime", "chooseApps", "notifications"] { pass(app, step) }
         expect(app, at: "paywall")
 
         app = relaunch(app)
@@ -131,6 +133,29 @@ final class FlowTests: XCTestCase {
     private func expect(_ app: XCUIApplication, at step: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(app.descendants(matching: .any)["onboarding.step.\(step)"].waitForExistence(timeout: 15),
                       "Expected step \(step)", file: file, line: line)
+    }
+
+    /// Goes on from `step`: Continue, and on steps 9 to 11 (#111) the fake
+    /// Screen Time prompt, the fake app picker and the fake notification
+    /// prompt, which shows only the first time.
+    @MainActor
+    private func pass(_ app: XCUIApplication, _ step: String, file: StaticString = #filePath, line: UInt = #line) {
+        next(app, file: file, line: line)
+        switch step {
+        case "screenTime":
+            let prompt = app.alerts.firstMatch
+            XCTAssertTrue(prompt.waitForExistence(timeout: 5), file: file, line: line)
+            prompt.buttons["Continue"].tap()
+        case "chooseApps":
+            let pick = app.buttons["setup.fakePicker.pick"]
+            XCTAssertTrue(pick.waitForExistence(timeout: 5), file: file, line: line)
+            pick.tap()
+        case "notifications":
+            let prompt = app.alerts.firstMatch
+            if prompt.waitForExistence(timeout: 2) { prompt.buttons["Allow"].tap() }
+        default:
+            break
+        }
     }
 
     /// Continue on a placeholder step, once the page before has gone. The

@@ -25,6 +25,17 @@ enum SceneRegistry {
         SceneEntry("goShip", ticket: 108, fixtures: [.firstDay, .threeOfFive, .goalMet], inNavigationStack: false) {
             GoShipScreen()
         },
+        SceneEntry("onboardingScreenTime", ticket: 111, fixtures: [.notSetUp], inNavigationStack: false) {
+            ScreenTimeStep()
+        },
+        SceneEntry("onboardingChooseApps", ticket: 111, fixtures: [.notSetUp], inNavigationStack: false) {
+            ChooseAppsStep()
+        },
+        SceneEntry("onboardingNotifications", ticket: 111, fixtures: [.notSetUp, .threeOfFive],
+                   inNavigationStack: false) { NotificationsStep() },
+        SceneEntry("onboardingSetup", ticket: 111, fixtures: [.notSetUp], inNavigationStack: false) {
+            SetupStepsHarness()
+        },
         SceneEntry("secondDevice", ticket: 106, fixtures: [.secondDevice], inNavigationStack: false) {
             SecondDeviceFlow()
         },
