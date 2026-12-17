@@ -557,12 +557,10 @@ final class StoreKitBackend: PurchaseBackend {
                             gracePeriodEndsAt: renewal?.gracePeriodExpirationDate, isFreeTrial: isFreeTrial)
     }
 
-    /// The user said no. StoreKit 2 says so as `userCancelled`, and a
-    /// StoreKit test session's cancelled payment arrives as the older
-    /// `SKError.paymentCancelled`.
+    /// The user said no, which StoreKit 2 throws as `userCancelled`.
     private static func isCancel(_ error: Error) -> Bool {
         if case StoreKit.StoreKitError.userCancelled = error { return true }
-        return (error as? SKError)?.code == .paymentCancelled
+        return false
     }
 
     private static func period(_ period: StoreKit.Product.SubscriptionPeriod) -> PlanPeriod {
