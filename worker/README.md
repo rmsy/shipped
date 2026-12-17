@@ -73,9 +73,9 @@ Keychain brought it.
   and one whose account needs reconnecting with `needsReconnect`; the others
   still link. If another device ID held the same push token (the app was
   reinstalled), that device is removed.
-- **No good key, no change but unlinking.** A registration in which every key
-  is refused only clears the device's links: it adds no device and takes no
-  push token from another.
+- **No good key, no change.** A registration in which every key is refused
+  changes nothing: it adds no device, takes no push token from another and
+  clears no links.
 - **State** (`PUT /device/state`) needs a link key of an account the device is
   linked to, and answers `notFound` for a device that never registered.
 - **Rate limits** use Cloudflare's rate limiting bindings (`REGISTER_RATE_LIMIT`
