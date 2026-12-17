@@ -41,17 +41,10 @@ struct UncountedCard: View {
                     .foregroundStyle(.textSecondary)
                     .padding(.top, Spacing.xs)
                 if let settings = Self.emailSettings {
-                    Link(destination: settings) {
+                    CardLink(destination: settings, id: "cards.uncounted.openSettings") {
                         Text("Open GitHub email settings", tableName: "Cards",
                              comment: "Commits didn't count card: the link to the page on GitHub where the user adds an email to their account.")
-                            .shippedFont(.button)
-                            .underline()
-                            .foregroundStyle(.textPrimary)
-                            .frame(minHeight: Size.minimumHitTarget, alignment: .leading)
-                            .contentShape(Rectangle())
                     }
-                    .accessibilityIdentifier("cards.uncounted.openSettings")
-                    .padding(.top, Spacing.xxs)
                 }
                 CardActions {
                     CardActionButton(id: "cards.uncounted.notMine", action: notMine) {
@@ -96,63 +89,14 @@ struct UncountedCard: View {
         save { settings, now in UncountedCardRule.turnOff(in: &settings, at: now) }
     }
 
-    /// Saves the change to the settings. If another process changed them
-    /// since they were read, reads them again and tries once more.
     private func save(_ change: (inout UserSettings, Date) -> Void) {
         withShippedAnimation(Motion.rise, reduceMotion: reduceMotion) {
-            for _ in 0..<2 {
+            model.saveRetrying {
                 var settings = model.settings
                 change(&settings, model.source.now)
-                do {
-                    try model.save(.settings(settings))
-                    return
-                } catch {
-                    model.reload()
-                }
+                return .settings(settings)
             }
         }
-    }
-}
-
-/// The row of quiet choices along a card's foot, under a hairline, as on
-/// the Commits not counting board. Stacked at accessibility text sizes.
-struct CardActions<Content: View>: View {
-    @ViewBuilder let content: Content
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: Spacing.l))
-        VStack(alignment: .leading, spacing: 0) {
-            Rectangle()
-                .fill(.hairline)
-                .frame(height: 1)
-                .accessibilityHidden(true)
-            layout { content }
-                .padding(.top, Spacing.xxs)
-        }
-        .padding(.top, Spacing.s)
-    }
-}
-
-/// One of `CardActions`' choices: a quiet text button at least 44 points
-/// tall.
-struct CardActionButton<Label: View>: View {
-    let id: String
-    let action: () -> Void
-    @ViewBuilder let label: Label
-
-    var body: some View {
-        Button(action: action) {
-            label
-                .shippedFont(.footnote)
-                .foregroundStyle(.textSecondary)
-                .frame(minWidth: Size.minimumHitTarget, minHeight: Size.minimumHitTarget, alignment: .leading)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(id)
     }
 }
 

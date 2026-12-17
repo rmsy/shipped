@@ -89,10 +89,7 @@ enum LanguagePick {
     /// whole and then without its region or script: "pt-BR", then "pt".
     /// Keys match without case, and "_" reads as "-".
     static func best<Value>(of entries: [String: Value], for languages: [String]) -> Value? {
-        var byKey: [String: Value] = [:]
-        for (key, value) in entries {
-            byKey[canonical(key)] = value
-        }
+        let byKey = Dictionary(entries.map { (canonical($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
         for language in languages {
             var parts = canonical(language).split(separator: "-").map(String.init)
             while !parts.isEmpty {
