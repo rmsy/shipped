@@ -10,11 +10,8 @@ import SharedKit
 /// new picks lock apps that are open now.
 struct SettingsLockedAppsPage: View {
     @Environment(AppModel.self) private var model
-    @Environment(Router.self) private var router
     /// The picks being edited; `nil` until the page first appears.
     @State private var draft: FamilyActivitySelection?
-    /// Whether the last Done failed to save.
-    @State private var saveFailed = false
 
     var body: some View {
         let selection = draft ?? saved
@@ -28,10 +25,11 @@ struct SettingsLockedAppsPage: View {
             FamilyActivityPicker(selection: Binding(get: { selection }, set: { draft = $0 }))
                 .frame(maxHeight: .infinity)
                 .padding(.top, Spacing.m)
-            SettingsDoneButton(locksAgain: locksAgain(selection), canSave: !isEmpty(selection),
-                               saveFailed: saveFailed) { save(selection) }
-                .padding(.horizontal, Spacing.screen)
-                .padding(.top, Spacing.m)
+            SettingsDoneButton(locksAgain: locksAgain(selection), canSave: !isEmpty(selection)) {
+                try save(selection)
+            }
+            .padding(.horizontal, Spacing.screen)
+            .padding(.top, Spacing.m)
         }
         .padding(.vertical, Spacing.m)
         .background(.canvas)
@@ -46,30 +44,20 @@ struct SettingsLockedAppsPage: View {
 
     /// No picks would leave nothing to lock, so Done waits for one.
     private func isEmpty(_ selection: FamilyActivitySelection) -> Bool {
-        selection.applicationTokens.isEmpty && selection.categoryTokens.isEmpty
-            && selection.webDomainTokens.isEmpty
+        SettingsSummary.picks(in: selection).isEmpty
     }
 
     private func locksAgain(_ selection: FamilyActivitySelection) -> Bool {
-        guard selection != saved, let data = SettingsSummary.encodeSelection(selection) else { return false }
+        guard selection != saved, let data = try? SettingsSummary.encodeSelection(selection) else { return false }
         return SettingsLockCheck.locksAgain(picks: data, snapshot: model.snapshot, now: model.now,
                                             timeZone: model.timeZone)
     }
 
-    private func save(_ selection: FamilyActivitySelection) {
-        do {
-            if selection != saved {
-                guard let data = SettingsSummary.encodeSelection(selection) else {
-                    saveFailed = true
-                    return
-                }
-                try model.changeDevice { device in
-                    device.appSelection = data
-                }
-            }
-            router.dismiss()
-        } catch {
-            saveFailed = true
+    private func save(_ selection: FamilyActivitySelection) throws {
+        guard selection != saved else { return }
+        let data = try SettingsSummary.encodeSelection(selection)
+        try model.changeDevice { device in
+            device.appSelection = data
         }
     }
 }

@@ -15,21 +15,28 @@ enum SettingsLockCheck {
     /// day end that moves "now" into a day whose goal isn't met.
     static func locksAgain(from current: UserSettings, to new: UserSettings, snapshot: AppSnapshot,
                            now: Date, timeZone: TimeZone) -> Bool {
-        guard let before = outcome(current, snapshot: snapshot, now: now, timeZone: timeZone),
-              let after = outcome(new, snapshot: snapshot, now: now, timeZone: timeZone) else { return false }
-        return !before.isLocked && after.isLocked
+        var before = snapshot
+        before.settings = current
+        var after = snapshot
+        after.settings = new
+        return locksAgain(before: before, after: after, now: now, timeZone: timeZone)
     }
 
     /// Whether saving `picks` as this device's picked apps locks apps that
     /// are open now: picks that couldn't be read before (as on a restored
     /// phone) left everything open, and new ones can be read.
     static func locksAgain(picks: Data, snapshot: AppSnapshot, now: Date, timeZone: TimeZone) -> Bool {
-        var changed = snapshot
-        changed.device?.appSelection = picks
-        if changed.deviceMarkers.lastLock?.reason == .appsUnreadable { changed.deviceMarkers.lastLock = nil }
-        guard let before = outcome(snapshot.settings, snapshot: snapshot, now: now, timeZone: timeZone),
-              let after = outcome(snapshot.settings, snapshot: changed, now: now, timeZone: timeZone) else { return false }
-        return !before.isLocked && after.isLocked
+        var after = snapshot
+        after.device?.appSelection = picks
+        if after.deviceMarkers.lastLock?.reason == .appsUnreadable { after.deviceMarkers.lastLock = nil }
+        return locksAgain(before: snapshot, after: after, now: now, timeZone: timeZone)
+    }
+
+    /// Whether `after` locks apps that `before` leaves open, at `now`.
+    private static func locksAgain(before: AppSnapshot, after: AppSnapshot, now: Date, timeZone: TimeZone) -> Bool {
+        guard let was = outcome(before.settings, snapshot: before, now: now, timeZone: timeZone),
+              let will = outcome(after.settings, snapshot: after, now: now, timeZone: timeZone) else { return false }
+        return !was.isLocked && will.isLocked
     }
 
     /// The lock decision for `settings` at `now`, or `nil` if it can't be

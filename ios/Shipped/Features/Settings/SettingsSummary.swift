@@ -18,10 +18,8 @@ enum SettingsSummary {
     /// The week in the locale's order, starting on its first weekday
     /// (`Calendar.firstWeekday`: 1 is Sunday, 2 is Monday).
     static func week(firstWeekday: Int) -> [Weekday] {
-        let mondayFirst = Weekday.allCases
-        // Weekday.allCases starts on Monday, which is Calendar's 2.
-        let start = ((firstWeekday - 2) % 7 + 7) % 7
-        return Array(mondayFirst[start...] + mondayFirst[..<start])
+        let first = Weekday(calendarWeekday: firstWeekday) ?? .monday
+        return Weekday.allCases.sorted { $0.days(after: first) < $1.days(after: first) }
     }
 
     static func days(_ days: Set<Weekday>, firstWeekday: Int) -> Days {
@@ -36,18 +34,12 @@ enum SettingsSummary {
         return .list(ordered)
     }
 
-    /// The index of a weekday in Calendar's symbol arrays, which start on
+    /// The weekday's name from one of Calendar's symbol arrays
+    /// (`shortStandaloneWeekdaySymbols` and the like), which start on
     /// Sunday.
-    static func symbolIndex(_ day: Weekday) -> Int {
-        switch day {
-        case .sunday: return 0
-        case .monday: return 1
-        case .tuesday: return 2
-        case .wednesday: return 3
-        case .thursday: return 4
-        case .friday: return 5
-        case .saturday: return 6
-        }
+    static func name(of day: Weekday, in symbols: [String]) -> String {
+        let index = day.days(after: .sunday)
+        return symbols.indices.contains(index) ? symbols[index] : ""
     }
 
     /// What this device's picks hold.
@@ -59,20 +51,23 @@ enum SettingsSummary {
         var isEmpty: Bool { apps == 0 && categories == 0 && websites == 0 }
     }
 
+    static func picks(in selection: FamilyActivitySelection) -> Picks {
+        Picks(apps: selection.applicationTokens.count, categories: selection.categoryTokens.count,
+              websites: selection.webDomainTokens.count)
+    }
+
     /// The picks in `DeviceSetup.appSelection` (a `FamilyActivitySelection`
     /// as JSON), or `nil` when there are none or they can't be read back.
     static func picks(_ selection: Data?) -> Picks? {
-        guard let selection = decodeSelection(selection) else { return nil }
-        return Picks(apps: selection.applicationTokens.count, categories: selection.categoryTokens.count,
-                     websites: selection.webDomainTokens.count)
+        decodeSelection(selection).map { picks(in: $0) }
     }
 
     static func decodeSelection(_ data: Data?) -> FamilyActivitySelection? {
         data.flatMap { try? JSONDecoder().decode(FamilyActivitySelection.self, from: $0) }
     }
 
-    static func encodeSelection(_ selection: FamilyActivitySelection) -> Data? {
-        try? JSONEncoder().encode(selection)
+    static func encodeSelection(_ selection: FamilyActivitySelection) throws -> Data {
+        try JSONEncoder().encode(selection)
     }
 
     /// Whether every repo counts, or some are switched off. The number of

@@ -19,6 +19,25 @@ extension AppModel {
         }
     }
 
+    /// Whether setting one setting to `value` locks apps that are open now
+    /// (`SettingsLockCheck`), so a page can say so before saving.
+    func settingLocksAgain<Value>(_ setting: WritableKeyPath<UserSettings, Stamped<Value>>,
+                                  to value: Value) -> Bool {
+        guard settings[keyPath: setting].value != value else { return false }
+        var changed = settings
+        changed[keyPath: setting].value = value
+        return SettingsLockCheck.locksAgain(from: settings, to: changed, snapshot: snapshot, now: now,
+                                            timeZone: timeZone)
+    }
+
+    /// Saves one setting, stamped now; does nothing if it is unchanged.
+    func setSetting<Value>(_ setting: WritableKeyPath<UserSettings, Stamped<Value>>, to value: Value) throws {
+        guard settings[keyPath: setting].value != value else { return }
+        try changeSettings { settings, now in
+            settings[keyPath: setting] = Stamped(value, changedAt: now)
+        }
+    }
+
     /// Changes this device's setup (the picked apps) the same way. Throws
     /// `NoDeviceSetup` if the device has none yet.
     func changeDevice(_ change: (inout DeviceSetup) -> Void) throws {

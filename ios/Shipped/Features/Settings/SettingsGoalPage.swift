@@ -6,10 +6,7 @@ import SharedKit
 /// ends: the number large, with a button either side to change it.
 struct SettingsGoalPage: View {
     @Environment(AppModel.self) private var model
-    @Environment(Router.self) private var router
     /// The goal being edited; `nil` until the page first appears.
-    /// Whether the last Done failed to save.
-    @State private var saveFailed = false
     @State private var draft: Int?
 
     var body: some View {
@@ -19,35 +16,13 @@ struct SettingsGoalPage: View {
                            comment: "Daily goal page: the headline."),
             lede: Text("Your apps open once you ship this many.", tableName: "Settings",
                        comment: "Daily goal page: the line under the headline."),
-            locksAgain: locksAgain(goal),
-            saveFailed: saveFailed,
+            locksAgain: model.settingLocksAgain(\.goal, to: goal),
             marker: "settings.page.goal",
-            done: { save(goal) }
+            done: { try model.setSetting(\.goal, to: goal) }
         ) {
             GoalStepper(goal: Binding(get: { goal }, set: { draft = $0 }))
         }
         .onAppear { draft = draft ?? model.goal }
-    }
-
-    private func locksAgain(_ goal: Int) -> Bool {
-        guard goal != model.goal else { return false }
-        var changed = model.settings
-        changed.goal.value = goal
-        return SettingsLockCheck.locksAgain(from: model.settings, to: changed, snapshot: model.snapshot,
-                                            now: model.now, timeZone: model.timeZone)
-    }
-
-    private func save(_ goal: Int) {
-        do {
-            if goal != model.goal {
-                try model.changeSettings { settings, now in
-                    settings.goal = Stamped(goal, changedAt: now)
-                }
-            }
-            router.dismiss()
-        } catch {
-            saveFailed = true
-        }
     }
 }
 

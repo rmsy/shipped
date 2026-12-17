@@ -27,11 +27,10 @@ struct SettingsPageLayout<Control: View>: View {
     /// Whether saving now locks apps that are open.
     var locksAgain = false
     var canSave = true
-    /// Whether the last Done failed to save; the page stays open.
-    var saveFailed = false
     /// The page's name, for UI tests: "settings.page.goal".
     let marker: String
-    let done: () -> Void
+    /// Saves the page; Done then closes it.
+    let done: () throws -> Void
     @ViewBuilder let control: Control
 
     var body: some View {
@@ -52,7 +51,7 @@ struct SettingsPageLayout<Control: View>: View {
                     }
                     Spacer(minLength: Spacing.xl)
                     control
-                    SettingsDoneButton(locksAgain: locksAgain, canSave: canSave, saveFailed: saveFailed, done: done)
+                    SettingsDoneButton(locksAgain: locksAgain, canSave: canSave, done: done)
                         .padding(.top, Spacing.xxl)
                 }
                 .padding(.horizontal, Spacing.screen)
@@ -66,13 +65,16 @@ struct SettingsPageLayout<Control: View>: View {
     }
 }
 
-/// Done, with the line that says saving locks the apps again above it,
-/// or that the last try didn't save.
+/// Done, with the line that says saving locks the apps again above it.
+/// It saves, then closes the page; if saving fails, the page stays open
+/// and a line says so.
 struct SettingsDoneButton: View {
     let locksAgain: Bool
     var canSave = true
-    var saveFailed = false
-    let done: () -> Void
+    let done: () throws -> Void
+
+    @Environment(Router.self) private var router
+    @State private var saveFailed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.m) {
@@ -98,7 +100,14 @@ struct SettingsDoneButton: View {
                     .accessibilityIdentifier("settings.saveFailed")
                     .transition(.opacity)
             }
-            Button(action: done) {
+            Button {
+                do {
+                    try done()
+                    router.dismiss()
+                } catch {
+                    saveFailed = true
+                }
+            } label: {
                 Text("Done", tableName: "Settings", comment: "Settings: the button that saves a page.")
             }
             .buttonStyle(.shippedPrimary)
