@@ -275,6 +275,9 @@
     "Payment problem" : {
       "comment" : "Settings: the Subscription row's value when a renewal payment failed."
     },
+    "Pick at least one app." : {
+      "comment" : "Locked apps page: in place of Done, while nothing is picked."
+    },
     "Saving locks your apps again." : {
       "comment" : "Settings: above Done, when the change locks apps that are open now."
     },

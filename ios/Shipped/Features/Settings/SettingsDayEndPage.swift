@@ -69,8 +69,8 @@ private struct DayEndWheel: View {
     var body: some View {
         let index = options.firstIndex(of: minutes) ?? 0
         VStack(alignment: .leading, spacing: Spacing.xs) {
-            neighbour(index - 2, opacity: 0.15)
-            neighbour(index - 1, opacity: 0.3)
+            neighbour(index - 2, far: true)
+            neighbour(index - 1, far: false)
             SettingsText.numeral(time(minutes))
                 .shippedFont(.numeral)
                 .foregroundStyle(.brandText)
@@ -78,8 +78,8 @@ private struct DayEndWheel: View {
                 .minimumScaleFactor(0.4)
                 .contentTransition(.numericText())
                 .accessibilityHidden(true)
-            neighbour(index + 1, opacity: 0.3)
-            neighbour(index + 2, opacity: 0.15)
+            neighbour(index + 1, far: false)
+            neighbour(index + 2, far: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
@@ -110,17 +110,17 @@ private struct DayEndWheel: View {
         .accessibilityIdentifier("settings.dayEnd.value")
     }
 
-    /// A time near the chosen one, faded; tapping it chooses it. Wraps
-    /// around midnight.
-    private func neighbour(_ index: Int, opacity: Double) -> some View {
+    /// A time near the chosen one, quieter and smaller the further it is;
+    /// tapping it chooses it. Wraps around midnight. Secondary text rather
+    /// than faded primary, so the times keep their contrast.
+    private func neighbour(_ index: Int, far: Bool) -> some View {
         let option = options[wrapped(index)]
         return Button {
             minutes = option
         } label: {
             Text(verbatim: time(option))
-                .shippedFont(.title)
-                .foregroundStyle(.textPrimary)
-                .opacity(opacity)
+                .shippedFont(far ? .title3 : .title)
+                .foregroundStyle(.textSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .frame(maxWidth: .infinity, minHeight: Size.minimumHitTarget, alignment: .leading)

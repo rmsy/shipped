@@ -34,10 +34,13 @@ changed on another device shows at once.
   The week follows the locale's first weekday, and so do the row's
   "Mon to Fri" and lists.
 - **Day ends** offers every half hour, and the saved time if it falls
-  between them. VoiceOver adjusts it with a swipe.
+  between them. VoiceOver adjusts it with a swipe. The times either side
+  are secondary text, not faded, so they pass the contrast audit.
 - **Locked apps** is Apple's `FamilyActivityPicker` with this device's
-  picks; Done waits until something is picked, since no picks would lock
-  nothing.
+  picks. While nothing is picked, "Pick at least one app." stands in for
+  Done (a dimmed button fails the contrast audit), since no picks would
+  lock nothing. The picker's own unlabelled elements are exempt from the
+  audit (#295).
 - **What counts** shows "All repos" or "Some repos" until the model carries
   the repo list, which "12 of 14 repos" needs. "Some repos" means some org,
   account or repo is switched off, even if every repo was switched back on
