@@ -145,3 +145,40 @@ final class Router {
         )
     }
 }
+
+extension AppTab {
+    /// The tab a widget's link opens (`WidgetLink`), or `nil` for a link
+    /// Shipped doesn't know. Case and anything after the host are ignored.
+    init?(link url: URL) {
+        func matches(_ link: URL?) -> Bool {
+            guard let link, let host = url.host()?.lowercased() else { return false }
+            return link.scheme?.lowercased() == url.scheme?.lowercased() && link.host()?.lowercased() == host
+        }
+        if matches(WidgetLink.today) {
+            self = .today
+        } else if matches(WidgetLink.history) {
+            self = .history
+        } else {
+            return nil
+        }
+    }
+}
+
+extension Router {
+    /// Opens the tab a widget's `url` names, at its root, closing everything
+    /// presented over the tabs, but only while the tabs show: onboarding,
+    /// the second-device flow and a problem screen stay as they are.
+    ///
+    /// The recap and "Streak ended" play by themselves once, often in the
+    /// same moment the tap brings Shipped forward; closing them would lose
+    /// them for the day. So either stays, with the tab changed under it,
+    /// and only what was opened over it closes.
+    func open(_ url: URL, screen: FirstScreen, problem: Problem?) {
+        guard screen == .tabs, problem == nil, let linked = AppTab(link: url) else { return }
+        layers = layers.prefix(1).filter { Self.playOnce.contains($0.route) }
+        paths[linked] = []
+        tab = linked
+    }
+
+    private static let playOnce: Set<Route> = [.recap, .streakEnded]
+}

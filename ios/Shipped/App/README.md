@@ -37,6 +37,13 @@ lines in `SceneRegistry.swift`.
   one with `@Environment(Router.self)` and `router.show(.settings)`, and
   closes it with `router.dismiss()`; the route decides whether it is pushed,
   a sheet or full screen, and `RouteScreen` maps it to the feature's view.
+- **Links.** A widget opens `shipped://today` or `shipped://history`
+  (SharedKit's `WidgetLink`; `AppTab(link:)` reads them). `RootView` hands
+  it to `router.open(_:screen:problem:)`, which closes everything presented
+  over the tabs and shows that tab at its root. The recap and "Streak ended"
+  stay, since they play by themselves only once, often as the tap brings
+  Shipped forward. While onboarding, the second-device flow or a problem
+  screen shows, a link does nothing.
 - **The recap**: see
   [Features/Recap/README.md](../Features/Recap/README.md).
 - **Fixtures** (`Shipped/App/Fixtures/`, debug builds only): named data for
