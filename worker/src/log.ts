@@ -5,9 +5,15 @@
  * The answer holds the counted commits of the presented accounts from the
  * last 7 days, in the contract's form (`logResponseSchema`), and the accounts
  * whose keys were valid. With `since`, only rows written or changed at or
- * after it: the device passes back the last answer's `asOf`. Times are whole
- * seconds, so a row written in the same second as `asOf` is sent again next
- * time rather than missed; the device's merge makes that harmless.
+ * after it: the device passes back the last answer's `asOf`.
+ *
+ * `asOf` is LOG_OVERLAP_SECONDS before the answer. A writer stamps
+ * `written_at` from its own clock, which can be behind the moment its row
+ * is committed (a Worker's clock moves only at I/O, and the webhook asks
+ * GitHub things before it writes), so a row stamped just before this answer
+ * may not be visible to it yet. The overlap makes the next catch-up ask for
+ * it again; the rows sent twice are harmless, because the device's merge of
+ * a commit is idempotent.
  *
  * The shield's button calls this from an extension with about 6 MB of
  * memory, so the answer stays small: one entry per commit, no messages,
@@ -33,6 +39,9 @@ import {
 } from "./devices";
 import type { Env } from "./env";
 import { hashLinkKey } from "./link-keys";
+
+/** How far each `asOf` reaches back, so a row committed late is not missed. */
+export const LOG_OVERLAP_SECONDS = 5 * 60;
 
 /** How far back the log reaches. */
 export const LOG_DAYS = 7;
@@ -72,12 +81,13 @@ log.get("/", async (c) => {
     return contractError(c, "badLinkKey", "no valid link key");
   }
 
-  const asOf = unixNow();
+  const now = unixNow();
   const commits = await readLog(c.env.DB, {
     accountIds: accounts.map((a) => a.id),
     since: query.data.since,
-    now: asOf,
+    now,
   });
+  const asOf = Math.max(0, now - LOG_OVERLAP_SECONDS);
 
   const response: LogResponse = {
     v: LOG_RESPONSE_VERSION,

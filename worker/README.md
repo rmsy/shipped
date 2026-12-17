@@ -73,6 +73,9 @@ Keychain brought it.
   and one whose account needs reconnecting with `needsReconnect`; the others
   still link. If another device ID held the same push token (the app was
   reinstalled), that device is removed.
+- **No good key, no change but unlinking.** A registration in which every key
+  is refused only clears the device's links: it adds no device and takes no
+  push token from another.
 - **State** (`PUT /device/state`) needs a link key of an account the device is
   linked to, and answers `notFound` for a device that never registered.
 - **Rate limits** use Cloudflare's rate limiting bindings (`REGISTER_RATE_LIMIT`
@@ -88,8 +91,10 @@ messages. A commit is in it if it arrived or landed in the last 7 days. Rows
 for the same commit and several accounts are merged as the contract merges
 commits: earliest times, highest weight, every account, and its co-authors.
 With `since`, only rows written at or after it are sent; the device passes the
-last answer's `asOf`, and a row written in that same second is sent again
-rather than missed.
+last answer's `asOf`. `asOf` is 5 minutes before the answer, because a writer
+stamps `written_at` before its row is committed and visible: the overlap makes
+the next catch-up ask for such a row again, and the device's merge makes the
+repeats harmless.
 
 The shield's button calls it from an extension with about 6 MB of memory. With
 7 days of heavy use (500 commits, long repo and branch names) the answer is
