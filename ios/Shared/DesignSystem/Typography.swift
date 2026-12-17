@@ -7,30 +7,31 @@
 // whole: where a word is wider than the space it has, the text shrinks
 // until that word fits, instead of breaking inside it. Numbers in the
 // tightly tracked numeral styles are set with `Text(trackedNumber:)`, which
-// keeps their last digit whole.
+// keeps their last digit whole. In SharedKit, so the widgets set their type
+// from the same styles as the app.
 import SwiftUI
 import UIKit
 
 // Weight and RelativeStyle are our own small enums, not Font.Weight and
 // Font.TextStyle, so a style is Hashable and Sendable and maps to UIKit for
 // the layout tests.
-struct ShippedTextStyle: Hashable, Sendable {
-    let name: String
+public struct ShippedTextStyle: Hashable, Sendable {
+    public let name: String
     /// Point size at the default text size (Large).
-    let size: CGFloat
-    let weight: Weight
+    public let size: CGFloat
+    public let weight: Weight
     /// Letter spacing in ems, as the boards write it (-0.07em).
-    let trackingEm: CGFloat
+    public let trackingEm: CGFloat
     /// The system style whose scaling it follows.
-    let relativeTo: RelativeStyle
+    public let relativeTo: RelativeStyle
     /// The largest it grows to; nil for no limit.
-    let maximumSize: CGFloat?
+    public let maximumSize: CGFloat?
     /// Whether the text shrinks to keep a long word whole rather than break
     /// it. On for the title styles, whose words are widest at the largest
     /// sizes; smaller text wraps as usual.
-    var keepsWordsWhole = false
+    public internal(set) var keepsWordsWhole = false
 
-    enum Weight: Hashable, Sendable {
+    public enum Weight: Hashable, Sendable {
         case medium, semibold, bold, heavy
 
         var font: Font.Weight {
@@ -52,7 +53,7 @@ struct ShippedTextStyle: Hashable, Sendable {
         }
     }
 
-    enum RelativeStyle: Hashable, Sendable {
+    public enum RelativeStyle: Hashable, Sendable {
         case largeTitle, title, title2, title3, headline, body, callout, subheadline, footnote, caption
 
         var font: Font.TextStyle {
@@ -88,7 +89,7 @@ struct ShippedTextStyle: Hashable, Sendable {
 
     /// The point size at a given content size, as `@ScaledMetric` would
     /// give it, capped at `maximumSize`. Tests use it to check layouts.
-    func pointSize(at category: UIContentSizeCategory) -> CGFloat {
+    public func pointSize(at category: UIContentSizeCategory) -> CGFloat {
         let traits = UITraitCollection(preferredContentSizeCategory: category)
         let scaled = UIFontMetrics(forTextStyle: relativeTo.uiKit).scaledValue(for: size, compatibleWith: traits)
         return capped(scaled)
@@ -100,115 +101,125 @@ struct ShippedTextStyle: Hashable, Sendable {
     }
 
     /// The letter spacing in points at a point size.
-    func tracking(at pointSize: CGFloat) -> CGFloat {
+    public func tracking(at pointSize: CGFloat) -> CGFloat {
         pointSize * trackingEm
     }
 
     /// The matching UIKit font, for measuring.
-    func uiFont(at category: UIContentSizeCategory) -> UIFont {
+    public func uiFont(at category: UIContentSizeCategory) -> UIFont {
         UIFont.systemFont(ofSize: pointSize(at: category), weight: weight.uiKit)
+    }
+
+    /// The same style drawn at another size at the default text size, for
+    /// the one place a board draws it larger (medium Today's 84-point
+    /// number). Everything else, its cap included, stays as it is.
+    public func sized(_ size: CGFloat) -> ShippedTextStyle {
+        ShippedTextStyle(
+            name: name, size: size, weight: weight, trackingEm: trackingEm,
+            relativeTo: relativeTo, maximumSize: maximumSize, keepsWordsWhole: keepsWordsWhole
+        )
     }
 }
 
 extension ShippedTextStyle {
     /// The big count on Today and the share art ("3", "30"). 150 pt heavy.
     /// Set its number with `Text(trackedNumber:)`, as for `numeral` and `stat`.
-    static let display = ShippedTextStyle(
+    public static let display = ShippedTextStyle(
         name: "display", size: 150, weight: .heavy, trackingEm: -0.07,
         relativeTo: .largeTitle, maximumSize: 190
     )
     /// The number in a widget or on the year art ("3", "1,482"). 76 pt.
-    static let numeral = ShippedTextStyle(
+    public static let numeral = ShippedTextStyle(
         name: "numeral", size: 76, weight: .heavy, trackingEm: -0.06,
         relativeTo: .largeTitle, maximumSize: 110
     )
     /// A stat on You ("13 days in a row"), the count on History. 54 pt.
-    static let stat = ShippedTextStyle(
+    public static let stat = ShippedTextStyle(
         name: "stat", size: 54, weight: .heavy, trackingEm: -0.05,
         relativeTo: .largeTitle, maximumSize: 90
     )
     /// A page's headline ("Need a minute?", "Yesterday didn't count."). 44 pt.
-    static let headline = ShippedTextStyle(
+    public static let headline = ShippedTextStyle(
         name: "headline", size: 44, weight: .heavy, trackingEm: -0.035,
         relativeTo: .largeTitle, maximumSize: nil, keepsWordsWhole: true
     )
     /// A screen's title ("Settings", "GitHub accounts"). 40 pt.
-    static let screenTitle = ShippedTextStyle(
+    public static let screenTitle = ShippedTextStyle(
         name: "screenTitle", size: 40, weight: .heavy, trackingEm: -0.035,
         relativeTo: .largeTitle, maximumSize: nil, keepsWordsWhole: true
     )
     /// Today's line under the count ("Go ship!", "Well done!"). 34 pt.
-    static let title = ShippedTextStyle(
+    public static let title = ShippedTextStyle(
         name: "title", size: 34, weight: .heavy, trackingEm: -0.02,
         relativeTo: .title, maximumSize: nil, keepsWordsWhole: true
     )
     /// The shield's line ("2 more commits"). 30 pt.
-    static let title2 = ShippedTextStyle(
+    public static let title2 = ShippedTextStyle(
         name: "title2", size: 30, weight: .heavy, trackingEm: -0.02,
         relativeTo: .title2, maximumSize: nil, keepsWordsWhole: true
     )
     /// A large row's title (an account, "Repos"), the share art's line. 26 pt.
-    static let title3 = ShippedTextStyle(
+    public static let title3 = ShippedTextStyle(
         name: "title3", size: 26, weight: .heavy, trackingEm: -0.02,
         relativeTo: .title3, maximumSize: nil, keepsWordsWhole: true
     )
     /// "of 5 commits" beside the big count. 24 pt.
-    static let countUnit = ShippedTextStyle(
+    public static let countUnit = ShippedTextStyle(
         name: "countUnit", size: 24, weight: .heavy, trackingEm: 0,
         relativeTo: .title3, maximumSize: nil
     )
     /// The streak number beside its flame, a card's title. 20 pt.
-    static let emphasis = ShippedTextStyle(
+    public static let emphasis = ShippedTextStyle(
         name: "emphasis", size: 20, weight: .heavy, trackingEm: 0,
         relativeTo: .headline, maximumSize: nil
     )
     /// Body copy under a headline. 19 pt medium.
-    static let lede = ShippedTextStyle(
+    public static let lede = ShippedTextStyle(
         name: "lede", size: 19, weight: .medium, trackingEm: 0,
         relativeTo: .body, maximumSize: nil
     )
     /// A row's label in a list ("Daily goal"). 19 pt bold.
-    static let rowLabel = ShippedTextStyle(
+    public static let rowLabel = ShippedTextStyle(
         name: "rowLabel", size: 19, weight: .bold, trackingEm: 0,
         relativeTo: .body, maximumSize: nil
     )
     /// A row's value ("5 commits"). 19 pt semibold.
-    static let rowValue = ShippedTextStyle(
+    public static let rowValue = ShippedTextStyle(
         name: "rowValue", size: 19, weight: .semibold, trackingEm: 0,
         relativeTo: .body, maximumSize: nil
     )
     /// The date or name at the top of a screen ("Thursday"). 17 pt bold.
-    static let eyebrow = ShippedTextStyle(
+    public static let eyebrow = ShippedTextStyle(
         name: "eyebrow", size: 17, weight: .bold, trackingEm: 0,
         relativeTo: .headline, maximumSize: nil
     )
     /// Button labels. 17 pt bold.
-    static let button = ShippedTextStyle(
+    public static let button = ShippedTextStyle(
         name: "button", size: 17, weight: .bold, trackingEm: 0,
         relativeTo: .body, maximumSize: nil
     )
     /// A card's or large row's second line. 16 pt.
-    static let detail = ShippedTextStyle(
+    public static let detail = ShippedTextStyle(
         name: "detail", size: 16, weight: .semibold, trackingEm: 0,
         relativeTo: .callout, maximumSize: nil
     )
     /// A card's message. 16 pt medium.
-    static let message = ShippedTextStyle(
+    public static let message = ShippedTextStyle(
         name: "message", size: 16, weight: .medium, trackingEm: 0,
         relativeTo: .callout, maximumSize: nil
     )
     /// Small print, section labels ("Advanced"). 15 pt.
-    static let footnote = ShippedTextStyle(
+    public static let footnote = ShippedTextStyle(
         name: "footnote", size: 15, weight: .bold, trackingEm: 0,
         relativeTo: .subheadline, maximumSize: nil
     )
     /// Widget and tab labels. 13 pt.
-    static let caption = ShippedTextStyle(
+    public static let caption = ShippedTextStyle(
         name: "caption", size: 13, weight: .heavy, trackingEm: 0,
         relativeTo: .footnote, maximumSize: nil
     )
 
-    static let all: [ShippedTextStyle] = [
+    public static let all: [ShippedTextStyle] = [
         display, numeral, stat, headline, screenTitle, title, title2, title3,
         countUnit, emphasis, lede, rowLabel, rowValue, eyebrow, button, detail,
         message, footnote, caption,
@@ -259,7 +270,7 @@ private struct ShippedFontModifier: ViewModifier {
 
 extension View {
     /// Sets one of the design system's text styles.
-    func shippedFont(_ style: ShippedTextStyle) -> some View {
+    public func shippedFont(_ style: ShippedTextStyle) -> some View {
         modifier(ShippedFontModifier(style: style))
     }
 }
@@ -272,7 +283,7 @@ extension Text {
     /// narrower than its ink, and SwiftUI cuts off the edge of the last digit
     /// (at the largest sizes, up to 13 points of it). Set the style on it as
     /// usual, with `shippedFont`.
-    init(trackedNumber value: String) {
+    public init(trackedNumber value: String) {
         guard let last = value.last else {
             self = Text(verbatim: value)
             return

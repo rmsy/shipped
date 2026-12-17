@@ -103,6 +103,13 @@ final class TypographyTests: XCTestCase {
         let names = ShippedTextStyle.all.map(\.name)
         XCTAssertEqual(Set(names).count, names.count)
     }
+
+    func testASizedStyleChangesOnlyItsSize() {
+        for style in ShippedTextStyle.all {
+            XCTAssertEqual(style.sized(style.size), style, style.name)
+            XCTAssertEqual(style.sized(style.size + 8).size, style.size + 8, style.name)
+        }
+    }
 }
 
 final class MotionTests: XCTestCase {

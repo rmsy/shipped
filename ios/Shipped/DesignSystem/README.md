@@ -13,9 +13,14 @@ font of their own. It follows the approved design reference and Apple's HIG.
   screen's background is `brandText`, which is darker in light mode. The
   flame's fire ramp (`ShippedColor.fire`, nine steps) and its glow
   (`fireGlow`) are the same in every appearance.
-- **Type, spacing, radii and motion** live in the app
-  (`Shipped/DesignSystem/Foundations/`): `.shippedFont(.display)`,
-  `Spacing.screen`, `Radius.card`, `.shippedAnimation(Motion.fill, value:)`.
+- **Type and radii** live in SharedKit too (`Shared/DesignSystem/`
+  `Typography.swift` and `Radius.swift`), so the widgets set their numbers
+  and round their corners as the app does: `.shippedFont(.display)`,
+  `Radius.card`. Where a board draws a style larger in one place (medium
+  Today's 84-point number), `ShippedTextStyle.numeral.sized(84)` keeps
+  everything but the size. **Spacing and motion** live in the app
+  (`Shipped/DesignSystem/Foundations/`): `Spacing.screen`,
+  `.shippedAnimation(Motion.fill, value:)`.
   Every text style scales with Dynamic Type, and every animation has its
   Reduce Motion alternative. The title styles (`headline`,
   `screenTitle`, `title`, `title2`, `title3`) keep their words whole: where

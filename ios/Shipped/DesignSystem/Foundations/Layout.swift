@@ -1,7 +1,7 @@
 // Layout.swift
-// Spacing, corner radii and sizes, read from the design reference's boards.
+// Spacing and sizes, read from the design reference's boards. Corner radii
+// are in SharedKit (`Radius`), so the widgets share them.
 import CoreGraphics
-import SharedKit
 
 /// The gaps the boards use, smallest first.
 enum Spacing {
@@ -23,20 +23,6 @@ enum Spacing {
     static let xl: CGFloat = 34
     /// Above a page's buttons.
     static let xxl: CGFloat = 44
-}
-
-enum Radius {
-    /// A History cell (42 points square).
-    static let historyCell: CGFloat = 11
-    /// The shield's icon tile (76 points square). SharedKit holds it, as
-    /// the shield draws it too.
-    static let iconTile: CGFloat = GridMark.tileCornerRadius
-    /// The share art's card.
-    static let artwork: CGFloat = 22
-    /// Cards on Today, widgets.
-    static let card: CGFloat = 24
-    /// Buttons: half their 56-point height, so a capsule.
-    static let button: CGFloat = 28
 }
 
 enum Size {

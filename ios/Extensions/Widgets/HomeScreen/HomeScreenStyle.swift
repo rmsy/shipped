@@ -112,27 +112,25 @@ private struct Appearance: ViewModifier {
     }
 }
 
-/// The big number of a widget: the design system's `numeral` style (76
-/// points, heavy, tracked in), which lives in the app, where the widgets
-/// can't reach it. It scales with Dynamic Type up to the same cap, takes
-/// the height left under what's above it, sits at its foot, and shrinks to
-/// fit there.
+/// The big number of a widget, in the design system's `numeral` style, or
+/// that style at another size where the board draws it larger. It scales
+/// with Dynamic Type up to the style's cap, takes the height left under
+/// what's above it, sits at its foot, and shrinks to fit there.
 struct HomeScreenNumeral: View {
     let value: Int
     let color: Color
-    @ScaledMetric private var size: CGFloat
+    let style: ShippedTextStyle
+    @Environment(\.locale) private var locale
 
-    init(_ value: Int, color: Color, size: CGFloat = 76) {
+    init(_ value: Int, color: Color, size: CGFloat = ShippedTextStyle.numeral.size) {
         self.value = value
         self.color = color
-        _size = ScaledMetric(wrappedValue: size, relativeTo: .largeTitle)
+        style = ShippedTextStyle.numeral.sized(size)
     }
 
     var body: some View {
-        let points = min(size, 110)
-        Text(value, format: .number)
-            .font(.system(size: points, weight: .heavy))
-            .tracking(-0.06 * points)
+        Text(trackedNumber: value.formatted(.number.locale(locale)))
+            .shippedFont(style)
             .foregroundStyle(color)
             .lineLimit(1)
             .minimumScaleFactor(0.3)
@@ -156,7 +154,7 @@ struct HomeScreenHeader: View {
         HStack(spacing: 7) {
             if markLeads { mark }
             title
-                .font(.footnote.weight(.heavy))
+                .shippedFont(.caption)
                 .foregroundStyle(isQuiet ? colors.secondary : colors.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)

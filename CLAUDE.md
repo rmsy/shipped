@@ -153,8 +153,8 @@ bundle exec fastlane beta   # TestFlight
   request bodies). Never trust unvalidated JSON.
 - Swift: iOS 18 minimum, SwiftUI for all UI, `Codable` models in the Shared module.
   No force-unwraps in production code paths.
-- UI: screens draw only with the design system (colours from SharedKit's
-  `ShippedColor`, type, spacing, motion and shared parts from
+- UI: screens draw only with the design system (colours, type and radii from
+  SharedKit's `ios/Shared/DesignSystem/`, spacing, motion and shared parts from
   `ios/Shipped/DesignSystem/`); never a hex value, font size or button of their own.
   See `ios/Shipped/DesignSystem/README.md`.
 - Tests: Vitest for worker, XCTest for iOS. Every new pure function ships with unit
