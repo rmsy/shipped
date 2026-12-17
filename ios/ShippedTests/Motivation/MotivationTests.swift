@@ -244,6 +244,7 @@ final class MotivationPickerTests: XCTestCase {
             goal: 5,
             isGoalMet: isGoalMet,
             streak: 12,
+            isTodayInStreak: isGoalMet,
             isLongestStreak: false,
             trend: nil,
             isSustainedRun: false,
@@ -330,6 +331,40 @@ final class MotivationMomentTests: XCTestCase {
         XCTAssertNotNil(moment.trend)
     }
 
+    func testTheStreakIsTheModels() throws {
+        let store = FakeStore(.goalMet, timeZone: zone)
+        let model = AppModel(source: store)
+        let met = try moment(model)
+        XCTAssertEqual(met.streak, model.streak)
+        XCTAssertEqual(met.streak, 10)
+        XCTAssertTrue(met.isTodayInStreak)
+    }
+
+    /// An ended subscription stops today adding to the streak, so the line
+    /// says the header's 9, not 10, and today reaches no milestone.
+    func testAnEndedSubscriptionKeepsTodayOutOfTheStreak() throws {
+        let now = Fixture.now(in: zone)
+        var snapshot = Fixture.goalMet.snapshot(now: now, timeZone: zone)
+        snapshot.subscription?.status = .expired
+        let model = AppModel(source: FakeStore(snapshot, now: now, timeZone: zone))
+        XCTAssertEqual(model.subscription?.status, .expired)
+        XCTAssertEqual(model.isGoalMet, true)
+        let lapsed = try moment(model)
+        XCTAssertEqual(lapsed.streak, model.streak)
+        XCTAssertEqual(lapsed.streak, 9)
+        XCTAssertTrue(lapsed.isGoalMet)
+        XCTAssertFalse(lapsed.isTodayInStreak)
+        XCTAssertEqual(lapsed.values.streak, 9, "the words say the same")
+    }
+
+    func testAMilestoneIsReachedOnlyOnADayInTheStreak() throws {
+        var moment = try MotivationPickerTests.moment(count: 5, isGoalMet: true)
+        moment.streak = 7
+        XCTAssertEqual(moment.milestone, 7)
+        moment.isTodayInStreak = false
+        XCTAssertNil(moment.milestone, "yesterday's milestone, not today's")
+    }
+
     func testTheTopRepoNeedsTwoReposAndOneAhead() throws {
         XCTAssertEqual(try moment(.twoAccounts).topRepo, "mona/hello-world")
     }
@@ -347,16 +382,15 @@ final class MotivationMomentTests: XCTestCase {
     }
 
     private func moment(_ fixture: Fixture) throws -> MotivationMoment {
-        let now = Fixture.now(in: zone)
-        let snapshot = fixture.snapshot(now: now, timeZone: zone)
-        let settings = snapshot.settings
-        let interval = try DayBoundary.day(containing: now, dayEnd: settings.dayEnd.value, timeZone: zone)
-        let today = try XCTUnwrap(snapshot.days.last { $0.day == interval.day })
-        let count = try DayProgress.counted(today, settings: settings, timeZone: zone)
-        return MotivationMoment.make(
-            interval: interval, now: now, timeZone: zone, count: count, goal: settings.goal.value,
-            isGoalMet: count >= settings.goal.value, days: snapshot.days, settings: settings,
-            endedSeen: snapshot.syncedMarkers.streakEndedSeen.value
+        try moment(AppModel(source: FakeStore(fixture, timeZone: zone)))
+    }
+
+    /// The moment as Today's lines make it from `model`.
+    private func moment(_ model: AppModel) throws -> MotivationMoment {
+        MotivationMoment.make(
+            interval: try XCTUnwrap(model.todayInterval), now: model.now, timeZone: model.timeZone,
+            count: try XCTUnwrap(model.todayCount), goal: model.goal, isGoalMet: try XCTUnwrap(model.isGoalMet),
+            days: model.days, settings: model.settings, streaks: try XCTUnwrap(model.streaks)
         )
     }
 }
@@ -386,10 +420,12 @@ final class MotivationStreakTests: XCTestCase {
             return DayRecord(day: day, close: DayClose(goal: goal, counted: met ? goal : 0, kind: .counting,
                                                        closedAt: start))
         }
+        let streaks = Streaks.summary(days: days, today: today, todayMet: true,
+                                      countingDays: settings.countingDays.value, endedSeen: nil)
         return MotivationMoment.make(
             interval: DayInterval(day: today, start: start, end: start.addingTimeInterval(86_400)),
             now: start.addingTimeInterval(14 * 3600), timeZone: zone, count: goal, goal: goal, isGoalMet: true,
-            days: days + [DayRecord(day: today)], settings: settings, endedSeen: nil
+            days: days + [DayRecord(day: today)], settings: settings, streaks: streaks
         )
     }
 }

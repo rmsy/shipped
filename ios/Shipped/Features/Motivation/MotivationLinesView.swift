@@ -5,7 +5,7 @@ import SharedKit
 /// Today's two lines under the count, as they sit on the fill: the first
 /// line the picker chooses for the moment, and under it a line or a quote.
 /// Today passes its count, goal and whether the goal is met; the rest of
-/// the moment comes from the model.
+/// the moment, the streak included, comes from the model.
 struct MotivationLinesView: View {
     let count: Int
     let goal: Int
@@ -13,23 +13,27 @@ struct MotivationLinesView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let moment = model.todayInterval.map { interval in
-            MotivationMoment.make(
-                interval: interval,
-                now: model.now,
-                timeZone: model.timeZone,
-                count: count,
-                goal: goal,
-                isGoalMet: isGoalMet,
-                days: model.days,
-                settings: model.settings,
-                endedSeen: model.syncedMarkers.streakEndedSeen.value
-            )
-        }
+        let moment = makeMoment()
         MotivationLinesContent(
             lines: moment.map { MotivationPicker.lines(for: $0, approved: .current) }
                 ?? MotivationPicker.board(count: count, goal: goal, isGoalMet: isGoalMet),
             values: moment?.values ?? MotivationValues(remaining: max(goal - count, 0), streak: 0)
+        )
+    }
+
+    /// The moment, once the model knows today and its streaks.
+    private func makeMoment() -> MotivationMoment? {
+        guard let interval = model.todayInterval, let streaks = model.streaks else { return nil }
+        return MotivationMoment.make(
+            interval: interval,
+            now: model.now,
+            timeZone: model.timeZone,
+            count: count,
+            goal: goal,
+            isGoalMet: isGoalMet,
+            days: model.days,
+            settings: model.settings,
+            streaks: streaks
         )
     }
 }
