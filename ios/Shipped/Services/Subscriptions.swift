@@ -417,7 +417,7 @@ final class RevenueCatBackend: PurchaseBackend {
         return SubscriptionMapping.state(facts, checkedAt: checkedAt)
     }
 
-    private static func period(_ period: SubscriptionPeriod) -> PlanPeriod {
+    private static func period(_ period: RevenueCat.SubscriptionPeriod) -> PlanPeriod {
         let unit: PlanPeriod.Unit
         switch period.unit {
         case .day: unit = .day
@@ -477,7 +477,7 @@ final class StoreKitBackend: PurchaseBackend {
         let result: StoreKit.Product.PurchaseResult
         do {
             result = try await product.purchase()
-        } catch StoreKitError.userCancelled {
+        } catch StoreKit.StoreKitError.userCancelled {
             return .cancelled
         }
         switch result {
@@ -503,7 +503,7 @@ final class StoreKitBackend: PurchaseBackend {
     func restore() async throws -> SubscriptionState {
         do {
             try await AppStore.sync()
-        } catch StoreKitError.userCancelled {
+        } catch StoreKit.StoreKitError.userCancelled {
             throw PurchaseError.cancelled
         }
         return try await state(checkedAt: Date())
