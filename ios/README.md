@@ -167,6 +167,8 @@ Each part documents itself in a `README.md` in its own folder.
   is saved, and the warning before one that locks apps again.
 - [Notifications](Shipped/Features/Notifications/README.md): the style,
   this device's switch, asking iOS, and the note when they're off there.
+- [Help and feedback](Shipped/Features/Help/README.md): what a feedback
+  email carries, and what it never does.
 - [Lines on Today](Shipped/Features/Motivation/README.md): the picker, its
   lines and quotes, and which are approved.
 - [Emergency pass](Shared/Pass/README.md): the rules, ending it, and the

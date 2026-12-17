@@ -1,8 +1,41 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Address copied" : {
+      "comment" : "Help: the Copy address button after it copied."
+    },
+    "Copy address" : {
+      "comment" : "Help: copies the support email address."
+    },
+    "Copy and send" : {
+      "comment" : "Help: headline of the page that shows the support address and details to copy, when the phone has no mail account."
+    },
+    "Copy details" : {
+      "comment" : "Help: copies the details for a support email."
+    },
+    "Details copied" : {
+      "comment" : "Help: the Copy details button after it copied."
+    },
     "Help and feedback" : {
       "comment" : "Title of the Help and feedback screen."
+    },
+    "Paste them into any email." : {
+      "comment" : "Help: the line under 'Copy and send', about the support address and details."
+    },
+    "Send feedback" : {
+      "comment" : "Help: the row that writes an email to support."
+    },
+    "Shipped feedback" : {
+      "comment" : "Help: the subject of a feedback email."
+    },
+    "Shipped translation (%@)" : {
+      "comment" : "Help: the subject of an email suggesting a better translation, with the locale, as 'Shipped translation (de_DE)'."
+    },
+    "Suggest a better translation" : {
+      "comment" : "Help: the row that writes an email suggesting a better translation. Shown only when the app isn't in English."
+    },
+    "Support page" : {
+      "comment" : "Help: the row that opens the support web page."
     }
   },
   "version" : "1.0"
