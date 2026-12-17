@@ -17,9 +17,25 @@ migrations_dir = "migrations"
 APNS_KEY_ID = "NFV939798U"                             # 10-char Key ID from App Store Connect
 APNS_TEAM_ID = "N6KVBQWA3D"                            # Apple Developer Team ID
 APNS_BUNDLE_ID = "me.isaacmoore.shipped"               # apns-topic
-APNS_HOST = "https://api.sandbox.push.apple.com"       # dev builds; flip to https://api.push.apple.com for TestFlight/App Store
 GITHUB_CLIENT_ID = "Iv23liGtPWzDQTOgokpo"              # GitHub App OAuth client id (public)
 FIREBASE_PROJECT_NUMBER = "506893557874"               # Firebase project number (public; App Check iss/aud claim)
+
+# Each device's pushes go to Apple's production or sandbox host by the
+# environment it registered with, so there is no APNs host setting.
+
+# Per-device rate limits (src/devices.ts, src/log.ts). A namespace ID is any
+# number unique within the Cloudflare account; nothing has to be created first.
+# A limited caller is told to retry after 60 s (RATE_LIMIT_RETRY_AFTER in
+# src/devices.ts): change both together.
+[[ratelimits]]
+name = "REGISTER_RATE_LIMIT"
+namespace_id = "9001"
+simple = { limit = 10, period = 60 }
+
+[[ratelimits]]
+name = "LOG_RATE_LIMIT"
+namespace_id = "9002"
+simple = { limit = 30, period = 60 }
 
 # Secrets set via `wrangler secret put` (values NOT committed):
 #   GITHUB_WEBHOOK_SECRET  — HMAC-SHA256 key for verifying webhook signatures

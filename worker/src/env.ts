@@ -34,11 +34,11 @@ export interface Env {
   /** APNs topic / app bundle id, e.g. `me.isaacmoore.shipped`. */
   readonly APNS_BUNDLE_ID: string;
 
-  /**
-   * Override APNs endpoint host (without trailing slash). Defaults to
-   * `https://api.push.apple.com`. Tests inject a stub here.
-   */
-  readonly APNS_HOST?: string;
+  /** Limits `POST /device/register` per device ID (wrangler.toml). */
+  readonly REGISTER_RATE_LIMIT: RateLimit;
+
+  /** Limits `GET /log` per set of link keys (wrangler.toml). */
+  readonly LOG_RATE_LIMIT: RateLimit;
 
   /** Firebase project number (not project id). Used as `iss`/`aud` claim
    *  values when verifying App Check JWTs. Public identifier; safe to commit. */
