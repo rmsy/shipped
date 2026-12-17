@@ -44,9 +44,17 @@ enum SceneRegistry {
         },
 
         // Settings and its pages
-        SceneEntry("settings", ticket: 118, fixtures: [.threeOfFive, .twoAccounts]) { SettingsScreen() },
-        SceneEntry("settingsGoal", ticket: 118, fixtures: [.threeOfFive]) { SettingsPageScreen(page: .goal) },
-        SceneEntry("settingsDays", ticket: 118, fixtures: [.threeOfFive]) { SettingsPageScreen(page: .days) },
+        SceneEntry("settings", ticket: 118, fixtures: [.threeOfFive, .twoAccounts, .passRunning, .subscriptionEnded]) {
+            SettingsScreen()
+        },
+        SceneEntry("settingsICloudOff", ticket: 118, fixtures: [.threeOfFive]) {
+            SettingsScreen().environment(\.settingsICloudNote, .off)
+        },
+        SceneEntry("settingsICloudFull", ticket: 118, fixtures: [.threeOfFive]) {
+            SettingsScreen().environment(\.settingsICloudNote, .full)
+        },
+        SceneEntry("settingsGoal", ticket: 118, fixtures: [.threeOfFive, .goalMet]) { SettingsPageScreen(page: .goal) },
+        SceneEntry("settingsDays", ticket: 118, fixtures: [.threeOfFive, .dayOff]) { SettingsPageScreen(page: .days) },
         SceneEntry("settingsDayEnd", ticket: 118, fixtures: [.threeOfFive]) { SettingsPageScreen(page: .dayEnd) },
         SceneEntry("settingsLockedApps", ticket: 118, fixtures: [.threeOfFive]) {
             SettingsPageScreen(page: .lockedApps)

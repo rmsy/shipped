@@ -1,0 +1,46 @@
+# Settings
+
+Paths are from `ios/`.
+
+Settings (#118) lists the goal, the days that count, the day end and the
+locked apps, which open Settings' own pages (`Route.settingsPage`), then
+GitHub accounts, What counts, Notifications, Emergency pass, Subscription
+and Help and feedback, which open their own features' screens through
+their routes. Each row shows a short current value (`SettingsSummary`,
+worded by `SettingsText`). The screen reads `AppModel`, so a setting
+changed on another device shows at once.
+
+- **Saving.** Each page edits a copy and saves it with Done; going back
+  leaves the setting as it was. Settings are saved with
+  `model.changeSettings`, which stamps each change with the source's clock
+  so the latest change wins across devices, and the picks with
+  `model.changeDevice` (`SettingsEdit.swift`). If something else changed the
+  settings since the model read them, the store refuses the stale copy;
+  the model reads them again and the change is applied once more on top.
+  The store runs the lock decision on every save (`LockEnforcer.run` with
+  `.settingsChanged`), so a change takes effect at once, today included,
+  and a new day end registers the day-end schedule again.
+- **The warning.** Before saving, a page asks `SettingsLockCheck` whether
+  the change locks apps that are open now (the goal raised past today's
+  count, today turned back on, a day end that moves "now" into a day whose
+  goal isn't met). It runs the lock's own `LockDecision` on the settings
+  before and after, and Done gets a line saying so.
+- **Days** keep at least one day on: the last one's button is disabled.
+  The week follows the locale's first weekday, and so do the row's
+  "Mon to Fri" and lists.
+- **Day ends** offers every half hour, and the saved time if it falls
+  between them. VoiceOver adjusts it with a swipe.
+- **Locked apps** is Apple's `FamilyActivityPicker` with this device's
+  picks; Done waits until something is picked, since no picks would lock
+  nothing.
+- **What counts** shows "All repos" or "Some repos" until the model carries
+  the repo list, which "12 of 14 repos" needs. **Subscription** shows how
+  the subscription stands ("Active"), since `SubscriptionState` doesn't
+  say which plan.
+- **The iCloud note** shows when the environment's `settingsICloudNote` is
+  `.off` or `.full`, with a button to iOS Settings. Nothing sets it until
+  iCloud sync (#105) reports its status; the scenes `settingsICloudOff` and
+  `settingsICloudFull` show it.
+
+Tests: `ShippedTests/Settings/` (row values and the lock check),
+`ShippedUITests/Settings/` (each page, the warning, the last day).

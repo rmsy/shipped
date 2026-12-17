@@ -1,27 +1,97 @@
 // SettingsPageScreen.swift
 import SwiftUI
+import SharedKit
 
 /// Settings' own pages: the daily goal, which days count, when the day
-/// ends, and the locked apps.
-///
-/// A stub until #118, which builds them to match the design reference.
+/// ends, and the locked apps. Each edits a copy and saves it with Done;
+/// going back leaves the setting as it was.
 struct SettingsPageScreen: View {
     let page: SettingsPage
 
     var body: some View {
-        ScreenStub(title: title, ticket: 118)
-    }
-
-    private var title: Text {
         switch page {
-        case .goal:
-            return Text("Daily goal", tableName: "Settings", comment: "Title of the daily goal page in Settings.")
-        case .days:
-            return Text("Days", tableName: "Settings", comment: "Title of the page in Settings for which days count.")
-        case .dayEnd:
-            return Text("Day ends", tableName: "Settings", comment: "Title of the page in Settings for when the day ends.")
-        case .lockedApps:
-            return Text("Locked apps", tableName: "Settings", comment: "Title of the locked apps page in Settings.")
+        case .goal: SettingsGoalPage()
+        case .days: SettingsDaysPage()
+        case .dayEnd: SettingsDayEndPage()
+        case .lockedApps: SettingsLockedAppsPage()
         }
+    }
+}
+
+/// A Settings page as the Days and Day ends boards draw it: a headline, a
+/// line under it, the control low on the page, then Done. When saving
+/// would lock the apps again, a line above Done says so first.
+struct SettingsPageLayout<Control: View>: View {
+    let headline: Text
+    var lede: Text?
+    /// Whether saving now locks apps that are open.
+    var locksAgain = false
+    var canSave = true
+    /// The page's name, for UI tests: "settings.page.goal".
+    let marker: String
+    let done: () -> Void
+    @ViewBuilder let control: Control
+
+    var body: some View {
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    headline
+                        .shippedFont(.headline)
+                        .foregroundStyle(.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    if let lede {
+                        lede
+                            .shippedFont(.lede)
+                            .foregroundStyle(.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, Spacing.s)
+                    }
+                    Spacer(minLength: Spacing.xl)
+                    control
+                    SettingsDoneButton(locksAgain: locksAgain, canSave: canSave, done: done)
+                        .padding(.top, Spacing.xxl)
+                }
+                .padding(.horizontal, Spacing.screen)
+                .padding(.vertical, Spacing.m)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .background(.canvas)
+        .testMarker(marker)
+    }
+}
+
+/// Done, with the line that says saving locks the apps again above it.
+struct SettingsDoneButton: View {
+    let locksAgain: Bool
+    var canSave = true
+    let done: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.m) {
+            if locksAgain {
+                Label {
+                    Text("Saving locks your apps again.", tableName: "Settings",
+                         comment: "Settings: above Done, when the change locks apps that are open now.")
+                } icon: {
+                    Image(systemName: "lock.fill")
+                }
+                .shippedFont(.message)
+                .foregroundStyle(.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("settings.locksAgain")
+                .transition(.opacity)
+            }
+            Button(action: done) {
+                Text("Done", tableName: "Settings", comment: "Settings: the button that saves a page.")
+            }
+            .buttonStyle(.shippedPrimary)
+            .disabled(!canSave)
+            .accessibilityIdentifier("settings.done")
+        }
+        .shippedAnimation(Motion.fade, value: locksAgain)
     }
 }

@@ -1,6 +1,208 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ to %@" : {
+      "comment" : "Settings: the Days row's value for days in a row, as 'Mon to Fri'."
+    },
+    "%lld accounts" : {
+      "comment" : "Settings: the GitHub accounts row's value, the number of linked accounts, as '2 accounts'.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld account"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld accounts"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld apps" : {
+      "comment" : "Settings: in the Locked apps row's value, the number of apps, as '7 apps'.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld app"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld apps"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld categories" : {
+      "comment" : "Settings: in the Locked apps row's value, the number of app categories, as '2 categories'.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld category"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld categories"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld commits" : {
+      "comment" : "Settings: the daily goal row's value, as '5 commits'.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld commit"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld commits"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld commits a day" : {
+      "comment" : "Daily goal page: under the number, the goal in words, as '5 commits a day'.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld commit a day"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld commits a day"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld days a week" : {
+      "comment" : "Days page: how many days count, as '5 days a week'.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld day a week"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld days a week"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld days off." : {
+      "comment" : "Days page: how many days are days off, as '2 days off.'",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld day off."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld days off."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld websites" : {
+      "comment" : "Settings: in the Locked apps row's value, the number of websites, as '3 websites'.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld website"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld websites"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "1 left" : {
+      "comment" : "Settings: the Emergency pass row's value when this week's pass is unused."
+    },
+    "Active" : {
+      "comment" : "Settings: the Subscription row's value while subscribed."
+    },
+    "All repos" : {
+      "comment" : "Settings: the What counts row's value when every repo counts."
+    },
+    "Big moments" : {
+      "comment" : "Settings: the Notifications row's value."
+    },
+    "Commits before this time count for the day before. Night owls, set it late." : {
+      "comment" : "Day ends page: the line under the headline."
+    },
     "Daily goal" : {
       "comment" : "Title of the daily goal page in Settings."
     },
@@ -10,11 +212,110 @@
     "Days" : {
       "comment" : "Title of the page in Settings for which days count."
     },
+    "Done" : {
+      "comment" : "Settings: the button that saves a page."
+    },
+    "Emergency pass" : {
+      "comment" : "Settings: the row that opens Emergency pass."
+    },
+    "Ended" : {
+      "comment" : "Settings: the Subscription row's value once it ended."
+    },
+    "Every commit" : {
+      "comment" : "Settings: the Notifications row's value."
+    },
+    "Every day" : {
+      "comment" : "Settings: the Days row's value when every day counts."
+    },
+    "Fewer commits" : {
+      "comment" : "Daily goal page: the minus button."
+    },
+    "Free trial" : {
+      "comment" : "Settings: the Subscription row's value during the trial."
+    },
+    "GitHub accounts" : {
+      "comment" : "Settings: the row that opens GitHub accounts."
+    },
+    "Help and feedback" : {
+      "comment" : "Settings: the row that opens Help and feedback."
+    },
+    "How many commits a day?" : {
+      "comment" : "Daily goal page: the headline."
+    },
     "Locked apps" : {
       "comment" : "Title of the locked apps page in Settings."
     },
+    "More commits" : {
+      "comment" : "Daily goal page: the plus button."
+    },
+    "Never" : {
+      "comment" : "Settings: the Notifications row's value."
+    },
+    "No days off." : {
+      "comment" : "Days page: when every day counts."
+    },
+    "None" : {
+      "comment" : "Settings: the Locked apps row's value when nothing is picked."
+    },
+    "None left" : {
+      "comment" : "Settings: the Emergency pass row's value once this week's pass is used."
+    },
+    "Notifications" : {
+      "comment" : "Settings: the row that opens Notifications."
+    },
+    "On now" : {
+      "comment" : "Settings: the Emergency pass row's value while a pass is running."
+    },
+    "Open Settings" : {
+      "comment" : "Settings: under the iCloud full note, the button that opens iOS Settings."
+    },
+    "Payment problem" : {
+      "comment" : "Settings: the Subscription row's value when a renewal payment failed."
+    },
+    "Saving locks your apps again." : {
+      "comment" : "Settings: above Done, when the change locks apps that are open now."
+    },
     "Settings" : {
       "comment" : "Title of Settings."
+    },
+    "Shipped %@" : {
+      "comment" : "Settings: at the bottom, the app's name and version, as 'Shipped 1.0'."
+    },
+    "Some repos" : {
+      "comment" : "Settings: the What counts row's value when some repos or orgs are switched off."
+    },
+    "Subscription" : {
+      "comment" : "Settings: the row that opens Subscription."
+    },
+    "Turn on iCloud" : {
+      "comment" : "Settings: under the iCloud off note, the button that opens iOS Settings."
+    },
+    "What counts" : {
+      "comment" : "Settings: the row that opens What counts."
+    },
+    "When does your day end?" : {
+      "comment" : "Day ends page: the headline."
+    },
+    "Which apps lock?" : {
+      "comment" : "Locked apps page: the headline."
+    },
+    "Which days count?" : {
+      "comment" : "Days page: the headline."
+    },
+    "Your apps lock on these days. Days off are part of the plan, and your streak skips them." : {
+      "comment" : "Days page: the line under the headline."
+    },
+    "Your apps open once you ship this many." : {
+      "comment" : "Daily goal page: the line under the headline."
+    },
+    "Your iCloud storage is full, so changes here won’t reach your other devices." : {
+      "comment" : "Settings: the note when the user's iCloud storage is full."
+    },
+    "iCloud is off, so your settings and history stay on this iPad and won’t reach your other devices." : {
+      "comment" : "Settings: the note when iCloud is off, on an iPad."
+    },
+    "iCloud is off, so your settings and history stay on this iPhone and won’t reach your other devices." : {
+      "comment" : "Settings: the note when iCloud is off, on an iPhone."
     }
   },
   "version" : "1.0"

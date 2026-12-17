@@ -1,0 +1,117 @@
+// SettingsSummaryTests.swift
+import FamilyControls
+import XCTest
+import SharedKit
+@testable import Shipped
+
+/// The values Settings shows beside its rows.
+final class SettingsSummaryTests: XCTestCase {
+    private let monday = 2
+    private let sunday = 1
+
+    func testTheWeekStartsOnTheLocalesFirstDay() {
+        XCTAssertEqual(SettingsSummary.week(firstWeekday: monday).first, .monday)
+        XCTAssertEqual(SettingsSummary.week(firstWeekday: sunday),
+                       [.sunday, .monday, .tuesday, .wednesday, .thursday, .friday, .saturday])
+        XCTAssertEqual(SettingsSummary.week(firstWeekday: 7).first, .saturday)
+    }
+
+    func testDaysInARowReadAsARange() {
+        XCTAssertEqual(SettingsSummary.days(CountingDays.weekdays.days, firstWeekday: monday),
+                       .run(first: .monday, last: .friday))
+        XCTAssertEqual(SettingsSummary.days([.friday, .saturday, .sunday], firstWeekday: monday),
+                       .run(first: .friday, last: .sunday))
+        XCTAssertEqual(SettingsSummary.days([.sunday, .monday, .tuesday], firstWeekday: sunday),
+                       .run(first: .sunday, last: .tuesday))
+    }
+
+    func testARunFollowsTheLocalesWeek() {
+        // Saturday to Monday runs across a Sunday-first week's end.
+        XCTAssertEqual(SettingsSummary.days([.saturday, .sunday, .monday], firstWeekday: sunday),
+                       .list([.sunday, .monday, .saturday]))
+        XCTAssertEqual(SettingsSummary.days([.saturday, .sunday, .monday], firstWeekday: 7),
+                       .run(first: .saturday, last: .monday))
+    }
+
+    func testEveryDayAndOtherSets() {
+        XCTAssertEqual(SettingsSummary.days(Set(Weekday.allCases), firstWeekday: monday), .everyDay)
+        XCTAssertEqual(SettingsSummary.days([.friday, .monday, .wednesday], firstWeekday: monday),
+                       .list([.monday, .wednesday, .friday]))
+        XCTAssertEqual(SettingsSummary.days([.monday, .tuesday], firstWeekday: monday), .list([.monday, .tuesday]),
+                       "Two days in a row read as a list")
+        XCTAssertEqual(SettingsSummary.days([.thursday], firstWeekday: monday), .list([.thursday]))
+    }
+
+    func testSymbolIndexMatchesCalendarsSundayFirstArrays() {
+        let calendar = Calendar(identifier: .gregorian)
+        var english = calendar
+        english.locale = Locale(identifier: "en_US")
+        XCTAssertEqual(english.standaloneWeekdaySymbols[SettingsSummary.symbolIndex(.monday)], "Monday")
+        XCTAssertEqual(english.standaloneWeekdaySymbols[SettingsSummary.symbolIndex(.sunday)], "Sunday")
+        XCTAssertEqual(english.standaloneWeekdaySymbols[SettingsSummary.symbolIndex(.saturday)], "Saturday")
+    }
+
+    func testPicksReadBackOrNot() throws {
+        XCTAssertNil(SettingsSummary.picks(nil))
+        XCTAssertNil(SettingsSummary.picks(Data("not picks".utf8)), "Unreadable picks show as none")
+        let empty = try XCTUnwrap(SettingsSummary.encodeSelection(FamilyActivitySelection()))
+        let picks = try XCTUnwrap(SettingsSummary.picks(empty))
+        XCTAssertEqual(picks, SettingsSummary.Picks(apps: 0, categories: 0, websites: 0))
+        XCTAssertTrue(picks.isEmpty)
+    }
+
+    func testWhatCountsSaysWhetherAnyRepoIsOff() {
+        var settings = UserSettings.initial
+        XCTAssertEqual(SettingsSummary.whatCounts(settings), .allRepos)
+        settings.repoSwitches["mona/site"] = Stamped(nil, changedAt: .distantPast)
+        settings.ownerSwitches["mona"] = Stamped(true, changedAt: .distantPast)
+        XCTAssertEqual(SettingsSummary.whatCounts(settings), .allRepos, "A repo following its owner, an owner on")
+        settings.repoSwitches["mona/site"] = Stamped(false, changedAt: .distantPast)
+        XCTAssertEqual(SettingsSummary.whatCounts(settings), .someRepos)
+        settings.repoSwitches = [:]
+        settings.ownerSwitches["acme"] = Stamped(false, changedAt: .distantPast)
+        XCTAssertEqual(SettingsSummary.whatCounts(settings), .someRepos)
+    }
+
+    func testThePassAndSubscriptionValues() {
+        let now = Date(timeIntervalSinceReferenceDate: 0)
+        XCTAssertEqual(SettingsSummary.pass(.available), .oneLeft)
+        XCTAssertEqual(SettingsSummary.pass(.running(until: now)), .running)
+        XCTAssertEqual(SettingsSummary.pass(.used(nextAt: now)), .noneLeft)
+        XCTAssertNil(SettingsSummary.pass(nil))
+
+        func status(_ status: SubscriptionState.Status) -> SettingsSummary.Subscription? {
+            SettingsSummary.subscription(SubscriptionState(status: status, checkedAt: now))
+        }
+        XCTAssertEqual(status(.trial), .trial)
+        XCTAssertEqual(status(.active), .active)
+        XCTAssertEqual(status(.gracePeriod), .paymentProblem)
+        XCTAssertEqual(status(.billingRetry), .paymentProblem)
+        XCTAssertEqual(status(.expired), .ended)
+        XCTAssertNil(status(.none))
+        XCTAssertNil(SettingsSummary.subscription(nil))
+    }
+
+    func testTheDayEndIsATimeOnTodaysDate() throws {
+        for identifier in ["America/Chicago", "Pacific/Auckland", "UTC"] {
+            let zone = try XCTUnwrap(TimeZone(identifier: identifier))
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = zone
+            let now = Fixture.now(in: zone)
+            let halfPastOne = try XCTUnwrap(DayEnd(minutesAfterMidnight: 90))
+            let time = SettingsSummary.time(of: halfPastOne, near: now, timeZone: zone)
+            let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: time)
+            XCTAssertEqual(parts, DateComponents(year: 2026, month: 12, day: 17, hour: 1, minute: 30), identifier)
+        }
+    }
+
+    func testTheWheelOffersEveryHalfHourAndTheCurrentTime() {
+        let options = DayEndOptions.all(including: 4 * 60)
+        XCTAssertEqual(options.count, 48)
+        XCTAssertEqual(options.first, 0)
+        XCTAssertEqual(options.last, 23 * 60 + 30)
+        let odd = DayEndOptions.all(including: 4 * 60 + 10)
+        XCTAssertEqual(odd.count, 49)
+        XCTAssertEqual(odd.firstIndex(of: 250), (odd.firstIndex(of: 240) ?? 0) + 1, "Kept in order")
+    }
+}
