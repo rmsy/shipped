@@ -57,7 +57,7 @@ enum SceneRegistry {
         // Every day
         SceneEntry("today", ticket: 112, fixtures: [
             .firstDay, .threeOfFive, .goalMet, .sevenOfFive, .dayOff, .streakEnded, .passRunning,
-            .appsUnreadable, .registrationFailing, .paymentProblem,
+            .appsUnreadable, .registrationFailing, .paymentProblem, .commitsDidntCount,
         ]) { TodayScreen() },
         SceneEntry("recap", ticket: 113, fixtures: [
             .goalMet, .goalMetOneCommit, .goalMetThirty, .goalMetFirstDay, .goalMetSeen,
@@ -66,7 +66,7 @@ enum SceneRegistry {
         SceneEntry("share", ticket: 114, fixtures: [.goalMet, .twoAccounts, .firstDay, .dayOff, .subscriptionEnded]) {
             ShareScreen(subject: .streak)
         },
-        SceneEntry("cards", ticket: 122, fixtures: [.threeOfFive]) { TodayCards() },
+        SceneEntry("cards", ticket: 122, fixtures: [.commitsDidntCount]) { TodayCards() },
         SceneEntry("motivation", ticket: 125, fixtures: [.firstDay, .threeOfFive, .goalMet, .sevenOfFive]) {
             MotivationScene()
         },
