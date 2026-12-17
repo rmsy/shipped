@@ -11,15 +11,25 @@ import SharedKit
 
 struct SetupStepsHarness: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.onboardingSurface) private var surface
     private let steps: [OnboardingStep] = [.screenTime, .chooseApps, .notifications]
     /// The step on screen; past the last, what they saved.
     @State private var index = 0
 
     var body: some View {
         let step = steps.indices.contains(index) ? steps[index] : nil
-        // In a stack of its own, so the scene's marker, set on this view,
-        // doesn't replace the step's.
-        ZStack {
+        let name = step?.rawValue ?? "saved"
+        VStack(spacing: 0) {
+            // Which page is showing, for the tests. A line of text, not a
+            // marker on the page: the scene's marker lands on the same
+            // accessibility element as a marker here and replaces it.
+            Text(verbatim: "Setup harness: \(name)")
+                .shippedFont(.footnote)
+                .foregroundStyle(surface.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Spacing.screen)
+                .accessibilityIdentifier("setup.harness.\(name)")
             Group {
                 if let step {
                     step.view
@@ -30,7 +40,6 @@ struct SetupStepsHarness: View {
             .id(index)
             .environment(\.onboarding, OnboardingActions { index += 1 })
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .testMarker("setup.harness.\(step?.rawValue ?? "saved")")
         }
     }
 
