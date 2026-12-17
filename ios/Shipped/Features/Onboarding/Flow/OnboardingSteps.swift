@@ -17,8 +17,12 @@ extension OnboardingStep {
             PracticeDayTwoStep()
         case .connectGitHub, .dailyGoal, .promise, .countingDays:
             OnboardingPlaceholderStep(step: self, ticket: 110)
-        case .screenTime, .chooseApps, .notifications:
-            OnboardingPlaceholderStep(step: self, ticket: 111)
+        case .screenTime:
+            ScreenTimeStep()
+        case .chooseApps:
+            ChooseAppsStep()
+        case .notifications:
+            NotificationsStep()
         case .paywall:
             PaywallScreen()
         case .goShip:

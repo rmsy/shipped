@@ -48,3 +48,8 @@ carry "Practice" above the headline, read with it by VoiceOver as one
 heading. In debug builds each practice page opens alone with
 `-scene practiceLocked`, `practiceUnlocked`, `practiceDayTwo` or
 `practiceStreak` (without the flow's header).
+
+## The steps
+
+- Steps 9 to 11, Screen Time, Choose apps and Notifications (#111):
+  [Setup/README.md](Setup/README.md).
