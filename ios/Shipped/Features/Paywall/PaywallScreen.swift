@@ -149,11 +149,9 @@ private struct PaywallOffer: View {
                         heading
                         Spacer(minLength: Spacing.xl)
                         PaywallFeatures()
-                        plans
-                            .padding(.top, Spacing.l)
-                        if pinsFooter {
-                            Spacer(minLength: 0)
-                        } else {
+                        if !pinsFooter {
+                            plans
+                                .padding(.top, Spacing.l)
                             Spacer(minLength: Spacing.xl)
                             footer
                         }
@@ -167,11 +165,14 @@ private struct PaywallOffer: View {
                 .scrollBounceBehavior(.basedOnSize)
             }
             if pinsFooter {
-                footer
-                    .foregroundStyle(surface.primaryText)
-                    .padding(.horizontal, Spacing.screen)
-                    .padding(.top, Spacing.s)
-                    .padding(.bottom, Spacing.m)
+                VStack(spacing: Spacing.m) {
+                    plans
+                    footer
+                }
+                .foregroundStyle(surface.primaryText)
+                .padding(.horizontal, Spacing.screen)
+                .padding(.top, Spacing.s)
+                .padding(.bottom, Spacing.m)
             }
         }
         .haptic(.selection, trigger: model.selected)
@@ -180,10 +181,10 @@ private struct PaywallOffer: View {
         }
     }
 
-    /// The price's terms and the button stay on screen while the rest
-    /// scrolls, so the button is never cut off at the bottom. At the
-    /// accessibility sizes they'd take most of the screen, so they scroll
-    /// with the rest.
+    /// The plans, the price's terms and the button stay on screen while
+    /// the rest scrolls, so the choice and the button are never off screen
+    /// or cut off at the bottom. At the accessibility sizes they'd take
+    /// most of the screen, so they scroll with the rest.
     private var pinsFooter: Bool { !typeSize.isAccessibilitySize }
 
     @ViewBuilder private var heading: some View {
@@ -304,10 +305,11 @@ private struct PaywallFeatures: View {
 
     private func feature(_ text: Text) -> some View {
         text
-            .shippedFont(.rowLabel)
+            // The board's size, so each fits on one line on a phone.
+            .shippedFont(.eyebrow)
             .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, minHeight: Size.minimumHitTarget, alignment: .leading)
-            .padding(.vertical, Spacing.xxs)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, Spacing.s)
     }
 }
 
