@@ -17,16 +17,21 @@ struct SetupStepsHarness: View {
 
     var body: some View {
         let step = steps.indices.contains(index) ? steps[index] : nil
-        Group {
-            if let step {
-                step.view
-            } else {
-                saved
+        // In a stack of its own, so the scene's marker, set on this view,
+        // doesn't replace the step's.
+        ZStack {
+            Group {
+                if let step {
+                    step.view
+                } else {
+                    saved
+                }
             }
+            .id(index)
+            .environment(\.onboarding, OnboardingActions { index += 1 })
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .testMarker("setup.harness.\(step?.rawValue ?? "saved")")
         }
-        .id(index)
-        .environment(\.onboarding, OnboardingActions { index += 1 })
-        .testMarker("setup.harness.\(step?.rawValue ?? "saved")")
     }
 
     /// What the steps saved, one line each, for the tests to read.
