@@ -213,7 +213,7 @@ private struct FixtureBuilder {
             snapshot.passUses = [PassUse(
                 week: calendar.day(daysBeforeToday: 3),
                 startedAt: started,
-                endsAt: started.addingTimeInterval(60 * 60),
+                endsAt: started.addingTimeInterval(PassRules.duration),
                 usedOn: Self.thisDevice
             )]
             return snapshot

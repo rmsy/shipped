@@ -55,7 +55,7 @@ struct DeviceActivityPassScheduler: PassEndScheduler {
         // Whole dates in UTC, so the schedule doesn't move if the phone's
         // time zone changes while the pass runs.
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+        calendar.timeZone = .gmt
         let fields: Set<Calendar.Component> = [.calendar, .timeZone, .year, .month, .day, .hour, .minute, .second]
         let schedule = DeviceActivitySchedule(
             intervalStart: calendar.dateComponents(fields, from: start),
