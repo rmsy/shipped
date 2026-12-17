@@ -3,8 +3,8 @@ import Foundation
 import SharedKit
 
 /// What the lines on Today are picked from: the moment, as plain values.
-/// `make` works it out from the day records, so the picker is tested on
-/// values alone.
+/// `make` works it out from the day records and the model's streaks, so the
+/// picker is tested on values alone.
 struct MotivationMoment: Equatable {
     enum TimeOfDay: Equatable {
         /// 4 AM to noon.
@@ -22,8 +22,12 @@ struct MotivationMoment: Equatable {
     var count: Int
     var goal: Int
     var isGoalMet: Bool
-    /// The running streak in days, today included once its goal is met.
+    /// The running streak in days, as `AppModel.streak` gives it: today
+    /// included once it adds to the streak.
     var streak: Int
+    /// Whether today is in the running streak: its goal is met and the
+    /// subscription hasn't ended (`AppModel.todayAddsToStreak`).
+    var isTodayInStreak: Bool
     /// Whether the running streak is longer than every streak before it.
     var isLongestStreak: Bool
     /// This week against the user's 28-day baseline (`Stats.trend`); `nil`
@@ -44,7 +48,7 @@ struct MotivationMoment: Equatable {
 
     /// The milestone the streak reached today, if it did.
     var milestone: Int? {
-        isGoalMet && Streaks.milestones.contains(streak) ? streak : nil
+        isTodayInStreak && Streaks.milestones.contains(streak) ? streak : nil
     }
 
     /// The values the lines' words fill in.
@@ -69,7 +73,9 @@ struct MotivationValues: Equatable {
 
 extension MotivationMoment {
     /// The moment on `interval`'s day at `now`. Pure: everything is passed
-    /// in, and records after today are ignored.
+    /// in, and records after today are ignored. `streaks` is the model's
+    /// (`AppModel.streaks`), so the line says the same streak as the header,
+    /// You and Share, lapsed rule included.
     static func make(
         interval: DayInterval,
         now: Date,
@@ -79,14 +85,11 @@ extension MotivationMoment {
         isGoalMet: Bool,
         days: [DayRecord],
         settings: UserSettings,
-        endedSeen: DayKey?
+        streaks: StreakSummary
     ) -> MotivationMoment {
         let today = interval.day
         let days = days.filter { $0.day <= today }
         let countingDays = settings.countingDays.value
-        let summary = Streaks.summary(days: days, today: today, todayMet: isGoalMet,
-                                      countingDays: countingDays, endedSeen: endedSeen)
-        let streak = summary.current?.length ?? 0
         let isFirstDay = !days.contains { $0.day < today }
 
         return MotivationMoment(
@@ -96,8 +99,9 @@ extension MotivationMoment {
             count: count,
             goal: goal,
             isGoalMet: isGoalMet,
-            streak: streak,
-            isLongestStreak: isLongest(summary.current, days: days, countingDays: countingDays),
+            streak: streaks.current?.length ?? 0,
+            isTodayInStreak: streaks.current?.last == today,
+            isLongestStreak: isLongest(streaks.current, days: days, countingDays: countingDays),
             trend: trend(days: days, today: today),
             isSustainedRun: Stats.isSustainedRun(days: days, today: today),
             isFirstDay: isFirstDay,
