@@ -17,11 +17,15 @@ struct PracticePage<Footer: View, Action: View>: View {
     @ViewBuilder let action: Action
 
     @Environment(\.onboardingSurface) private var surface
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Shortest the field gets, on a short screen or at large text sizes.
     private static var smallestField: CGFloat { 150 }
 
     var body: some View {
+        // At accessibility sizes the button wraps and grows; pinned, it would
+        // cover much of the page, so it ends the scrolling content instead.
+        let pinned = !typeSize.isAccessibilitySize
         GeometryReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -34,18 +38,26 @@ struct PracticePage<Footer: View, Action: View>: View {
                         .accessibilityHidden(true)
                     Spacer(minLength: Spacing.xl)
                     footer
+                    if !pinned {
+                        action.padding(.top, Spacing.xl)
+                    }
                 }
                 .padding(.horizontal, Spacing.screen)
                 .padding(.top, Spacing.l)
-                .padding(.bottom, Spacing.xl)
+                .padding(.bottom, pinned ? Spacing.xl : Spacing.m)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .safeAreaInset(edge: .bottom) {
-            action
-                .padding(.horizontal, Spacing.screen)
-                .padding(.bottom, Spacing.m)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if pinned {
+                action
+                    .padding(.horizontal, Spacing.screen)
+                    .padding(.top, Spacing.s)
+                    .padding(.bottom, Spacing.m)
+                    // Content scrolling under the button stays hidden behind it.
+                    .background(surface.background)
+            }
         }
     }
 
