@@ -4,6 +4,7 @@
 // Today (`FillStage`) and the previews both lay the fill out with
 // `FillStageLayout`, so there is one fill.
 import SwiftUI
+import UIKit
 import SharedKit
 
 /// "3 of 5 commits": the count at display size, the rest beside it. On the
@@ -14,13 +15,14 @@ struct BigCount: View {
     var onFill: Bool = false
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xs))
-            : AnyLayout(HStackLayout(alignment: .lastTextBaseline, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .lastTextBaseline, spacing: unitSpacing))
         layout {
-            Text(count, format: .number)
+            Text(trackedNumber: count, locale: locale)
                 .shippedFont(.display)
                 .lineLimit(1)
                 .minimumScaleFactor(0.3)
@@ -32,6 +34,17 @@ struct BigCount: View {
         .shippedAnimation(Motion.colorChange, value: onFill)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("\(count) of \(goal) commits", tableName: "DesignSystem", comment: "VoiceOver: today's count against the goal."))
+    }
+
+    /// The gap before "of 5 commits". The board's 12 points start where the
+    /// count's tracking ends, and on the board that tracking follows the last
+    /// digit too, pulling the unit in by it. The count no longer tracks after
+    /// its last digit (so the digit isn't cut off), so the gap takes that
+    /// tracking (negative) itself, and the unit sits where the board has it.
+    private var unitSpacing: CGFloat {
+        let style = ShippedTextStyle.display
+        let pointSize = style.pointSize(at: UIContentSizeCategory(dynamicTypeSize))
+        return 12 + style.tracking(at: pointSize)
     }
 }
 

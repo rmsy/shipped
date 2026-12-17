@@ -5,7 +5,9 @@
 // at `maximumSize`: they are already larger than any accessibility size,
 // and the HIG lets large text scale less. The title styles keep their words
 // whole: where a word is wider than the space it has, the text shrinks
-// until that word fits, instead of breaking inside it.
+// until that word fits, instead of breaking inside it. Numbers in the
+// tightly tracked numeral styles are set with `Text(trackedNumber:)`, which
+// keeps their last digit whole.
 import SwiftUI
 import UIKit
 
@@ -97,6 +99,11 @@ struct ShippedTextStyle: Hashable, Sendable {
         return min(scaled, maximumSize)
     }
 
+    /// The letter spacing in points at a point size.
+    func tracking(at pointSize: CGFloat) -> CGFloat {
+        pointSize * trackingEm
+    }
+
     /// The matching UIKit font, for measuring.
     func uiFont(at category: UIContentSizeCategory) -> UIFont {
         UIFont.systemFont(ofSize: pointSize(at: category), weight: weight.uiKit)
@@ -105,6 +112,7 @@ struct ShippedTextStyle: Hashable, Sendable {
 
 extension ShippedTextStyle {
     /// The big count on Today and the share art ("3", "30"). 150 pt heavy.
+    /// Set its number with `Text(trackedNumber:)`, as for `numeral` and `stat`.
     static let display = ShippedTextStyle(
         name: "display", size: 150, weight: .heavy, trackingEm: -0.07,
         relativeTo: .largeTitle, maximumSize: 190
@@ -222,7 +230,7 @@ private struct ShippedFontModifier: ViewModifier {
         let pointSize = style.capped(size)
         let styled = content
             .font(.system(size: pointSize, weight: style.weight.font))
-            .tracking(pointSize * style.trackingEm)
+            .tracking(style.tracking(at: pointSize))
         // Text under a line limit of its own, set on it or on a container
         // around it, keeps that limit and wraps as the screen chose.
         if style.keepsWordsWhole, lineLimit == nil {
@@ -253,5 +261,28 @@ extension View {
     /// Sets one of the design system's text styles.
     func shippedFont(_ style: ShippedTextStyle) -> some View {
         modifier(ShippedFontModifier(style: style))
+    }
+}
+
+extension Text {
+    /// A number for one of the tightly tracked numeral styles (`display`,
+    /// `numeral`, `stat`), already formatted ("1,470", "4.2"). It has the
+    /// style's tracking between its digits but none after the last. Tracking
+    /// also follows the last glyph, so negative tracking makes the text
+    /// narrower than its ink, and SwiftUI cuts off the edge of the last digit
+    /// (at the largest sizes, up to 13 points of it). Set the style on it as
+    /// usual, with `shippedFont`.
+    init(trackedNumber value: String) {
+        guard let last = value.last else {
+            self = Text(verbatim: value)
+            return
+        }
+        self = Text(verbatim: String(value.dropLast())) + Text(verbatim: String(last)).tracking(0)
+    }
+
+    /// A whole number for one of the tightly tracked numeral styles, written
+    /// as `locale` writes numbers ("1,470").
+    init(trackedNumber value: Int, locale: Locale) {
+        self.init(trackedNumber: value.formatted(.number.locale(locale)))
     }
 }

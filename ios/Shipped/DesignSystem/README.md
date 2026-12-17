@@ -22,6 +22,10 @@ font of their own. It follows the approved design reference and Apple's HIG.
   a word is wider than its line, the text shrinks (to half its size at most)
   instead of breaking the word. A `lineLimit` set on the text, or on a
   container around it, turns that off.
+  The numeral styles (`display`, `numeral`, `stat`) track their digits
+  tightly, and tracking also follows the last digit, which then gets cut
+  off at large sizes. Set a number in them with `Text(trackedNumber:)`,
+  which leaves the last digit untracked.
 - **Parts** (`Shipped/DesignSystem/Components/`): the buttons
   (`.buttonStyle(.shippedPrimary)`, `StackedButtons`), `ShippedList` with
   `ValueRow` and `DetailRow`, `MessageCard`, `BigCount` and the fill
@@ -33,4 +37,5 @@ font of their own. It follows the approved design reference and Apple's HIG.
 - **The dot field** (`Shipped/DesignSystem/DotField/`, #107): the
   onboarding's dots. See [DotField/README.md](DotField/README.md).
 - `ShippedTests/DesignSystem/` checks every text colour against its
-  backgrounds at 4.5:1 and lays out every part at the largest text size.
+  backgrounds at 4.5:1, lays out every part at the largest text size, and
+  renders numbers in the numeral styles to check no digit is cut off.
