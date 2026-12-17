@@ -75,18 +75,15 @@ final class AppModel {
     /// model can't say which day it is.
     var streak: Int? { streaks.map { $0.current?.length ?? 0 } }
 
-    /// What kind of day `day` is while it is still open at `now`, by the
-    /// rule that closes a day (`DayProgress.closeDay`) and the lock's
-    /// reading of the subscription (`SubscriptionLapse`): a day off when its
-    /// weekday doesn't count, even if the subscription has ended too;
-    /// lapsed when the subscription has ended by `now`; otherwise counting.
-    /// A day the subscription ends partway through turns lapsed then, as
-    /// the lock unlocks then, and closes lapsed.
+    /// What kind of day `day` is while it is still open at `now`: the kind
+    /// a day closes with (`DayProgress.kind`), with the subscription lapsed
+    /// when it has ended by `now` by the lock's reading
+    /// (`SubscriptionLapse`). A day the subscription ends partway through
+    /// turns lapsed then, as the lock unlocks then, and closes lapsed.
     static func kind(of day: DayKey, settings: UserSettings, subscription: SubscriptionState?,
                      now: Date) -> DayKind {
-        if !DayProgress.isCountingDay(day, settings: settings) { return .dayOff }
-        if SubscriptionLapse.hasEnded(subscription, at: now) { return .lapsed }
-        return .counting
+        DayProgress.kind(of: day, settings: settings,
+                         subscriptionLapsed: SubscriptionLapse.hasEnded(subscription, at: now))
     }
 
     // MARK: Changing
