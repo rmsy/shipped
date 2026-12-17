@@ -12,9 +12,6 @@ import UIKit
 @MainActor
 final class TrackedNumberTests: XCTestCase {
     private let numeralStyles: [ShippedTextStyle] = [.display, .numeral, .stat]
-    private let digits = (0...9).map(String.init)
-
-    // MARK: - Helpers
 
     /// How many points of empty space `view` leaves at its right edge, drawn
     /// at the largest text size: 0 when ink reaches the edge (it was cut
@@ -27,25 +24,17 @@ final class TrackedNumberTests: XCTestCase {
         renderer.scale = 1
         let image = try XCTUnwrap(renderer.cgImage, "nothing rendered", file: file, line: line)
         let width = image.width, height = image.height
-        var pixels = [UInt8](repeating: 0, count: width * height * 4)
-        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
-            guard let context = CGContext(
-                data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
-                bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-            ) else { return false }
-            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-            return true
-        }
-        XCTAssertTrue(drawn, "couldn't read the pixels", file: file, line: line)
-        let inkColumns = (0..<width).filter { x in
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ), file: file, line: line)
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let pixels = try XCTUnwrap(context.data, file: file, line: line).assumingMemoryBound(to: UInt8.self)
+        let lastInk = try XCTUnwrap((0..<width).reversed().first { x in
             (0..<height).contains { y in pixels[(y * width + x) * 4 + 3] > 0 }
-        }
-        let lastInk = try XCTUnwrap(inkColumns.last, "no ink", file: file, line: line)
+        }, "no ink", file: file, line: line)
         return width - 1 - lastInk
     }
-
-    // MARK: - Tests
 
     /// The case the fix is for: plainly set, a digit at `display`'s largest
     /// size (190 points, tracked by -13) reaches past its frame. If this
@@ -55,18 +44,9 @@ final class TrackedNumberTests: XCTestCase {
         XCTAssertEqual(gap, 0, "a plain tracked digit should reach the edge")
     }
 
-    func testEveryDigitIsWholeInEveryNumeralStyle() throws {
+    func testEveryNumberIsWholeInEveryNumeralStyle() throws {
         for style in numeralStyles {
-            for digit in digits {
-                let gap = try trailingGap(Text(trackedNumber: digit).shippedFont(style).lineLimit(1))
-                XCTAssertGreaterThan(gap, 0, "\(style.name) cut off \(digit)")
-            }
-        }
-    }
-
-    func testLongerNumbersAreWhole() throws {
-        for style in numeralStyles {
-            for number in ["10", "4.2", "1,470"] {
+            for number in (0...9).map(String.init) + ["10", "4.2", "1,470"] {
                 let gap = try trailingGap(Text(trackedNumber: number).shippedFont(style).lineLimit(1))
                 XCTAssertGreaterThan(gap, 0, "\(style.name) cut off \(number)")
             }
@@ -87,15 +67,5 @@ final class TrackedNumberTests: XCTestCase {
             .environment(\.dynamicTypeSize, .accessibility5))
         let size = host.sizeThatFits(in: CGSize(width: 1_000, height: 1_000))
         XCTAssertEqual(size.width, expected, accuracy: 1)
-    }
-
-    func testAWholeNumberIsWrittenForTheLocale() {
-        func width(_ text: Text) -> CGFloat {
-            UIHostingController(rootView: text.shippedFont(.numeral))
-                .sizeThatFits(in: CGSize(width: 1_000, height: 1_000)).width
-        }
-        let formatted = width(Text(trackedNumber: 1_470, locale: Locale(identifier: "en_US")))
-        XCTAssertEqual(formatted, width(Text(trackedNumber: "1,470")), accuracy: 0.5)
-        XCTAssertGreaterThan(formatted, width(Text(trackedNumber: "1470")) + 1, "no group separator")
     }
 }

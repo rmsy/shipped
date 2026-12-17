@@ -279,10 +279,4 @@ extension Text {
         }
         self = Text(verbatim: String(value.dropLast())) + Text(verbatim: String(last)).tracking(0)
     }
-
-    /// A whole number for one of the tightly tracked numeral styles, written
-    /// as `locale` writes numbers ("1,470").
-    init(trackedNumber value: Int, locale: Locale) {
-        self.init(trackedNumber: value.formatted(.number.locale(locale)))
-    }
 }
