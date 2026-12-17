@@ -215,6 +215,7 @@ describe("POST /device/register", () => {
       { status: "refused", code: "needsReconnect" },
     ]);
     expect(await linksOf(DEVICE)).toEqual([]);
+    expect(await storedDevices()).toEqual([]);
   });
 
   it("links an account once when two of its keys are sent", async () => {
@@ -269,13 +270,12 @@ describe("POST /device/register", () => {
     expect(await linksOf(DEVICE)).toEqual([5550001]);
   });
 
-  it("keeps the device with no links when every key is refused", async () => {
+  it("changes nothing when every key is refused", async () => {
     const key = await seedAccount(5550001);
     await register([key]);
     const res = await register([newLinkKey()], { pushToken: NEW_TOKEN });
     expect(res.status).toBe(200);
-    expect(await linksOf(DEVICE)).toEqual([]);
-    // Nothing linked, so the push token isn't replaced either.
+    expect(await linksOf(DEVICE)).toEqual([5550001]);
     expect((await storedDevices()).map((d) => d.push_token)).toEqual([TOKEN]);
   });
 

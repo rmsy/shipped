@@ -166,20 +166,14 @@ interface Registration {
  * was reinstalled and made a new device ID) is removed with its links, and
  * this device's token and environment are replaced, keeping its state.
  *
- * With none, only the device's links are cleared: a caller with no valid key
- * can neither add a device nor take a push token from one.
+ * With none, nothing changes: a caller with no valid key can't add a
+ * device, take a push token from one, or clear a device's links.
  */
 async function saveRegistration(
   db: D1Database,
   r: Registration,
 ): Promise<void> {
-  const clearLinks = db
-    .prepare("DELETE FROM device_accounts WHERE device_id = ?1")
-    .bind(r.deviceId);
-  if (r.accountIds.length === 0) {
-    await clearLinks.run();
-    return;
-  }
+  if (r.accountIds.length === 0) return;
   await db.batch([
     ...deleteDevicesWhere(
       db,
@@ -198,7 +192,9 @@ async function saveRegistration(
            updated_at  = excluded.updated_at`,
       )
       .bind(r.deviceId, r.pushToken, r.environment, r.now),
-    clearLinks,
+    db
+      .prepare("DELETE FROM device_accounts WHERE device_id = ?1")
+      .bind(r.deviceId),
     db
       .prepare(
         // Only accounts that still exist, so a registration that races a
