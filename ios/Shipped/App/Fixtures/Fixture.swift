@@ -61,6 +61,9 @@ enum Fixture: String, CaseIterable, Sendable {
     case registrationFailing
     /// Set up two days ago: two days of history, one missed, and today.
     case threeDays
+    /// 1 of 5 today; a push at 12:30 PM brought word that 2 more commits
+    /// didn't count, made with an email that isn't on the GitHub account.
+    case commitsDidntCount
 
     static func now(in timeZone: TimeZone) -> Date {
         FixtureCalendar(timeZone: timeZone).date(daysBeforeToday: 0, hour: 14, minute: 0)
@@ -250,6 +253,13 @@ private struct FixtureBuilder {
 
         case .threeDays:
             return setUp(today: 1, history: history(missed: [1], days: 2))
+
+        case .commitsDidntCount:
+            var snapshot = setUp(today: 1, history: history(missed: [14]))
+            snapshot.deviceMarkers.uncounted = UncountedNotice(account: Self.mona, count: 2,
+                                                               emails: ["me@old-laptop.local"])
+            snapshot.deviceMarkers.uncountedReceivedAt = calendar.date(daysBeforeToday: 0, hour: 12, minute: 30)
+            return snapshot
         }
     }
 
