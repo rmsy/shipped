@@ -493,6 +493,44 @@ describe("POST /github/webhook: who a commit counts for", () => {
   });
 });
 
+describe("POST /github/webhook: many accounts", () => {
+  it("reaches devices however many accounts a delivery counts for", async () => {
+    const ids = Array.from({ length: 120 }, (_, i) => 6_000_001 + i);
+    for (const id of ids) await seedAccount(id, `user-${id}`);
+    const first = ids[0] ?? 0;
+    const last = ids[119] ?? 0;
+    const both = await seedDevice(1, [first, last]);
+    const lastOnly = await seedDevice(2, [last]);
+    const sent = mockApns();
+    const message = [
+      "Everyone pairs",
+      "",
+      ...ids.map(
+        (id) => `Co-authored-by: U <${id}+user-${id}@users.noreply.github.com>`,
+      ),
+    ].join("\n");
+    await deliver(
+      "push",
+      pushBody([{ id: sha(1), message, email: "x@y", username: null }]),
+    );
+    const pushes = sent();
+    expect(pushes.map((p) => p.token).sort()).toEqual([both, lastOnly].sort());
+    expect(
+      pushes.find((p) => p.token === both)?.payload.commits[0]?.accounts,
+    ).toEqual([first, last]);
+  });
+
+  it("accepts a commit whose author email GitHub sent as null", async () => {
+    await seedAccount(OCTO, "octo-shipper");
+    mockApns();
+    const body = pushBody([{ id: sha(1) }, { id: sha(2) }]);
+    const commits = body.commits as Json[];
+    if (commits[0]) commits[0].author = { name: "N", email: null };
+    expect((await deliver("push", body)).status).toBe(200);
+    expect((await logFor([OCTO])).map((c) => c.id)).toEqual([id12(2)]);
+  });
+});
+
 describe("POST /github/webhook: branches", () => {
   it("counts a commit on its branch, then sends it again when it lands on the default branch", async () => {
     await seedAccount(OCTO, "octo-shipper");

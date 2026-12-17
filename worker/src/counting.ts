@@ -38,9 +38,9 @@ export interface PushCommitInput {
   readonly distinct: boolean;
   readonly message: string;
   readonly author: {
-    readonly email?: string | undefined;
+    readonly email?: string | null | undefined;
     /** The author's GitHub username, when GitHub matched the email to one. */
-    readonly username?: string | undefined;
+    readonly username?: string | null | undefined;
   };
 }
 
@@ -175,7 +175,7 @@ export function coAuthorEmails(message: string): string[] {
  */
 export function pushEmails(push: Pick<PushInput, "commits">): string[] {
   const out = new Set<string>();
-  const add = (email: string | undefined) => {
+  const add = (email: string | null | undefined) => {
     if (!email || noreplyOwner(email) !== null) return;
     const normalized = normalizeEmail(email);
     if (normalized !== "") out.add(normalized);
@@ -230,18 +230,25 @@ export function countPush(
     if (!c.distinct && !onDefault) continue;
 
     const authors = people.author(c.author);
-    if (c.distinct && authors.size === 0 && !c.author.username) {
-      uncounted += 1;
-      const email = c.author.email?.trim();
-      if (email && email.length <= UNCOUNTED_EMAIL_MAX_LENGTH) {
-        uncountedEmails.add(email);
-      }
-    }
-
     const coAuthors = new Set<number>();
     for (const email of coAuthorEmails(c.message)) {
       for (const id of people.byEmail(email)) {
         if (!authors.has(id)) coAuthors.add(id);
+      }
+    }
+
+    // GitHub knows no account for the author's email, and the commit
+    // doesn't count for the pusher another way.
+    if (
+      c.distinct &&
+      authors.size === 0 &&
+      !c.author.username &&
+      !coAuthors.has(push.sender.id)
+    ) {
+      uncounted += 1;
+      const email = c.author.email?.trim();
+      if (email && email.length <= UNCOUNTED_EMAIL_MAX_LENGTH) {
+        uncountedEmails.add(email);
       }
     }
     if (authors.size === 0 && coAuthors.size === 0) continue;
