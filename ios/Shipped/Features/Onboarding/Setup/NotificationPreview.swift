@@ -22,13 +22,17 @@ struct PreviewNotice: Equatable, Identifiable {
 
     /// When it came, as a notification says it: "now", "1 hr. ago",
     /// "Yesterday", in the user's language.
-    var ageText: String {
+    @MainActor var ageText: String {
+        Self.ageFormatter.localizedString(fromTimeInterval: -age)
+    }
+
+    @MainActor private static let ageFormatter: RelativeDateTimeFormatter = {
         let formatter = RelativeDateTimeFormatter()
         formatter.dateTimeStyle = .named
         formatter.unitsStyle = .abbreviated
         formatter.formattingContext = .beginningOfSentence
-        return formatter.localizedString(fromTimeInterval: -age)
-    }
+        return formatter
+    }()
 
     /// What each choice puts on the Lock Screen, newest first, as the
     /// prototype shows it. Every commit: the goal met, and the commits
@@ -38,12 +42,13 @@ struct PreviewNotice: Equatable, Identifiable {
         let goalMet = PreviewNotice(kind: .goalMet, age: 0)
         switch choice {
         case .everyCommit:
-            // Sample repos: none are read before the app is set up.
-            let counted = [(repo: "worker", back: 1), (repo: "shipped", back: 2)]
-                .filter { goal - $0.back >= 1 }
-                .map { PreviewNotice(kind: .counted(repo: $0.repo, count: goal - $0.back),
-                                     age: TimeInterval(($0.back * 2 - 1) * 60 * 60)) }
-            return [goalMet] + counted
+            // Sample repos: none are read before the app is set up. The
+            // commits before the one that met the goal, as many as it has.
+            let counted = [
+                PreviewNotice(kind: .counted(repo: "worker", count: goal - 1), age: 60 * 60),
+                PreviewNotice(kind: .counted(repo: "shipped", count: goal - 2), age: 3 * 60 * 60),
+            ]
+            return [goalMet] + counted.prefix(max(0, goal - 1))
         case .bigMoments:
             return [goalMet, PreviewNotice(kind: .streak(days: 30), age: 24 * 60 * 60)]
         case .never:
@@ -55,10 +60,11 @@ struct PreviewNotice: Equatable, Identifiable {
 /// Step 11's preview of the Lock Screen: the notifications the chosen
 /// option sends, drawn with the app's own icon.
 struct NotificationPreview: View {
-    let notices: [PreviewNotice]
+    let choice: NotificationChoice
     let goal: Int
 
     var body: some View {
+        let notices = PreviewNotice.notices(for: choice, goal: goal)
         VStack(alignment: .leading, spacing: Spacing.s) {
             Label {
                 Text("Lock Screen", tableName: "OnboardingSetup",
@@ -142,34 +148,24 @@ private struct NoticeCard: View {
 }
 
 /// The app's icon as the Home Screen shows it, small. If the bundle's icon
-/// can't be read, the commit-grid mark on the brand orange stands in.
+/// can't be read, the shield's icon (the commit-grid mark on the brand
+/// orange) stands in.
 private struct AppIconTile: View {
     @ScaledMetric(relativeTo: .callout) private var side: CGFloat = 36
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: side * AppIconImage.cornerRatio, style: .continuous)
-        Group {
-            if let image = AppIconImage.image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                GridMarkView(.onBrand)
-                    .padding(side * 0.17)
-                    .background(.brand)
-            }
-        }
-        .frame(width: side, height: side)
-        .clipShape(shape)
-        .accessibilityHidden(true)
+        Image(uiImage: AppIconImage.image ?? GridMark.shieldIcon())
+            .resizable()
+            .scaledToFill()
+            .frame(width: side, height: side)
+            .clipShape(RoundedRectangle(cornerRadius: side * GridMark.tileCornerRadius / GridMark.tileSide,
+                                        style: .continuous))
+            .accessibilityHidden(true)
     }
 }
 
 /// The app's own icon, read from its bundle.
 enum AppIconImage {
-    /// An iOS icon's corner radius as a share of its side.
-    static let cornerRatio: CGFloat = 0.2237
-
     @MainActor static let image: UIImage? = {
         guard let icons = Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons") as? [String: Any],
               let primary = icons["CFBundlePrimaryIcon"] as? [String: Any] else { return nil }

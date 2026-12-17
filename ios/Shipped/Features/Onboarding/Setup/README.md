@@ -27,8 +27,10 @@ Paths are from `ios/`. Built in #111, from the boards Onboard09 to Onboard11.
   the synced `UserSettings.notifications`, and `notifyOnThisDevice` is
   turned on, since this is the first device.
 
-`NotificationStepRules` and `PreviewNotice.notices` hold what the step
-decides, tested in `ShippedTests/Onboarding/SetupStepTests.swift`.
+The three share one frame, `SetupScaffold` (headline, content, buttons
+kept in view); steps 9 and 10 add the dots and a line under them with
+`SetupPage`. `NotificationStepRules` and `PreviewNotice.notices` hold what
+step 11 shows, tested in `ShippedTests/Onboarding/SetupStepTests.swift`.
 
 ## Using the steps outside the flow
 
@@ -51,5 +53,5 @@ the fake asks about notifications once per launch.
 
 `-scene onboardingSetup` runs the three steps one after the other outside
 the flow, then lists what they saved; `ShippedUITests/Onboarding/SetupTests.swift`
-drives it. The real prompts and picker can only be checked on a phone
-(#134).
+drives it. Its `passSetupStep` gets the flow's own UI test past the fakes.
+The real prompts and picker can only be checked on a phone (#134).

@@ -11,6 +11,9 @@ final class FlowTests: XCTestCase {
         "screenTime", "chooseApps", "notifications", "paywall", "goShip",
     ]
 
+    /// Steps the flow skips, going back too, once they are passed.
+    private static let satisfied: Set<String> = ["screenTime"]
+
     override func setUp() {
         continueAfterFailure = false
     }
@@ -24,18 +27,25 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(back.exists)
         XCTAssertEqual(progress(app), "Step 1 of 13")
 
-        // Forward through every step, and back one from each. Once Screen
-        // Time is allowed, Back skips its step.
+        // Forward through every step, and back one from each. Back skips a
+        // step that is satisfied, as Screen Time is once it is allowed.
+        var passed: Set<String> = []
+        func pass(_ step: String) {
+            next(app)
+            app.passSetupStep(step, firstTime: !passed.contains(step))
+            passed.insert(step)
+        }
         for (index, step) in steps.enumerated().dropLast() {
             expect(app, at: step)
             if index > 0 {
                 back.tap()
-                let previous = step == "chooseApps" ? "countingDays" : steps[index - 1]
+                let skipped = passed.intersection(Self.satisfied)
+                let previous = steps[..<index].last { !skipped.contains($0) } ?? steps[0]
                 expect(app, at: previous)
-                pass(app, previous)
+                pass(previous)
                 expect(app, at: step)
             }
-            if step == "paywall" { subscribe(app) } else { pass(app, step) }
+            if step == "paywall" { subscribe(app) } else { pass(step) }
         }
         expect(app, at: "goShip")
         XCTAssertEqual(progress(app), "Step 13 of 13")
@@ -71,7 +81,10 @@ final class FlowTests: XCTestCase {
 
         app = relaunch(app)
         expect(app, at: "screenTime")
-        for step in ["screenTime", "chooseApps", "notifications"] { pass(app, step) }
+        for step in ["screenTime", "chooseApps", "notifications"] {
+            next(app)
+            app.passSetupStep(step, firstTime: true)
+        }
         expect(app, at: "paywall")
 
         app = relaunch(app)
@@ -133,29 +146,6 @@ final class FlowTests: XCTestCase {
     private func expect(_ app: XCUIApplication, at step: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(app.descendants(matching: .any)["onboarding.step.\(step)"].waitForExistence(timeout: 15),
                       "Expected step \(step)", file: file, line: line)
-    }
-
-    /// Goes on from `step`: Continue, and on steps 9 to 11 (#111) the fake
-    /// Screen Time prompt, the fake app picker and the fake notification
-    /// prompt, which shows only the first time.
-    @MainActor
-    private func pass(_ app: XCUIApplication, _ step: String, file: StaticString = #filePath, line: UInt = #line) {
-        next(app, file: file, line: line)
-        switch step {
-        case "screenTime":
-            let prompt = app.alerts.firstMatch
-            XCTAssertTrue(prompt.waitForExistence(timeout: 5), file: file, line: line)
-            prompt.buttons["Continue"].tap()
-        case "chooseApps":
-            let pick = app.buttons["setup.fakePicker.pick"]
-            XCTAssertTrue(pick.waitForExistence(timeout: 5), file: file, line: line)
-            pick.tap()
-        case "notifications":
-            let prompt = app.alerts.firstMatch
-            if prompt.waitForExistence(timeout: 2) { prompt.buttons["Allow"].tap() }
-        default:
-            break
-        }
     }
 
     /// Continue on a placeholder step, once the page before has gone. The

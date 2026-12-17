@@ -20,25 +20,13 @@ struct NotificationsStep: View {
     var body: some View {
         let system = model.setupSystem
         let choice = chosen ?? NotificationStepRules.initialChoice(model.settings.notifications)
-        ScrollView {
-            VStack(alignment: .leading, spacing: Spacing.xl) {
-                Text("How often should we notify you?", tableName: "OnboardingSetup",
-                     comment: "Notifications step's headline.")
-                    .shippedFont(.headline)
-                    .foregroundStyle(surface.primaryText)
-                    .accessibilityAddTraits(.isHeader)
-                    .fixedSize(horizontal: false, vertical: true)
-                NotificationPreview(notices: PreviewNotice.notices(for: choice, goal: model.goal), goal: model.goal)
-                    .shippedAnimation(Motion.fade, value: choice)
-                choices(selected: choice)
-            }
-            .padding(.horizontal, Spacing.screen)
-            .padding(.top, Spacing.l)
-            .padding(.bottom, Spacing.xl)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        SetupScaffold(title: Text("How often should we notify you?", tableName: "OnboardingSetup",
+                                  comment: "Notifications step's headline.")) { _ in
+            NotificationPreview(choice: choice, goal: model.goal)
+                .shippedAnimation(Motion.fade, value: choice)
+                .padding(.vertical, Spacing.xl)
+            choices(selected: choice)
+        } buttons: {
             Button { save(choice, system) } label: {
                 Text("Continue", tableName: "OnboardingSetup",
                      comment: "Notifications step: saves the choice and goes on.")
@@ -46,9 +34,6 @@ struct NotificationsStep: View {
             .buttonStyle(surface.buttonStyle)
             .disabled(asking)
             .accessibilityIdentifier("onboarding.continue")
-            .padding(.horizontal, Spacing.screen)
-            .padding(.top, Spacing.s)
-            .padding(.bottom, Spacing.m)
         }
         .setupPrompts(system)
         .haptic(.selection, trigger: chosen)
@@ -86,13 +71,14 @@ struct NotificationsStep: View {
         guard !asking else { return }
         asking = true
         Task {
-            let permitted: Bool? = NotificationStepRules.asksPermission(choice)
-                ? await system.requestNotifications()
-                : nil
-            let saved = NotificationStepRules.saved(choice, permitted: permitted)
+            // Declining Apple's prompt saves Never, without comment.
+            var saved = choice
+            if choice != .never, await !system.requestNotifications() { saved = .never }
             let now = model.source.now
             try? model.updateSettings { $0.notifications = Stamped(saved, changedAt: now) }
-            try? model.updateDevice { $0.notifyOnThisDevice = true }
+            if model.device?.notifyOnThisDevice != true {
+                try? model.updateDevice { $0.notifyOnThisDevice = true }
+            }
             asking = false
             onboarding.finish()
         }

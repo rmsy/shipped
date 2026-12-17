@@ -12,6 +12,9 @@ struct AppPicks: Equatable {
     /// No app, category or website: nothing would lock.
     let isEmpty: Bool
 
+}
+
+extension AppPicks {
     /// The `FamilyActivitySelection` encoded as JSON, as the lock reads it
     /// back. Nil if it can't be encoded.
     init?(_ selection: FamilyActivitySelection) {
@@ -19,10 +22,8 @@ struct AppPicks: Equatable {
         self.init(data: data, isEmpty: Self.isEmpty(selection))
     }
 
-    init(data: Data, isEmpty: Bool) {
-        self.data = data
-        self.isEmpty = isEmpty
-    }
+    /// Nothing picked.
+    static var nothing: AppPicks? { AppPicks(FamilyActivitySelection()) }
 
     static func isEmpty(_ selection: FamilyActivitySelection) -> Bool {
         selection.applicationTokens.isEmpty && selection.categoryTokens.isEmpty
@@ -37,23 +38,12 @@ struct AppPicks: Equatable {
     }
 }
 
-/// How step 11 turns the choice into the setting.
+/// Step 11's choice when it first shows.
 enum NotificationStepRules {
     /// The choice shown on arrival: the user's own if they made one, as
     /// when they come back to the step, else Only big moments.
     static func initialChoice(_ setting: Stamped<NotificationChoice>) -> NotificationChoice {
         setting.changedAt == .distantPast ? .bigMoments : setting.value
-    }
-
-    /// Only a choice that notifies asks iOS for permission.
-    static func asksPermission(_ choice: NotificationChoice) -> Bool {
-        choice != .never
-    }
-
-    /// What is saved: the choice, or Never when iOS's permission was
-    /// declined. `permitted` is nil when nothing was asked.
-    static func saved(_ choice: NotificationChoice, permitted: Bool?) -> NotificationChoice {
-        permitted == false ? .never : choice
     }
 }
 
@@ -81,14 +71,15 @@ extension AppModel {
     private func retryingOnce(_ attempt: () throws -> Void) throws {
         do {
             try attempt()
-        } catch {
+        } catch is StoreSource.ChangedElsewhere {
             reload()
             try attempt()
         }
     }
 }
 
-/// This device's setup isn't there yet; the store makes it on first open.
-struct SetupSaveError: Error {
-    static let noDevice = SetupSaveError()
+enum SetupSaveError: Error {
+    /// This device's setup isn't there yet; the store makes it on first
+    /// open.
+    case noDevice
 }

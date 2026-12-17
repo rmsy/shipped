@@ -4,7 +4,7 @@ import XCTest
 import SharedKit
 @testable import Shipped
 
-/// What onboarding steps 9 to 11 decide and save (#111).
+/// What onboarding steps 9 to 11 show and save (#111).
 @MainActor
 final class SetupStepTests: XCTestCase {
     // MARK: Notifications
@@ -15,20 +15,6 @@ final class SetupStepTests: XCTestCase {
         XCTAssertEqual(NotificationStepRules.initialChoice(chosen), .everyCommit)
         let never = Stamped(NotificationChoice.never, changedAt: Date(timeIntervalSince1970: 1))
         XCTAssertEqual(NotificationStepRules.initialChoice(never), .never)
-    }
-
-    func testOnlyAChoiceThatNotifiesAsks() {
-        XCTAssertTrue(NotificationStepRules.asksPermission(.everyCommit))
-        XCTAssertTrue(NotificationStepRules.asksPermission(.bigMoments))
-        XCTAssertFalse(NotificationStepRules.asksPermission(.never))
-    }
-
-    func testADeclinedPromptSavesNever() {
-        XCTAssertEqual(NotificationStepRules.saved(.everyCommit, permitted: true), .everyCommit)
-        XCTAssertEqual(NotificationStepRules.saved(.bigMoments, permitted: true), .bigMoments)
-        XCTAssertEqual(NotificationStepRules.saved(.everyCommit, permitted: false), .never)
-        XCTAssertEqual(NotificationStepRules.saved(.bigMoments, permitted: false), .never)
-        XCTAssertEqual(NotificationStepRules.saved(.never, permitted: nil), .never)
     }
 
     // MARK: The preview
@@ -66,7 +52,7 @@ final class SetupStepTests: XCTestCase {
     // MARK: Picks
 
     func testNothingPickedIsEmpty() throws {
-        let nothing = try XCTUnwrap(AppPicks(FamilyActivitySelection()))
+        let nothing = try XCTUnwrap(AppPicks.nothing)
         XCTAssertTrue(nothing.isEmpty)
         // What is saved reads back as the same selection.
         XCTAssertTrue(AppPicks.isEmpty(AppPicks.selection(from: nothing.data)))
