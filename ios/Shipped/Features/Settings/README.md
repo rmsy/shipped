@@ -46,7 +46,9 @@ changed on another device shows at once.
   account or repo is switched off, even if every repo was switched back on
   one by one. **Subscription** shows how
   the subscription stands ("Active"), since `SubscriptionState` doesn't
-  say which plan.
+  say which plan. Whether it has ended comes from the lock's
+  `SubscriptionLapse`: a failed renewal reads "Payment problem" through
+  Apple's grace period and "Ended" after it or in billing retry (#124).
 - **The iCloud note** shows when the environment's `settingsICloudNote` is
   `.off` or `.full`, with a button to iOS Settings. Nothing sets it until
   iCloud sync (#105) reports its status; the scenes `settingsICloudOff` and

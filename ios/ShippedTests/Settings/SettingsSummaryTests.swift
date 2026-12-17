@@ -82,16 +82,22 @@ final class SettingsSummaryTests: XCTestCase {
         XCTAssertEqual(SettingsSummary.pass(.used(nextAt: now)), .noneLeft)
         XCTAssertNil(SettingsSummary.pass(nil))
 
-        func status(_ status: SubscriptionState.Status) -> SettingsSummary.Subscription? {
-            SettingsSummary.subscription(SubscriptionState(status: status, checkedAt: now))
+        func status(
+            _ status: SubscriptionState.Status, graceEnds: Date? = nil
+        ) -> SettingsSummary.Subscription? {
+            SettingsSummary.subscription(
+                SubscriptionState(status: status, gracePeriodEndsAt: graceEnds, checkedAt: now), now: now)
         }
         XCTAssertEqual(status(.trial), .trial)
         XCTAssertEqual(status(.active), .active)
-        XCTAssertEqual(status(.gracePeriod), .paymentProblem)
-        XCTAssertEqual(status(.billingRetry), .paymentProblem)
+        // A failed renewal is a problem through the grace period, and ended
+        // after it, as the lock decides (#124's ruling).
+        XCTAssertEqual(status(.gracePeriod, graceEnds: now.addingTimeInterval(3600)), .paymentProblem)
+        XCTAssertEqual(status(.gracePeriod, graceEnds: now.addingTimeInterval(-1)), .ended)
+        XCTAssertEqual(status(.billingRetry), .ended)
         XCTAssertEqual(status(.expired), .ended)
         XCTAssertNil(status(.none))
-        XCTAssertNil(SettingsSummary.subscription(nil))
+        XCTAssertNil(SettingsSummary.subscription(nil, now: now))
     }
 
     func testTheDayEndIsATimeOnTodaysDate() throws {
