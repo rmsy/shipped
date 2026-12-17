@@ -47,6 +47,8 @@ interface FakeGitHub {
   /** A status to answer every call with, or one path's calls. */
   status?: number;
   emailsStatus?: number;
+  /** Runs before /user is answered, to stand for something happening meanwhile. */
+  beforeUser?: () => Promise<void>;
 }
 
 function json(body: unknown, status = 200): Response {
@@ -59,7 +61,7 @@ function json(body: unknown, status = 200): Response {
 function fakeGitHub(fake: FakeGitHub): FetchMockHandle {
   handle?.restore();
   handle = mockFetch(
-    appCheckJwksHandler((req) => {
+    appCheckJwksHandler(async (req) => {
       const url = new URL(req.url);
       if (url.hostname !== "api.github.com") {
         return new Response("unexpected", { status: 500 });
@@ -69,6 +71,7 @@ function fakeGitHub(fake: FakeGitHub): FetchMockHandle {
       }
       switch (url.pathname) {
         case "/user":
+          await fake.beforeUser?.();
           return json(fake.user ?? { id: 5550001, login: "octo-shipper" });
         case "/user/installations": {
           const ids = fake.installations ?? [70000002, 70000011];
@@ -305,6 +308,23 @@ describe("POST /accounts/connect", () => {
     expect(account?.state).toBe("active");
   });
 
+  it("marks a linked account that now reaches no installation", async () => {
+    await connected();
+    fakeGitHub({ installations: [] });
+    await expectError(await connect(), 422, "appNotInstalled");
+    expect(await installationsOf(5550001)).toEqual([]);
+    const [account] = await rows<{ state: string }>(
+      "SELECT state FROM accounts WHERE id = 5550001",
+    );
+    expect(account?.state).toBe("needsReconnect");
+    expect(await count("link_keys", 5550001)).toBe(1);
+  });
+
+  it("connects without emails when GitHub fails to list them", async () => {
+    await connected({ emailsStatus: 503 });
+    expect(await emailHashesOf(5550001)).toEqual([]);
+  });
+
   it("connects without emails when GitHub won't list them", async () => {
     await connected({ emailsStatus: 403 });
     expect(await emailHashesOf(5550001)).toEqual([]);
@@ -461,11 +481,42 @@ describe("POST /accounts/:id/refresh", () => {
     );
   });
 
-  it("refuses a token that reaches no installation, changing nothing", async () => {
+  it("drops every installation and marks the account when the token reaches none", async () => {
     const { linkKey } = await connected();
     fakeGitHub({ installations: [] });
     await expectError(await refresh(5550001, linkKey), 422, "appNotInstalled");
-    expect(await installationsOf(5550001)).toEqual([70000002, 70000011]);
+    expect(await installationsOf(5550001)).toEqual([]);
+    const [account] = await rows<{ state: string }>(
+      "SELECT state FROM accounts WHERE id = 5550001",
+    );
+    expect(account?.state).toBe("needsReconnect");
+    // The key still works, so the device can reconnect.
+    expect(await count("link_keys", 5550001)).toBe(1);
+  });
+
+  it("refreshes without emails when GitHub fails to list them", async () => {
+    const { linkKey } = await connected();
+    const before = await emailHashesOf(5550001);
+    fakeGitHub({ emailsStatus: 502 });
+    expect((await refresh(5550001, linkKey)).status).toBe(200);
+    expect(await emailHashesOf(5550001)).toEqual(before);
+  });
+
+  it("leaves nothing behind when the account is removed while GitHub is asked", async () => {
+    const { linkKey } = await connected();
+    fakeGitHub({
+      beforeUser: async () => {
+        await env.DB.batch(
+          [...ACCOUNT_TABLES, "accounts"].map((t) =>
+            env.DB.prepare(
+              `DELETE FROM ${t} WHERE ${t === "accounts" ? "id" : "account_id"} = 5550001`,
+            ),
+          ),
+        );
+      },
+    });
+    await expectError(await refresh(5550001, linkKey), 401, "badLinkKey");
+    expect(await everythingStored()).toBe("[[],[],[],[],[],[],[]]");
   });
 
   it("requires App Check", async () => {

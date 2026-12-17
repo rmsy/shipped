@@ -115,6 +115,7 @@ accounts.post("/connect", async (c) => {
   const github = await askGitHub(body.data.githubToken);
   if (!github.ok) return contractError(c, github.code, github.message);
   const { user } = github;
+  if (github.installationIds.length === 0) return refuseUninstalled(c, user.id);
 
   const now = unixNow();
   const linkKey = newLinkKey();
@@ -165,10 +166,11 @@ accounts.post("/:id/refresh", async (c) => {
       "token is for another account",
     );
   }
+  if (github.installationIds.length === 0) return refuseUninstalled(c, id);
 
   const hashes = await hashEmails(c.env, github.emails);
   const db = c.env.DB;
-  await db.batch([
+  const [updated] = await db.batch([
     // The ID is the key, so a renamed account keeps its row and its keys.
     db
       .prepare(
@@ -178,6 +180,10 @@ accounts.post("/:id/refresh", async (c) => {
       .bind(id, user.login, unixNow()),
     ...replaceGitHubRows(db, id, github.installationIds, hashes),
   ]);
+  // Removed while GitHub was being asked: the guarded inserts wrote nothing.
+  if (!updated?.meta.changes) {
+    return contractError(c, "badLinkKey", "account removed");
+  }
 
   const response: RefreshResponse = { account: active(user) };
   return c.json(response, 200);
@@ -265,7 +271,12 @@ function replaceGitHubRows(
     db.prepare(`DELETE FROM ${table} WHERE account_id = ?1`).bind(accountId),
     ...values.map((v) =>
       db
-        .prepare(`INSERT INTO ${table} (account_id, ${column}) VALUES (?1, ?2)`)
+        .prepare(
+          // Only while the account exists, so a refresh that races a removal
+          // can't leave rows behind for an account that is gone.
+          `INSERT INTO ${table} (account_id, ${column})
+           SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?1)`,
+        )
         .bind(accountId, v),
     ),
   ];
@@ -301,9 +312,9 @@ type GitHubAnswer =
   | { readonly ok: false; readonly code: ErrorCode; readonly message: string };
 
 /**
- * Who the token belongs to, the Shipped installations it reaches and its
- * verified emails. A token that reaches no installation is refused: an
- * account the App can't read would never count a commit.
+ * Who the token belongs to, the Shipped installations it reaches (possibly
+ * none) and its verified emails. The emails are optional: if GitHub won't or
+ * can't list them, `emails` is null and the stored hashes are kept.
  */
 async function askGitHub(token: string): Promise<GitHubAnswer> {
   const [user, installations, emails] = await Promise.all([
@@ -319,25 +330,45 @@ async function askGitHub(token: string): Promise<GitHubAnswer> {
       message: "GitHub refused the token",
     };
   }
-  if (!user.ok || !installations.ok || !emails.ok) {
+  if (!user.ok || !installations.ok) {
     return {
       ok: false,
       code: "githubUnreachable",
       message: "GitHub lookup failed",
     };
   }
-  if (installations.data.size === 0) {
-    return { ok: false, code: "appNotInstalled", message: "no installation" };
-  }
-  if (emails.data === null) {
+  const listed = emails.ok ? emails.data : null;
+  if (listed === null) {
     console.warn("accounts: GitHub did not list the account's emails");
   }
   return {
     ok: true,
     user: user.data,
     installationIds: [...installations.data],
-    emails: emails.data,
+    emails: listed,
   };
+}
+
+/**
+ * GitHub vouched for the token, but it reaches no installation: an account
+ * the App can't read would never count a commit, so it's refused. If the
+ * account is already linked, it has lost every installation it had: they're
+ * dropped and it is marked for reconnecting, so no repo it can no longer
+ * reach keeps sending it commits.
+ */
+async function refuseUninstalled(c: Ctx, accountId: number): Promise<Response> {
+  const db = c.env.DB;
+  await db.batch([
+    db
+      .prepare("DELETE FROM account_installations WHERE account_id = ?1")
+      .bind(accountId),
+    db
+      .prepare(
+        "UPDATE accounts SET state = 'needsReconnect', updated_at = ?2 WHERE id = ?1",
+      )
+      .bind(accountId, unixNow()),
+  ]);
+  return contractError(c, "appNotInstalled", "no installation");
 }
 
 // ---------------------------------------------------------------------------

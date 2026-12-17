@@ -42,15 +42,17 @@ GitHub vouches for. The token is used for that one request and not stored.
   old devices. Connecting again after that issues a new key.
 - **Installations are fixed by GitHub.** An account's installations are the ones
   GitHub lists for its token at connect or refresh. A link key can never add
-  one.
+  one. A token that reaches none is refused with `appNotInstalled`; if its
+  account was already linked, it loses every installation and is marked
+  `needsReconnect`, so repos it can no longer reach stop counting for it.
 - **The account routes check the key before asking GitHub**, so they can't be
   used to test tokens, and an unknown account answers the same `badLinkKey` as a
   wrong key, so they don't reveal which accounts are connected.
 - **Email hashes are keyed**: HMAC-SHA256 of the trimmed, lower-cased address,
   with the `EMAIL_HASH_KEY` secret, which the database never holds. Only
   verified addresses are kept. If GitHub won't list the emails (the App's Email
-  addresses permission wasn't granted), connect still succeeds and refresh keeps
-  the hashes it had.
+  addresses permission wasn't granted) or fails to, connect still succeeds and
+  refresh keeps the hashes it had.
 
 ## What the Worker keeps
 
