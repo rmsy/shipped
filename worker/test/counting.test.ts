@@ -234,7 +234,7 @@ describe("countPush", () => {
       coAuthors: [MONA.id],
       message: "Greet the user by name (#12)",
     });
-    expect(out.squashCandidate).toBe("f77695ae7ad3");
+    expect(out.squash?.id).toBe("f77695ae7ad3");
   });
 
   it("considers only accounts that can hear the repo", () => {
@@ -261,7 +261,7 @@ describe("countPush", () => {
       defaultBranch: "main",
     });
     expect(out.commits[0]).not.toHaveProperty("landedAt");
-    expect(out.squashCandidate).toBeUndefined();
+    expect(out.squash?.id).toBeUndefined();
   });
 
   it("skips a commit already pushed when it reaches another branch", () => {
@@ -284,11 +284,11 @@ describe("countPush", () => {
       receivedAt: T,
       landedAt: T,
     });
-    expect(out.squashCandidate).toBeUndefined();
+    expect(out.squash?.id).toBeUndefined();
   });
 
   it("names a squash candidate only for a push of one new commit to the default branch", () => {
-    expect(countPush(push(), directory(), T).squashCandidate).toBe(
+    expect(countPush(push(), directory(), T).squash?.id).toBe(
       sha(1).slice(0, 12),
     );
     expect(
@@ -296,7 +296,7 @@ describe("countPush", () => {
         push({ commits: [commit(), commit({ id: sha(2) })] }),
         directory(),
         T,
-      ).squashCandidate,
+      ).squash?.id,
     ).toBeUndefined();
   });
 
@@ -339,7 +339,15 @@ describe("countPush", () => {
       directory(),
       T,
     );
-    expect(out).toEqual({ commits: [], squashCandidate: sha(1).slice(0, 12) });
+    expect(out).toEqual({
+      commits: [],
+      squash: {
+        id: sha(1).slice(0, 12),
+        repo: "octo-shipper/hello-world",
+        branch: "main",
+        receivedAt: T,
+      },
+    });
   });
 
   it("counts nothing for bots, deleted branches, tags or empty pushes", () => {

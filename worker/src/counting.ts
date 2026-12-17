@@ -98,10 +98,15 @@ export interface PushCount {
   /** "Commits didn't count", for the pusher's devices. */
   readonly uncounted?: UncountedNotice;
   /**
-   * The ID of the push's only commit when it is new on the default branch:
-   * a squash merge, if a merged pull request names it (see log.ts).
+   * The push's only commit, when it is new on the default branch: a squash
+   * merge, if a merged pull request names it (see log.ts, `writeCounted`).
    */
-  readonly squashCandidate?: string;
+  readonly squash?: {
+    readonly id: string;
+    readonly repo: string;
+    readonly branch: string;
+    readonly receivedAt: number;
+  };
 }
 
 /** The longest email address a "commits didn't count" notice carries. */
@@ -183,6 +188,19 @@ export function pushEmails(push: Pick<PushInput, "commits">): string[] {
 }
 
 /**
+ * Whether a push can count nothing, whoever it is for: a bot's push, a
+ * deleted branch, a tag, or a push with no commits.
+ */
+export function countsNothing(push: PushInput): boolean {
+  return (
+    branchOf(push.ref) === null ||
+    push.deleted ||
+    isBotPush(push) ||
+    push.commits.length === 0
+  );
+}
+
+/**
  * Counts a push: one entry per commit that counts for at least one
  * candidate, in the push's order, and the notice for the pusher's devices.
  * Nothing for a bot push, a deleted branch, a tag or a push with no commits.
@@ -195,9 +213,7 @@ export function countPush(
   const branch = branchOf(push.ref);
   if (
     branch === null ||
-    push.deleted ||
-    isBotPush(push) ||
-    push.commits.length === 0 ||
+    countsNothing(push) ||
     directory.candidates.length === 0
   ) {
     return { commits: [] };
@@ -258,7 +274,14 @@ export function countPush(
         }
       : {}),
     ...(onDefault && only?.distinct
-      ? { squashCandidate: toCommitId(only.id) }
+      ? {
+          squash: {
+            id: toCommitId(only.id),
+            repo: push.repo,
+            branch,
+            receivedAt,
+          },
+        }
       : {}),
   };
 }

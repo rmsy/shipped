@@ -22,17 +22,25 @@ import { z } from "zod";
 
 import { buildSilentPushPayload, pushToDevice } from "./apns";
 import {
-  branchOf,
   countPush,
-  isBotPush,
+  countsNothing,
   pushEmails,
   type Candidate,
   type CountedCommit,
+  type Directory,
   type PushInput,
 } from "./counting";
-import { toCommitId, type Commit, type UncountedNotice } from "./contract";
+import {
+  branchName,
+  githubUserId,
+  repoName,
+  toCommitId,
+  type Commit,
+  type UncountedNotice,
+} from "./contract";
 import { devicesForAccounts, unixNow, type LinkedDevice } from "./devices";
 import { emailHash } from "./email-hash";
+import { hex } from "./link-keys";
 import type { Env } from "./env";
 import {
   notePullRequest,
@@ -41,15 +49,6 @@ import {
   type LogWrite,
 } from "./log";
 import { buildPushPayload, commitsForDevice } from "./payload";
-
-/** Hex-encode a byte array (lower-case, no separator). */
-function bytesToHex(bytes: Uint8Array): string {
-  let out = "";
-  for (const b of bytes) {
-    out += b.toString(16).padStart(2, "0");
-  }
-  return out;
-}
 
 /**
  * Constant-time byte-string compare. Workers runtime does not expose
@@ -67,12 +66,12 @@ function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 /** Decode a lower-case hex string to bytes, or return null on malformed input. */
-function hexToBytes(hex: string): Uint8Array | null {
-  if (hex.length === 0 || hex.length % 2 !== 0) return null;
-  const out = new Uint8Array(hex.length / 2);
+function hexToBytes(text: string): Uint8Array | null {
+  if (text.length === 0 || text.length % 2 !== 0) return null;
+  const out = new Uint8Array(text.length / 2);
   for (let i = 0; i < out.length; i += 1) {
-    const hi = parseInt(hex[i * 2] ?? "", 16);
-    const lo = parseInt(hex[i * 2 + 1] ?? "", 16);
+    const hi = parseInt(text[i * 2] ?? "", 16);
+    const lo = parseInt(text[i * 2 + 1] ?? "", 16);
     if (Number.isNaN(hi) || Number.isNaN(lo)) return null;
     out[i] = (hi << 4) | lo;
   }
@@ -97,6 +96,11 @@ export async function verifyWebhookSignature(
   const providedBytes = hexToBytes(providedHex);
   if (!providedBytes) return false;
 
+  return timingSafeEqual(await hmacSha256(rawBody, secret), providedBytes);
+}
+
+/** HMAC-SHA256 of the body with the webhook secret. */
+async function hmacSha256(body: string, secret: string): Promise<Uint8Array> {
   const key = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(secret),
@@ -104,34 +108,17 @@ export async function verifyWebhookSignature(
     false,
     ["sign"],
   );
-  const macBuffer = await crypto.subtle.sign(
-    "HMAC",
-    key,
-    new TextEncoder().encode(rawBody),
+  return new Uint8Array(
+    await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(body)),
   );
-  const macBytes = new Uint8Array(macBuffer);
-
-  return timingSafeEqual(macBytes, providedBytes);
 }
 
-/** Expose hex form of the computed MAC — handy for debugging/tests. */
+/** The MAC as lower-case hex, as GitHub sends it after `sha256=`. */
 export async function computeHmacHex(
   rawBody: string,
   secret: string,
 ): Promise<string> {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const macBuffer = await crypto.subtle.sign(
-    "HMAC",
-    key,
-    new TextEncoder().encode(rawBody),
-  );
-  return bytesToHex(new Uint8Array(macBuffer));
+  return hex(await hmacSha256(rawBody, secret));
 }
 
 // ---------------------------------------------------------------------------
@@ -140,15 +127,16 @@ export async function computeHmacHex(
 
 const installation = z.object({ id: z.number().int().positive() });
 
+// A bot's login ("renovate[bot]") can be longer than a user's, so no cap.
 const user = z.object({
-  id: z.number().int().positive(),
+  id: githubUserId,
   login: z.string().min(1),
   type: z.string().optional(),
 });
 
 const repository = z.object({
-  full_name: z.string().regex(/^[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/),
-  default_branch: z.string().min(1),
+  full_name: repoName,
+  default_branch: branchName,
 });
 
 /** A full commit SHA: 40 hex characters, or 64 in a SHA-256 repo. */
@@ -285,78 +273,38 @@ export async function handlePush(
     sender: event.sender,
     commits: event.commits,
   };
-  if (
-    branchOf(push.ref) === null ||
-    push.deleted ||
-    isBotPush(push) ||
-    push.commits.length === 0
-  ) {
-    return null;
-  }
+  if (countsNothing(push)) return null;
 
-  const installationId = event.installation.id;
-  const { results: candidates } = await db
-    .prepare(
-      `SELECT a.id, a.login
-         FROM accounts a
-         JOIN account_installations i ON i.account_id = a.id
-        WHERE i.installation_id = ?1`,
-    )
-    .bind(installationId)
-    .all<Candidate>();
-  if (candidates.length === 0) return null;
-
-  const emailAccounts = await accountsByEmail(
+  const { candidates, emailAccounts } = await directoryFor(
     db,
     emailHashKey,
-    installationId,
+    event.installation.id,
     pushEmails(push),
   );
   const count = countPush(push, { candidates, emailAccounts }, receivedAt);
-  if (
-    count.commits.length === 0 &&
-    count.squashCandidate === undefined &&
-    count.uncounted === undefined
-  ) {
-    return null;
-  }
-
-  const writes = count.commits.flatMap((commit) => logWrites(commit));
-  const logged =
-    writes.length > 0 || count.squashCandidate !== undefined
-      ? await writeCounted(
-          db,
-          writes,
-          count.squashCandidate !== undefined
-            ? {
-                id: count.squashCandidate,
-                repo: push.repo,
-                branch: push.defaultBranch,
-                receivedAt,
-              }
-            : undefined,
-        )
-      : [];
-
+  const logged = await writeCounted(
+    db,
+    count.commits.flatMap((commit) => logWrites(commit)),
+    count.squash,
+  );
+  if (logged.length === 0 && count.uncounted === undefined) return null;
   return {
     commits: inPushOrder(logged, count.commits),
-    ...(count.uncounted !== undefined ? { uncounted: count.uncounted } : {}),
+    uncounted: count.uncounted,
   };
 }
 
 /**
- * Candidates by address, for the push's normalized non-no-reply addresses
- * (`pushEmails`): each is hashed with the key and compared with the stored
- * hashes of the installation's accounts.
+ * The accounts that can hear the installation, and which of them own the
+ * push's normalized non-no-reply addresses (`pushEmails`): each address is
+ * hashed with the key and compared with the stored hashes. One round trip.
  */
-async function accountsByEmail(
+async function directoryFor(
   db: D1Database,
   key: string,
   installationId: number,
   emails: readonly string[],
-): Promise<Map<string, number[]>> {
-  const out = new Map<string, number[]>();
-  if (emails.length === 0) return out;
+): Promise<Directory> {
   const byHash = new Map(
     await Promise.all(
       emails.map(
@@ -364,22 +312,41 @@ async function accountsByEmail(
       ),
     ),
   );
-  const { results } = await db
-    .prepare(
-      `SELECT e.account_id, e.email_hash
-         FROM account_emails e
-         JOIN account_installations i ON i.account_id = e.account_id
-        WHERE i.installation_id = ?1
-          AND e.email_hash IN (SELECT value FROM json_each(?2))`,
-    )
-    .bind(installationId, JSON.stringify([...byHash.keys()]))
-    .all<{ account_id: number; email_hash: string }>();
-  for (const r of results) {
+  const [candidates, owners] = await db.batch([
+    db
+      .prepare(
+        `SELECT a.id, a.login
+           FROM accounts a
+           JOIN account_installations i ON i.account_id = a.id
+          WHERE i.installation_id = ?1`,
+      )
+      .bind(installationId),
+    db
+      .prepare(
+        `SELECT e.account_id, e.email_hash
+           FROM account_emails e
+           JOIN account_installations i ON i.account_id = e.account_id
+          WHERE i.installation_id = ?1
+            AND e.email_hash IN (SELECT value FROM json_each(?2))`,
+      )
+      .bind(installationId, JSON.stringify([...byHash.keys()])),
+  ]);
+  const emailAccounts = new Map<string, number[]>();
+  for (const r of (owners?.results ?? []) as {
+    account_id: number;
+    email_hash: string;
+  }[]) {
     const email = byHash.get(r.email_hash);
     if (email === undefined) continue;
-    out.set(email, [...(out.get(email) ?? []), r.account_id]);
+    emailAccounts.set(email, [
+      ...(emailAccounts.get(email) ?? []),
+      r.account_id,
+    ]);
   }
-  return out;
+  return {
+    candidates: (candidates?.results ?? []) as Candidate[],
+    emailAccounts,
+  };
 }
 
 /** The log rows for a counted commit: one per account. */
@@ -408,16 +375,14 @@ function inPushOrder(
   logged: readonly LogCommit[],
   counted: readonly CountedCommit[],
 ): Commit[] {
-  const position = new Map(counted.map((c, i) => [c.id, i]));
-  const messages = new Map(counted.map((c) => [c.id, c.message]));
+  const pushed = new Map(
+    counted.map((c, index) => [c.id, { index, message: c.message }]),
+  );
+  const position = (c: LogCommit) => pushed.get(c.id)?.index ?? counted.length;
   return [...logged]
-    .sort(
-      (a, b) =>
-        (position.get(a.id) ?? counted.length) -
-        (position.get(b.id) ?? counted.length),
-    )
+    .sort((a, b) => position(a) - position(b))
     .map((c) => {
-      const message = messages.get(c.id);
+      const message = pushed.get(c.id)?.message;
       return message !== undefined ? { ...c, message } : c;
     });
 }

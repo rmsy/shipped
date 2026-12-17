@@ -9,8 +9,8 @@
  *
  * `asOf` is LOG_OVERLAP_SECONDS before the answer. A writer stamps
  * `written_at` from its own clock, which can be behind the moment its row
- * is committed (a Worker's clock moves only at I/O, and the webhook asks
- * GitHub things before it writes), so a row stamped just before this answer
+ * is committed (a Worker's clock moves only at I/O, and the webhook reads
+ * the database before it writes), so a row stamped just before this answer
  * may not be visible to it yet. The overlap makes the next catch-up ask for
  * it again; the rows sent twice are harmless, because the device's merge of
  * a commit is idempotent.
@@ -204,6 +204,11 @@ export function mergeRows(rows: readonly CommitLogRow[]): LogCommit[] {
  */
 export const PENDING_SQUASH = 0;
 
+/** SQL: the row is a real arrival. Every read of the log filters by it. */
+const REAL = `received_at <> ${PENDING_SQUASH}`;
+/** SQL: the row is a pending squash. */
+const PENDING = `received_at = ${PENDING_SQUASH}`;
+
 /** One row to write, per counted commit and account. */
 export interface LogWrite {
   readonly account: number;
@@ -245,37 +250,26 @@ const UPSERT_ROWS = `
     weight      = max(weight, excluded.weight),
     squash      = max(squash, excluded.squash),
     co_author   = max(co_author, excluded.co_author),
-    written_at  = CASE
-      WHEN excluded.received_at < received_at
-        OR (excluded.landed_at IS NOT NULL
-            AND (landed_at IS NULL OR excluded.landed_at < landed_at))
-        OR excluded.weight > weight
-        OR excluded.squash > squash
-        OR excluded.co_author > co_author
-      THEN excluded.written_at ELSE written_at END`;
+    written_at  = excluded.written_at
+  WHERE excluded.received_at < received_at
+     OR (excluded.landed_at IS NOT NULL
+         AND (landed_at IS NULL OR excluded.landed_at < landed_at))
+     OR excluded.weight > weight
+     OR excluded.squash > squash
+     OR excluded.co_author > co_author`;
 
 /** The real rows of the commits whose IDs are the JSON array `?1`. */
 const SELECT_ROWS = `
   SELECT ${ROW_COLUMNS}
     FROM commit_log
    WHERE commit_id IN (SELECT value FROM json_each(?1))
-     AND received_at <> ${PENDING_SQUASH}
+     AND ${REAL}
    ORDER BY received_at, commit_id, account_id`;
 
+/** The rows as `UPSERT_ROWS` reads them; a missing `landedAt` is NULL. */
 function rowsJson(rows: readonly LogWrite[]): string {
   return JSON.stringify(
-    rows.map((r) => ({
-      account: r.account,
-      id: r.id,
-      repo: r.repo,
-      branch: r.branch,
-      defaultBranch: r.defaultBranch,
-      receivedAt: r.receivedAt,
-      landedAt: r.landedAt ?? null,
-      weight: r.weight,
-      squash: r.squash ? 1 : 0,
-      coAuthor: r.coAuthor ? 1 : 0,
-    })),
+    rows.map((r) => ({ ...r, squash: +r.squash, coAuthor: +r.coAuthor })),
   );
 }
 
@@ -318,7 +312,7 @@ export async function writeCounted(
           `UPDATE commit_log
               SET repo = ?2, branch = ?3, default_branch = ?3,
                   received_at = ?4, landed_at = ?4, written_at = unixepoch()
-            WHERE commit_id = ?1 AND received_at = ${PENDING_SQUASH}`,
+            WHERE commit_id = ?1 AND ${PENDING}`,
         )
         .bind(squash.id, squash.repo, squash.branch, squash.receivedAt),
     );
@@ -327,7 +321,7 @@ export async function writeCounted(
     db
       .prepare(
         `DELETE FROM commit_log
-          WHERE received_at = ${PENDING_SQUASH}
+          WHERE ${PENDING}
             AND commit_id IN (SELECT value FROM json_each(?1))`,
       )
       .bind(idsJson),
@@ -350,17 +344,13 @@ function spreadSquash(db: D1Database, id: string): D1PreparedStatement {
   return db
     .prepare(
       `UPDATE commit_log
-          SET weight = max(weight, (SELECT max(s.weight) FROM commit_log s
-                                     WHERE s.commit_id = ?1 AND s.squash = 1
-                                       AND s.received_at <> ${PENDING_SQUASH})),
-              squash = 1, written_at = unixepoch()
-        WHERE commit_id = ?1 AND received_at <> ${PENDING_SQUASH}
-          AND (squash = 0 OR weight < (SELECT max(s.weight) FROM commit_log s
-                                        WHERE s.commit_id = ?1 AND s.squash = 1
-                                          AND s.received_at <> ${PENDING_SQUASH}))
-          AND EXISTS (SELECT 1 FROM commit_log s
-                       WHERE s.commit_id = ?1 AND s.squash = 1
-                         AND s.received_at <> ${PENDING_SQUASH})`,
+          SET weight = max(commit_log.weight, s.w), squash = 1,
+              written_at = unixepoch()
+         FROM (SELECT max(weight) AS w FROM commit_log
+                WHERE commit_id = ?1 AND squash = 1 AND ${REAL}) AS s
+        WHERE commit_log.commit_id = ?1 AND commit_log.${REAL}
+          AND s.w IS NOT NULL
+          AND (commit_log.squash = 0 OR commit_log.weight < s.w)`,
     )
     .bind(id);
 }
@@ -399,20 +389,18 @@ export async function notePullRequest(
   db: D1Database,
   pr: MergedPullRequest,
 ): Promise<LogCommit | null> {
-  const idsJson = JSON.stringify([pr.id]);
   const [, found] = await db.batch<CommitLogRow>([
     db
       .prepare(
         `INSERT INTO commit_log (${ROW_COLUMNS}, written_at)
          SELECT ?1, ?2, ?3, ?4, ?4, ${PENDING_SQUASH}, NULL, ?5, 1, 0, unixepoch()
           WHERE NOT EXISTS (SELECT 1 FROM commit_log
-                             WHERE commit_id = ?2
-                               AND received_at <> ${PENDING_SQUASH})
+                             WHERE commit_id = ?2 AND ${REAL})
          ON CONFLICT (account_id, commit_id) DO UPDATE SET
            weight = max(weight, excluded.weight)`,
       )
       .bind(pr.author, pr.id, pr.repo, pr.defaultBranch, pr.commits),
-    db.prepare(SELECT_ROWS).bind(idsJson),
+    db.prepare(SELECT_ROWS).bind(JSON.stringify([pr.id])),
   ]);
   const rows = found?.results ?? [];
   const [commit] = mergeRows(rows);
@@ -430,7 +418,7 @@ export async function notePullRequest(
     .prepare(
       `SELECT 1 FROM commit_log
         WHERE commit_id <> ?1 AND repo = ?2 COLLATE NOCASE
-          AND (received_at = ?3 OR landed_at = ?3)
+          AND (received_at = ?3 OR landed_at = ?3) AND ${REAL}
         LIMIT 1`,
     )
     .bind(pr.id, commit.repo, landed)

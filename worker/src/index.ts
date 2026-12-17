@@ -21,13 +21,12 @@
 import { Hono } from "hono";
 
 import { accounts } from "./accounts";
-import { devices } from "./devices";
+import { devices, unixNow } from "./devices";
 import type { Env } from "./env";
 import { github } from "./github";
 import { log, pruneLog } from "./log";
 import { handleExchange, handleRefresh } from "./oauth";
 import { requireAppCheck } from "./app-check";
-import { unixNow } from "./devices";
 
 interface HonoEnv {
   Bindings: Env;
