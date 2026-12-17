@@ -37,7 +37,9 @@ commit counts once whichever way it came, and neither can lower a count.
   end, once today's goal is met) if they differ from what the Worker last
   accepted (`DeviceMarkers.reportedState`), one report at a time in each
   process. A failed call is sent at the next arrival. Today is judged by its
-  commits, as the lock judges it.
+  commits, as the lock judges it. A settings save in the app (a new goal,
+  day end or days off) reports too, through the public `Ingest.reportState`,
+  so a raised goal withdraws "goal met until" without waiting for a commit.
 - **The Worker client** is `Ingest.client`, set by the app at launch with App
   Check. A process that hasn't set it doesn't call the Worker. Each path opens
   the store through `Ingest.openStore()`, which installs the widget reload

@@ -27,7 +27,7 @@ final class StoreSourceTests: XCTestCase {
 
     private func makeSource() throws -> (StoreSource, SharedStore) {
         let store = try SharedStore.open(directory: directory)
-        return (StoreSource(defaults: defaults, open: { store }), store)
+        return (StoreSource(defaults: defaults, open: { store }, reportState: { _ in }), store)
     }
 
     func testLoadsWhatTheStoreHolds() throws {
@@ -118,6 +118,25 @@ final class StoreSourceTests: XCTestCase {
         let snapshot = try source.load()
         XCTAssertEqual(snapshot.settings.goal.value, 2)
         XCTAssertEqual(snapshot.days.map(\.day), [today])
+    }
+
+    func testTellsTheWorkerAfterASettingsChangeOnly() async throws {
+        let store = try SharedStore.open(directory: directory)
+        let reported = expectation(description: "reported the state")
+        let source = StoreSource(defaults: defaults, open: { store }, reportState: { reportedStore in
+            XCTAssertTrue(reportedStore === store)
+            reported.fulfill()
+        })
+        let snapshot = try source.load()
+        var device = try XCTUnwrap(snapshot.device)
+        device.screenTimeAllowed = true
+        try source.save(.device(device))
+        try source.save(.setupFinished)
+
+        var settings = snapshot.settings
+        settings.goal = Stamped(5, changedAt: t0)
+        try source.save(.settings(settings))
+        await fulfillment(of: [reported], timeout: 5)
     }
 
     func testAFailedOpenFailsTheLoad() {
