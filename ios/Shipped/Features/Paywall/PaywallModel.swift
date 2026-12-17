@@ -48,8 +48,9 @@ final class PaywallModel {
     @ObservationIgnored private let reminder: TrialReminder
     @ObservationIgnored private let record: @MainActor (SubscriptionState) -> Void
     @ObservationIgnored private let clock: () -> Date
-    /// The plan a pending purchase is for.
-    @ObservationIgnored private var pendingPlan: Plan?
+    /// The plan a purchase waiting for approval is for. The wait outlasts
+    /// the message: a restore or another plan's purchase may come between.
+    private(set) var pendingPlan: Plan?
 
     init(backend: PurchaseBackend,
          reminder: TrialReminder,
@@ -117,10 +118,10 @@ final class PaywallModel {
     /// While a purchase waits for approval, the store reported `state`:
     /// once it works, the purchase went through.
     func stateChanged(_ state: SubscriptionState, choice: NotificationChoice) async -> Next {
-        guard message == .pending, let plan = pendingPlan, state.works(at: clock()),
+        guard !isBusy, let plan = pendingPlan, state.works(at: clock()),
               let offer = offers.first(where: { $0.plan == plan }) else { return .stay }
         pendingPlan = nil
-        message = nil
+        if message == .pending { message = nil }
         return await purchased(state, offer: offer, choice: choice)
     }
 

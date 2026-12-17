@@ -20,6 +20,10 @@ struct PaywallScreen: View {
 
     private var inOnboarding: Bool { onboardingStep != nil }
 
+    /// In onboarding, whether the store already holds a subscription that
+    /// works. Outside it the paywall is for one that ended.
+    private var isSubscribed: Bool { inOnboarding && app.subscription?.works(at: app.now) == true }
+
     var body: some View {
         Group {
             if model.isAskingForReminder {
@@ -29,7 +33,8 @@ struct PaywallScreen: View {
                 )
                 .transition(.opacity)
             } else {
-                PaywallOffer(model: model, choice: app.settings.notifications.value, act: act)
+                PaywallOffer(model: model, choice: app.settings.notifications.value,
+                             isSubscribed: isSubscribed, act: act, done: { handle(.finish) })
                     .transition(.opacity)
             }
         }
@@ -49,7 +54,16 @@ struct PaywallScreen: View {
             }
         }
         .task { await model.load() }
-        .task(id: model.message == .pending) { await followApproval() }
+        .task(id: model.pendingPlan) { await followApproval() }
+        .onChange(of: isSubscribed, initial: true) { _, subscribed in
+            // Onboarding resumed here after a purchase (the app quit on the
+            // reminder's step), or the store answered for a subscription
+            // bought before: the step is done. Not while a purchase is
+            // still answering, or the reminder is being asked for.
+            guard subscribed, !model.isBusy, !model.isAskingForReminder,
+                  model.pendingPlan == nil else { return }
+            handle(.finish)
+        }
         .overlay { doneMarker }
     }
 
@@ -68,7 +82,7 @@ struct PaywallScreen: View {
     /// listens first, then reads the state once, so an approval between the
     /// two isn't missed.
     private func followApproval() async {
-        guard model.message == .pending else { return }
+        guard model.pendingPlan != nil else { return }
         let changes = model.backend.stateChanges()
         if let state = try? await model.backend.currentState(), await approved(state) { return }
         for await state in changes {
@@ -99,7 +113,10 @@ struct PaywallScreen: View {
 private struct PaywallOffer: View {
     let model: PaywallModel
     let choice: NotificationChoice
+    /// Back from the reminder's step, after buying: the button goes on.
+    let isSubscribed: Bool
     let act: (@escaping @MainActor () async -> PaywallModel.Next) -> Void
+    let done: () -> Void
 
     @Environment(\.onboardingSurface) private var surface
 
@@ -211,6 +228,13 @@ private struct PaywallOffer: View {
             }
             .buttonStyle(surface.buttonStyle)
             .accessibilityIdentifier("paywall.retry")
+        } else if isSubscribed {
+            Button(action: done) {
+                ArrowLabel(Text("Continue", tableName: "Paywall",
+                                comment: "Paywall's button once a subscription already works, as after Back from the trial reminder."))
+            }
+            .buttonStyle(surface.buttonStyle)
+            .accessibilityIdentifier("paywall.continue")
         } else {
             Button { act { await model.subscribe(choice: choice) } } label: {
                 if model.isBusy {
