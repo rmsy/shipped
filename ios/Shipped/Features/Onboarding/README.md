@@ -24,6 +24,13 @@ next open goes to Today; the flow stays on Go ship until a tab is picked.
 On fixture data the progress is kept apart and starts over on each launch,
 unless the launch arguments include `-keepOnboarding`.
 
+The funnel's `activated` event is logged once per install, the first time a
+commit counts after the paywall finished on this device, whatever is on
+screen: Go ship and `AppModel` both pass today's count to
+`GoShip/GoShipActivation.swift`, which keeps the one flag. A device set up
+through the second-device flow never logs it, and nothing is logged on
+fixture data.
+
 ## The practice ship (steps 1 to 4)
 
 `Shipped/Features/Onboarding/Practice/` (#109) is the pretend run before
