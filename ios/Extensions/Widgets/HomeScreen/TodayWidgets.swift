@@ -12,7 +12,7 @@ struct TodayWidget: Widget {
         StaticConfiguration(kind: Self.kind, provider: HomeScreenProvider()) { entry in
             TodaySmallView(entry: entry)
         }
-        .configurationDisplayName(HomeScreenCopy.today)
+        .configurationDisplayName(WidgetCopy.today)
         .description(HomeScreenCopy.todayDescription)
         .supportedFamilies([.systemSmall])
     }
@@ -76,15 +76,15 @@ struct TodaySmallView: View {
     var body: some View {
         HomeScreenFrame(look: .brand, link: WidgetLink.today, sentence: HomeScreenCopy.todaySentence(entry.model)) {
             colors in
-            HomeScreenNumberStack(header: HomeScreenHeader(title: HomeScreenCopy.today, colors: colors),
-                                  message: HomeScreenCopy.message(entry.model)?.label,
+            HomeScreenNumberStack(header: HomeScreenHeader(title: WidgetCopy.today, colors: colors),
+                                  message: WidgetCopy.message(entry.model)?.label,
                                   number: entry.model?.counted ?? 0, caption: caption)
         }
     }
 
     private var caption: Text {
-        guard let model = entry.model, case .counting(_, let goal) = model.state else { return HomeScreenCopy.dayOff }
-        return model.isGoalMet ? HomeScreenCopy.goalMet : HomeScreenCopy.of(goal)
+        guard let model = entry.model, case .counting(_, let goal) = model.state else { return WidgetCopy.dayOff }
+        return model.isGoalMet ? WidgetCopy.goalMet : HomeScreenCopy.of(goal)
     }
 }
 
@@ -98,8 +98,8 @@ struct TodayMediumView: View {
         HomeScreenFrame(look: .light, link: WidgetLink.today,
                         sentence: HomeScreenCopy.todaysCommitsSentence(entry.model, hidesLines: entry.hidesLines)) {
             colors in
-            let header = HomeScreenHeader(title: HomeScreenCopy.today, colors: colors, isQuiet: true, markLeads: true)
-            if let message = HomeScreenCopy.message(entry.model) {
+            let header = HomeScreenHeader(title: WidgetCopy.today, colors: colors, isQuiet: true, markLeads: true)
+            if let message = WidgetCopy.message(entry.model) {
                 VStack(alignment: .leading, spacing: 4) {
                     header
                     HomeScreenMessage(text: message.label, colors: colors)

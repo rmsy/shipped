@@ -28,7 +28,7 @@ struct WeekView: View {
                         sentence: HomeScreenCopy.weekSentence(entry.model, week: entry.week)) { colors in
             VStack(alignment: .leading, spacing: 4) {
                 HomeScreenHeader(title: HomeScreenCopy.thisWeek, colors: colors, isQuiet: true)
-                if let message = HomeScreenCopy.message(entry.model) {
+                if let message = WidgetCopy.message(entry.model) {
                     HomeScreenMessage(text: message.label, colors: colors)
                 } else if let week = entry.week {
                     WeekBars(week: week, colors: colors)

@@ -56,7 +56,7 @@ struct LockScreenCircular: View {
                     VStack(spacing: 2) {
                         GridMarkView(.primary)
                             .frame(width: smallMarkSide, height: smallMarkSide)
-                        LockScreenCopy.dayOff
+                        WidgetCopy.dayOff
                             .font(.caption2.weight(.semibold))
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)

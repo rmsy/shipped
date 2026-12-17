@@ -15,48 +15,23 @@ struct HomeScreenEntry: TimelineEntry {
     var hidesLines = true
 }
 
-/// Builds every Home Screen widget's timeline from the shared store, as the
-/// Lock Screen widget does: one entry for now and one for when today ends,
-/// then again within the hour. A write that changes what the widgets show
-/// reloads them sooner (`WidgetRefresh`).
+/// Builds every Home Screen widget's timeline from the shared store, by the
+/// rule every widget follows (`WidgetTimeline`).
 enum HomeScreenTimeline {
-    /// How soon to try again after the store couldn't be read.
-    private static let retryAfter: TimeInterval = 15 * 60
-    /// The longest a timeline lasts, in case a writer didn't reload the
-    /// widgets: an hour keeps well inside WidgetKit's daily budget.
-    private static let refreshAtLeastEvery: TimeInterval = 60 * 60
-
     static func timeline(from now: Date, hidesLines: Bool) -> Timeline<HomeScreenEntry> {
-        let entries = entries(from: now, hidesLines: hidesLines)
-        // The entry for when today ends turns the day over on time even
-        // inside the hour.
-        let wait = entries[0].model == nil ? retryAfter : refreshAtLeastEvery
-        return Timeline(entries: entries, policy: .after(now.addingTimeInterval(wait)))
+        WidgetTimeline.timeline(from: now, entry: { try entry($0, input: $1, hidesLines: hidesLines) },
+                                unreadable: { unreadable(at: $0, hidesLines: hidesLines) })
     }
 
     /// The gallery shows an example rather than the user's own day.
     static func snapshot(isPreview: Bool, hidesLines: Bool) -> HomeScreenEntry {
-        let now = Date.now
-        guard !isPreview else { return .example(at: now, hidesLines: hidesLines) }
-        do {
-            let input = try WidgetInput.read(from: SharedStore.open())
-            return try entry(WidgetModelEntry(date: now, model: WidgetModel.make(input, at: now, timeZone: .current)),
-                             input: input, hidesLines: hidesLines)
-        } catch {
-            return HomeScreenEntry(date: now, model: nil, week: nil, hidesLines: hidesLines)
-        }
+        guard !isPreview else { return .example(at: .now, hidesLines: hidesLines) }
+        return WidgetTimeline.current(at: .now, entry: { try entry($0, input: $1, hidesLines: hidesLines) },
+                                      unreadable: { unreadable(at: $0, hidesLines: hidesLines) })
     }
 
-    /// Never empty: when the store can't be read, one entry with no model.
-    private static func entries(from now: Date, hidesLines: Bool) -> [HomeScreenEntry] {
-        do {
-            let input = try WidgetInput.read(from: SharedStore.open())
-            return try WidgetModel.timeline(input, from: now, timeZone: .current).map {
-                try entry($0, input: input, hidesLines: hidesLines)
-            }
-        } catch {
-            return [HomeScreenEntry(date: now, model: nil, week: nil, hidesLines: hidesLines)]
-        }
+    private static func unreadable(at date: Date, hidesLines: Bool) -> HomeScreenEntry {
+        HomeScreenEntry(date: date, model: nil, week: nil, hidesLines: hidesLines)
     }
 
     /// `model`'s entry, with the week holding its day, starting on the

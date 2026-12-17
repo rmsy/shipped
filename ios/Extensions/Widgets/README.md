@@ -7,6 +7,17 @@ The `Widgets` extension holds every widget, one folder per ticket
 #127), each listed in `WidgetsBundle.swift`. Widgets read the shared store
 only: no network, no Firebase, no Sentry.
 
+- **Shared by every widget** (`Extensions/Widgets/Shared/`): `WidgetCopy`
+  and `Widgets.xcstrings` hold what the Lock Screen and Home Screen widgets
+  say alike ("Goal met", "Day off", what they say when setup isn't finished,
+  the subscription ended or the store can't be read, and VoiceOver's
+  sentence for today's progress), so each string is approved and
+  translated once. Each family's own copy type and catalog keep only the
+  strings it alone shows. `WidgetTimeline` is the one timeline rule: the
+  entries for now and for when today ends, a fresh timeline within the
+  hour, and, when the store can't be read, one entry with no model and
+  another try in 15 minutes. A new widget builds its timeline with it.
+
 - **What they show** comes from `WidgetModel` in SharedKit
   (`Shared/Widgets/`): today's progress toward the goal, the streak, the
   latest counted commits, and whether it is a day off, setup isn't finished
@@ -29,7 +40,7 @@ only: no network, no Firebase, no Sentry.
   every process that writes the store installs it once, right after opening
   the store.
 - **Tapping** opens `WidgetLink.today`, or `WidgetLink.history` from This
-  week; the app handles them from #201. Timelines also refresh hourly, in
-  case a writer didn't reload them.
+  week; the app handles them from #201. Timelines also refresh hourly
+  (`WidgetTimeline`), in case a writer didn't reload them.
 - **Previews** of every size and state are in each widget's folder; step
   through the timeline in the canvas.
