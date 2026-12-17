@@ -16,6 +16,9 @@
     "Details copied" : {
       "comment" : "Help: the Copy details button after it copied."
     },
+    "Email %@" : {
+      "comment" : "Help: VoiceOver label for the support address on the copy page, as 'Email support@example.com'."
+    },
     "Help and feedback" : {
       "comment" : "Title of the Help and feedback screen."
     },

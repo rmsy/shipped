@@ -34,7 +34,8 @@ final class HelpUITests: XCTestCase {
 
         feedback.tap()
         XCTAssertTrue(element(app, "help.copy").waitForExistence(timeout: 5))
-        XCTAssertEqual(element(app, "help.copy.to").label, "support@example.com")
+        let to = element(app, "help.copy.to").label
+        XCTAssertTrue(to.contains("support@example.com"), to)
         let details = element(app, "help.copy.details.text").label
         XCTAssertTrue(details.contains("Goal: 5"), details)
         XCTAssertTrue(details.contains("Screen Time: allowed"), details)

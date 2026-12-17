@@ -33,6 +33,10 @@ struct HelpCopyPage: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                         .padding(.top, Spacing.xl)
+                        // A bare address fails the audit's readable-label
+                        // check; VoiceOver says what it is first.
+                        .accessibilityLabel(Text("Email \(message.to)", tableName: "Help",
+                                                 comment: "Help: VoiceOver label for the support address on the copy page, as 'Email support@example.com'."))
                         .accessibilityIdentifier("help.copy.to")
                     ShippedCard {
                         Text(verbatim: message.copiedDetails)
