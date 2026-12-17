@@ -4,8 +4,10 @@ import SharedKit
 
 /// What the "commits didn't count" card says, when Today shows it.
 struct UncountedCardContent: Equatable {
-    /// How many commits didn't count, as the Worker reported.
-    let count: Int
+    /// How many commits didn't count, as the Worker reported; `nil` when
+    /// the notice also named an email the user dismissed, since it doesn't
+    /// say how many each email made.
+    let count: Int?
     /// The emails not dismissed yet, as they arrived.
     let emails: [String]
 }
@@ -46,7 +48,8 @@ enum UncountedCardRule {
         if let receivedAt, arrived(from: notice.account, after: receivedAt.addingTimeInterval(clockMargin), in: days) {
             return nil
         }
-        return UncountedCardContent(count: notice.count, emails: emails)
+        let someDismissed = notice.emails.contains { dismissed.contains(normalized($0)) }
+        return UncountedCardContent(count: someDismissed ? nil : notice.count, emails: emails)
     }
 
     /// "Not my email" on `emails`, at `now`: each is dismissed for good.
