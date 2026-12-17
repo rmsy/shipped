@@ -129,6 +129,7 @@ private struct PaywallOffer: View {
     let done: () -> Void
 
     @Environment(\.onboardingSurface) private var surface
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// The prototype's grid: 28 days of commits, one column a day.
     private static let grid = DotShape.commitGrid(days: [4, 7, 6, 2, 9, 0, 1, 5, 3, 8, 6, 11, 0, 3, 7, 4, 6, 5,
@@ -147,8 +148,12 @@ private struct PaywallOffer: View {
                     PaywallFeatures()
                     plans
                         .padding(.top, Spacing.l)
-                    Spacer(minLength: Spacing.xl)
-                    footer
+                    if pinsFooter {
+                        Spacer(minLength: 0)
+                    } else {
+                        Spacer(minLength: Spacing.xl)
+                        footer
+                    }
                 }
                 .foregroundStyle(surface.primaryText)
                 .padding(.horizontal, Spacing.screen)
@@ -158,11 +163,27 @@ private struct PaywallOffer: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if pinsFooter {
+                footer
+                    .foregroundStyle(surface.primaryText)
+                    .padding(.horizontal, Spacing.screen)
+                    .padding(.top, Spacing.s)
+                    .padding(.bottom, Spacing.m)
+                    .background(surface.background)
+            }
+        }
         .haptic(.selection, trigger: model.selected)
         .onChange(of: model.message) { _, message in
             if let message { AccessibilityNotification.Announcement(PaywallMessageText.string(message)).post() }
         }
     }
+
+    /// The price's terms and the button stay on screen while the rest
+    /// scrolls, so the button is never cut off at the bottom. At the
+    /// accessibility sizes they'd take most of the screen, so they scroll
+    /// with the rest.
+    private var pinsFooter: Bool { !typeSize.isAccessibilitySize }
 
     @ViewBuilder private var heading: some View {
         VStack(alignment: .leading, spacing: Spacing.m) {
