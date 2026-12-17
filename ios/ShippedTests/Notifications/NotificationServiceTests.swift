@@ -12,6 +12,7 @@ final class NotificationServiceTests: XCTestCase {
     private final class ScriptedSystem: NotificationSystem {
         var current: NotificationPermission
         var answer: Bool
+        var lastSeen: NotificationPermission?
         private(set) var asks = 0
         private(set) var reports = 0
 
@@ -139,6 +140,31 @@ final class NotificationServiceTests: XCTestCase {
         XCTAssertEqual(model.settings.notifications.value, .never)
     }
 
+    /// Acted on once: a style picked on another device afterwards syncs
+    /// in and stays, though iOS still has them off here.
+    func testOffInIOSMakesNeverOnlyOnce() async throws {
+        let model = try model()
+        let service = NotificationService(model: model, system: ScriptedSystem(.denied))
+        await service.follow()
+        XCTAssertEqual(model.settings.notifications.value, .never)
+        try model.setSetting(\.notifications, to: .everyCommit)
+        await service.follow()
+        XCTAssertEqual(model.settings.notifications.value, .everyCommit)
+    }
+
+    func testOffInIOSAgainAfterBackOnMakesNeverAgain() async throws {
+        let model = try model()
+        let system = ScriptedSystem(.denied)
+        let service = NotificationService(model: model, system: system)
+        await service.follow()
+        system.current = .allowed
+        await service.follow()
+        try model.setSetting(\.notifications, to: .bigMoments)
+        system.current = .denied
+        await service.follow()
+        XCTAssertEqual(model.settings.notifications.value, .never)
+    }
+
     func testOffInIOSOnADeviceThatDoesntNotifyLeavesTheStyle() async throws {
         let model = try model(notifiesHere: false)
         await NotificationService(model: model, system: ScriptedSystem(.denied)).follow()
@@ -218,12 +244,18 @@ final class NotificationServiceTests: XCTestCase {
         XCTAssertFalse(NotificationRules.asks(for: .everyCommit, notifyOnThisDevice: true, permission: .denied))
     }
 
-    func testOnlyOffInIOSOnADeviceThatNotifiesTurnsAStyleToNever() {
-        XCTAssertEqual(NotificationRules.choiceAfterIOS(.bigMoments, notifyOnThisDevice: true, permission: .denied),
-                       .never)
-        XCTAssertNil(NotificationRules.choiceAfterIOS(.never, notifyOnThisDevice: true, permission: .denied))
-        XCTAssertNil(NotificationRules.choiceAfterIOS(.bigMoments, notifyOnThisDevice: false, permission: .denied))
-        XCTAssertNil(NotificationRules.choiceAfterIOS(.bigMoments, notifyOnThisDevice: true, permission: .allowed))
-        XCTAssertNil(NotificationRules.choiceAfterIOS(.bigMoments, notifyOnThisDevice: true, permission: .notAsked))
+    func testOnlyIOSJustTurningThemOffOnADeviceThatNotifiesMakesNever() {
+        func after(_ choice: NotificationChoice, notifies: Bool = true, _ permission: NotificationPermission,
+                   lastSeen: NotificationPermission? = .allowed) -> NotificationChoice? {
+            NotificationRules.choiceAfterIOS(choice, notifyOnThisDevice: notifies, permission: permission,
+                                             lastSeen: lastSeen)
+        }
+        XCTAssertEqual(after(.bigMoments, .denied), .never)
+        XCTAssertEqual(after(.everyCommit, .denied, lastSeen: nil), .never, "First look")
+        XCTAssertNil(after(.bigMoments, .denied, lastSeen: .denied), "Already acted on")
+        XCTAssertNil(after(.never, .denied))
+        XCTAssertNil(after(.bigMoments, notifies: false, .denied))
+        XCTAssertNil(after(.bigMoments, .allowed))
+        XCTAssertNil(after(.bigMoments, .notAsked))
     }
 }
