@@ -75,6 +75,19 @@ final class StatsTests: XCTestCase {
                                             timeZone: chicago), 1530)
     }
 
+    func testMinutesReadTheClockOnDaylightSavingDays() throws {
+        func minutes(_ iso: String, on day: String) throws -> Int? {
+            Stats.minutesIntoDay(of: try Counting.time(iso), on: try Counting.day(day), timeZone: chicago)
+        }
+        // 1:30 AM shows twice: CDT, then CST.
+        XCTAssertEqual(try minutes("2027-11-07T06:30:00Z", on: "2027-11-07"), 90)
+        XCTAssertEqual(try minutes("2027-11-07T07:30:00Z", on: "2027-11-07"), 90)
+        // 3:00 AM CDT, straight after 1:59 AM CST.
+        XCTAssertEqual(try minutes("2027-03-14T08:00:00Z", on: "2027-03-14"), 180)
+        // Before the day's midnight: 11:30 PM the evening before.
+        XCTAssertEqual(try minutes("2027-03-14T05:30:00Z", on: "2027-03-14"), -30)
+    }
+
     // MARK: - Baseline
 
     func testBaselineWithNoHistoryIsNil() {

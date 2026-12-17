@@ -34,14 +34,7 @@ public struct DayOutOfRange: Error, Equatable, Sendable {}
 public enum DayBoundary {
     /// The day `time` belongs to, and when that day starts and ends.
     public static func day(containing time: Date, dayEnd: DayEnd, timeZone: TimeZone) throws -> DayInterval {
-        let wall = time.timeIntervalSince1970 + Double(timeZone.secondsFromGMT(for: time))
-        // Checked before converting, since a Double too large for an Int
-        // would trap.
-        let days = (wall / secondsPerDay).rounded(.down)
-        guard days.isFinite, Double(firstDayNumber - 1)...Double(lastDayNumber + 1) ~= days else {
-            throw DayOutOfRange()
-        }
-        var number = Int(days)
+        guard var number = clock(at: time, in: timeZone)?.dayNumber else { throw DayOutOfRange() }
         var start = try self.start(ofDayNumber: number, dayEnd: dayEnd, timeZone: timeZone)
         while time < start {
             number -= 1
@@ -62,6 +55,23 @@ public enum DayBoundary {
         return DayInterval(day: day,
                            start: try start(ofDayNumber: number, dayEnd: dayEnd, timeZone: timeZone),
                            end: try start(ofDayNumber: number + 1, dayEnd: dayEnd, timeZone: timeZone))
+    }
+
+    /// What the clock in `timeZone` shows at `time`: the number of its
+    /// date, counted as `DayKey.dayNumber` counts, and the seconds since that
+    /// date's midnight on the clock (0 up to 86,400). `nil` for a time
+    /// further than a day outside the years `DayKey` can name; a day past
+    /// either end is allowed, since a day end can carry a time over into
+    /// the calendar.
+    static func clock(at time: Date, in timeZone: TimeZone) -> (dayNumber: Int, seconds: Double)? {
+        let wall = time.timeIntervalSince1970 + Double(timeZone.secondsFromGMT(for: time))
+        // Checked before converting, since a Double too large for an Int
+        // would trap.
+        let days = (wall / secondsPerDay).rounded(.down)
+        guard days.isFinite, Double(firstDayNumber - 1)...Double(lastDayNumber + 1) ~= days else {
+            return nil
+        }
+        return (Int(days), wall - days * secondsPerDay)
     }
 
     // MARK: Private
@@ -118,6 +128,17 @@ public enum DayBoundary {
 }
 
 extension DayKey {
+    /// The date the clock in `timeZone` shows at `time`: a calendar date,
+    /// from midnight to midnight, not Shipped's day from day end to day end
+    /// (for that, `DayBoundary.day(containing:dayEnd:timeZone:)`). On a date
+    /// whose midnight the zone skips, the date starts at the jump; a date
+    /// the zone skips whole is never the answer. `nil` outside the years
+    /// 1 to 9999. The reverse of `noon(in:)`.
+    public init?(containing time: Date, in timeZone: TimeZone) {
+        guard let clock = DayBoundary.clock(at: time, in: timeZone) else { return nil }
+        self.init(dayNumber: clock.dayNumber)
+    }
+
     /// Noon on this date in `timeZone`, the moment to format when showing
     /// the date: a day that runs past midnight is still named by the date it
     /// started on, and noon is clear of the midnight some zones skip. On a
