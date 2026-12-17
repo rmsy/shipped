@@ -6,18 +6,21 @@ import SharedKit
 
 extension AppModel {
     /// Saves the change `make` builds from the model as it is now. If
-    /// another process changed that part of the store since it was read,
-    /// reloads and tries once more, so a card's choice isn't lost to a sync
-    /// or a push arriving at the same moment.
-    func saveRetrying(_ make: () -> StoreChange) {
-        for _ in 0..<2 {
+    /// another process changed that part of the store since it was read
+    /// (`StoreSource.ChangedElsewhere`), reloads and builds it again, up to
+    /// three times, so a card's choice isn't lost to a sync or a push
+    /// arriving at the same moment. Any other failure, or a fourth
+    /// conflict, throws.
+    func saveRetrying(_ make: () -> StoreChange) throws {
+        for _ in 0..<3 {
             do {
                 try save(make())
                 return
-            } catch {
+            } catch is StoreSource.ChangedElsewhere {
                 reload()
             }
         }
+        try save(make())
     }
 }
 

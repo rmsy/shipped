@@ -96,7 +96,8 @@ struct MessageBannerCard: View {
     /// Marks the message dismissed, on every device.
     private func dismiss() {
         withShippedAnimation(Motion.rise, reduceMotion: reduceMotion) {
-            model.saveRetrying {
+            // Quiet when it can't save: the card stays, to tap again.
+            _ = try? model.saveRetrying {
                 var markers = model.syncedMarkers
                 markers.dismissedMessages[message.dismissalKey] = model.source.now
                 return .syncedMarkers(markers)

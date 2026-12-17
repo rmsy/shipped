@@ -42,6 +42,8 @@ final class UncountedCardRuleTests: XCTestCase {
             receivedAt: start, settings: settings, days: []
         )
         XCTAssertEqual(content?.emails, ["b@example.com"])
+        // The notice's count may include the dismissed email's commits.
+        XCTAssertEqual(content?.count, .some(nil))
     }
 
     func testARemovedAccountShowsNothing() {
