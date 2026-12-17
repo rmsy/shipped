@@ -25,10 +25,13 @@ struct TrialReminderStep: View {
                         .accessibilityAddTraits(.isHeader)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: Spacing.xl)
-                    DotField(shape: .symbol(.bell), tint: surface.primaryText)
+                    // Labelled, as Go ship's flame is: the audit reads a
+                    // hidden field of dots as text nobody can reach.
+                    DotField(shape: .symbol(.bell), tint: surface.primaryText,
+                             label: Text("Bell", tableName: "Paywall",
+                                         comment: "Trial reminder step: VoiceOver's name for the bell made of dots."))
                         .frame(maxWidth: .infinity)
                         .frame(height: bellHeight(in: proxy.size))
-                        .accessibilityHidden(true)
                     Spacer(minLength: Spacing.xl)
                     Text("We’ll send one notification, \(TrialReminder.daysBefore) days before your trial ends.",
                          tableName: "Paywall",
