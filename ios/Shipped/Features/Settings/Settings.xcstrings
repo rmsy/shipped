@@ -203,6 +203,9 @@
     "Commits before this time count for the day before. Night owls, set it late." : {
       "comment" : "Day ends page: the line under the headline."
     },
+    "Couldn’t save. Try again." : {
+      "comment" : "Settings: above Done, when saving a page failed."
+    },
     "Daily goal" : {
       "comment" : "Title of the daily goal page in Settings."
     },

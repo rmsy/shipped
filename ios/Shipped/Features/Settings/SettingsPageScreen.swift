@@ -27,6 +27,8 @@ struct SettingsPageLayout<Control: View>: View {
     /// Whether saving now locks apps that are open.
     var locksAgain = false
     var canSave = true
+    /// Whether the last Done failed to save; the page stays open.
+    var saveFailed = false
     /// The page's name, for UI tests: "settings.page.goal".
     let marker: String
     let done: () -> Void
@@ -50,7 +52,7 @@ struct SettingsPageLayout<Control: View>: View {
                     }
                     Spacer(minLength: Spacing.xl)
                     control
-                    SettingsDoneButton(locksAgain: locksAgain, canSave: canSave, done: done)
+                    SettingsDoneButton(locksAgain: locksAgain, canSave: canSave, saveFailed: saveFailed, done: done)
                         .padding(.top, Spacing.xxl)
                 }
                 .padding(.horizontal, Spacing.screen)
@@ -64,10 +66,12 @@ struct SettingsPageLayout<Control: View>: View {
     }
 }
 
-/// Done, with the line that says saving locks the apps again above it.
+/// Done, with the line that says saving locks the apps again above it,
+/// or that the last try didn't save.
 struct SettingsDoneButton: View {
     let locksAgain: Bool
     var canSave = true
+    var saveFailed = false
     let done: () -> Void
 
     var body: some View {
@@ -85,6 +89,15 @@ struct SettingsDoneButton: View {
                 .accessibilityIdentifier("settings.locksAgain")
                 .transition(.opacity)
             }
+            if saveFailed {
+                Text("Couldn’t save. Try again.", tableName: "Settings",
+                     comment: "Settings: above Done, when saving a page failed.")
+                    .shippedFont(.message)
+                    .foregroundStyle(.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("settings.saveFailed")
+                    .transition(.opacity)
+            }
             Button(action: done) {
                 Text("Done", tableName: "Settings", comment: "Settings: the button that saves a page.")
             }
@@ -93,5 +106,6 @@ struct SettingsDoneButton: View {
             .accessibilityIdentifier("settings.done")
         }
         .shippedAnimation(Motion.fade, value: locksAgain)
+        .shippedAnimation(Motion.fade, value: saveFailed)
     }
 }

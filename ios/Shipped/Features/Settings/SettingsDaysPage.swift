@@ -9,6 +9,8 @@ struct SettingsDaysPage: View {
     @Environment(AppModel.self) private var model
     @Environment(Router.self) private var router
     /// The days being edited; `nil` until the page first appears.
+    /// Whether the last Done failed to save.
+    @State private var saveFailed = false
     @State private var draft: Set<Weekday>?
 
     var body: some View {
@@ -18,6 +20,7 @@ struct SettingsDaysPage: View {
             lede: Text("Your apps lock on these days. Days off are part of the plan, and your streak skips them.",
                        tableName: "Settings", comment: "Days page: the line under the headline."),
             locksAgain: locksAgain(days),
+            saveFailed: saveFailed,
             marker: "settings.page.days",
             done: { save(days) }
         ) {
@@ -56,12 +59,16 @@ struct SettingsDaysPage: View {
     }
 
     private func save(_ days: Set<Weekday>) {
-        if let counting = CountingDays(days), counting != model.settings.countingDays.value {
-            try? model.changeSettings { settings, now in
-                settings.countingDays = Stamped(counting, changedAt: now)
+        do {
+            if let counting = CountingDays(days), counting != model.settings.countingDays.value {
+                try model.changeSettings { settings, now in
+                    settings.countingDays = Stamped(counting, changedAt: now)
+                }
             }
+            router.dismiss()
+        } catch {
+            saveFailed = true
         }
-        router.dismiss()
     }
 }
 
@@ -72,7 +79,12 @@ private struct DayButtons: View {
     @Binding var days: Set<Weekday>
 
     @Environment(\.calendar) private var calendar
-    @ScaledMetric(relativeTo: .headline) private var size: CGFloat = Size.minimumHitTarget
+    @ScaledMetric(relativeTo: .headline) private var scaledSize: CGFloat = Size.minimumHitTarget
+
+    /// Each button's diameter: it grows with the text, up to the size four
+    /// to a row still fit on the narrowest iPhone.
+    private var size: CGFloat { min(scaledSize, Self.largest) }
+    static let largest: CGFloat = 72
 
     var body: some View {
         let week = SettingsSummary.week(firstWeekday: calendar.firstWeekday)
@@ -101,6 +113,8 @@ private struct DayButtons: View {
             Text(verbatim: symbols.indices.contains(index) ? symbols[index] : "")
                 .shippedFont(.eyebrow)
                 .foregroundStyle(isOn ? Color.onBrand : Color.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
                 .frame(width: size, height: size)
                 .background {
                     Circle().fill(isOn ? Color.brand : Color.clear)
