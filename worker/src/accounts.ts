@@ -54,7 +54,7 @@ type Ctx = Context<AccountsEnv>;
 // ---------------------------------------------------------------------------
 
 /** The status each contract error code is sent with (contract/README.md). */
-export const ERROR_STATUS: Record<ErrorCode, ContentfulStatusCode> = {
+const ERROR_STATUS: Record<ErrorCode, ContentfulStatusCode> = {
   invalidRequest: 400,
   appCheckFailed: 401,
   badLinkKey: 401,
@@ -114,10 +114,14 @@ accounts.post("/connect", async (c) => {
 
   const github = await askGitHub(body.data.githubToken);
   if (!github.ok) return contractError(c, github.code, github.message);
-  const { user, installationIds, emails } = github;
+  const { user } = github;
 
   const now = unixNow();
   const linkKey = newLinkKey();
+  const [keyHash, hashes] = await Promise.all([
+    hashLinkKey(linkKey),
+    hashEmails(c.env, github.emails),
+  ]);
   const db = c.env.DB;
   await db.batch([
     // Connecting again keeps the account's other keys working, and clears a
@@ -132,15 +136,8 @@ accounts.post("/connect", async (c) => {
            updated_at = excluded.updated_at`,
       )
       .bind(user.id, user.login, now),
-    insertKeyStatement(db, user.id, await hashLinkKey(linkKey), now),
-    ...replaceInstallations(db, user.id, installationIds),
-    ...(emails === null
-      ? []
-      : replaceEmails(
-          db,
-          user.id,
-          await emailHashes(c.env.EMAIL_HASH_KEY, emails),
-        )),
+    insertKeyStatement(db, user.id, keyHash, now),
+    ...replaceGitHubRows(db, user.id, github.installationIds, hashes),
   ]);
 
   const response: ConnectResponse = { account: active(user), linkKey };
@@ -150,23 +147,17 @@ accounts.post("/connect", async (c) => {
 });
 
 accounts.post("/:id/refresh", async (c) => {
-  const id = parseAccountId(c);
-  const keys = parseLinkKeys(c);
-  if (id === null || keys === null) {
-    return contractError(c, "invalidRequest", "account id or link key");
-  }
   const body = await parseBody(c, refreshRequestSchema);
   if (!body.ok) return body.response;
-
   // The key is checked before GitHub is asked anything, so the route can't
   // be used to test tokens.
-  if (!(await accountHasKey(c.env.DB, id, keys))) {
-    return contractError(c, "badLinkKey", "unknown link key");
-  }
+  const auth = await authorize(c);
+  if (!auth.ok) return auth.response;
+  const { id } = auth;
 
   const github = await askGitHub(body.data.githubToken);
   if (!github.ok) return contractError(c, github.code, github.message);
-  const { user, installationIds, emails } = github;
+  const { user } = github;
   if (user.id !== id) {
     return contractError(
       c,
@@ -175,6 +166,7 @@ accounts.post("/:id/refresh", async (c) => {
     );
   }
 
+  const hashes = await hashEmails(c.env, github.emails);
   const db = c.env.DB;
   await db.batch([
     // The ID is the key, so a renamed account keeps its row and its keys.
@@ -184,10 +176,7 @@ accounts.post("/:id/refresh", async (c) => {
           WHERE id = ?1`,
       )
       .bind(id, user.login, unixNow()),
-    ...replaceInstallations(db, id, installationIds),
-    ...(emails === null
-      ? []
-      : replaceEmails(db, id, await emailHashes(c.env.EMAIL_HASH_KEY, emails))),
+    ...replaceGitHubRows(db, id, github.installationIds, hashes),
   ]);
 
   const response: RefreshResponse = { account: active(user) };
@@ -195,79 +184,106 @@ accounts.post("/:id/refresh", async (c) => {
 });
 
 accounts.delete("/:id", async (c) => {
+  const auth = await authorize(c);
+  if (!auth.ok) return auth.response;
+  await removeAccount(c.env.DB, auth.id);
+  return c.body(null, 204);
+});
+
+/**
+ * The `:id` account, once one of the Shipped-Link-Keys is its key. An
+ * unknown account answers `badLinkKey` like a wrong key, so a caller can't
+ * tell which IDs are connected.
+ */
+async function authorize(
+  c: Ctx,
+): Promise<{ ok: true; id: number } | { ok: false; response: Response }> {
   const id = parseAccountId(c);
   const keys = parseLinkKeys(c);
   if (id === null || keys === null) {
-    return contractError(c, "invalidRequest", "account id or link key");
+    return {
+      ok: false,
+      response: contractError(c, "invalidRequest", "account id or link key"),
+    };
   }
   if (!(await accountHasKey(c.env.DB, id, keys))) {
-    return contractError(c, "badLinkKey", "unknown link key");
+    return {
+      ok: false,
+      response: contractError(c, "badLinkKey", "unknown link key"),
+    };
   }
-  await removeAccount(c.env.DB, id);
-  return c.body(null, 204);
-});
+  return { ok: true, id };
+}
 
 // ---------------------------------------------------------------------------
 // Storage
 // ---------------------------------------------------------------------------
 
 /**
+ * Every table with an `account_id` column. Removing an account deletes its
+ * rows from each, then the account itself. (The schema's ON DELETE CASCADE
+ * would too; this doesn't depend on D1 enforcing it.)
+ */
+export const ACCOUNT_TABLES = [
+  "commit_log",
+  "device_accounts",
+  "account_installations",
+  "account_emails",
+  "link_keys",
+] as const;
+
+/**
  * Deletes the account and everything that names it, in one transaction:
  * every link key (so copies of an old key stop working at once), its device
  * links, installations, email hashes and log rows.
  */
-export async function removeAccount(db: D1Database, id: number): Promise<void> {
-  const tables = [
-    "commit_log",
-    "device_accounts",
-    "account_installations",
-    "account_emails",
-    "link_keys",
-  ];
+async function removeAccount(db: D1Database, id: number): Promise<void> {
   await db.batch([
-    ...tables.map((t) =>
+    ...ACCOUNT_TABLES.map((t) =>
       db.prepare(`DELETE FROM ${t} WHERE account_id = ?1`).bind(id),
     ),
     db.prepare("DELETE FROM accounts WHERE id = ?1").bind(id),
   ]);
 }
 
-function replaceInstallations(
+/**
+ * Replaces what GitHub vouched for: the account's installations, and its
+ * email hashes unless they're null (GitHub wouldn't list the emails, so the
+ * stored ones are kept).
+ */
+function replaceGitHubRows(
   db: D1Database,
   accountId: number,
   installationIds: readonly number[],
+  emailHashes: readonly string[] | null,
 ): D1PreparedStatement[] {
-  return [
-    db
-      .prepare("DELETE FROM account_installations WHERE account_id = ?1")
-      .bind(accountId),
-    ...installationIds.map((installationId) =>
+  const replace = (
+    table: string,
+    column: string,
+    values: readonly unknown[],
+  ) => [
+    db.prepare(`DELETE FROM ${table} WHERE account_id = ?1`).bind(accountId),
+    ...values.map((v) =>
       db
-        .prepare(
-          "INSERT INTO account_installations (account_id, installation_id) VALUES (?1, ?2)",
-        )
-        .bind(accountId, installationId),
+        .prepare(`INSERT INTO ${table} (account_id, ${column}) VALUES (?1, ?2)`)
+        .bind(accountId, v),
     ),
+  ];
+  return [
+    ...replace("account_installations", "installation_id", installationIds),
+    ...(emailHashes === null
+      ? []
+      : replace("account_emails", "email_hash", emailHashes)),
   ];
 }
 
-function replaceEmails(
-  db: D1Database,
-  accountId: number,
-  hashes: readonly string[],
-): D1PreparedStatement[] {
-  return [
-    db
-      .prepare("DELETE FROM account_emails WHERE account_id = ?1")
-      .bind(accountId),
-    ...hashes.map((hash) =>
-      db
-        .prepare(
-          "INSERT INTO account_emails (account_id, email_hash) VALUES (?1, ?2)",
-        )
-        .bind(accountId, hash),
-    ),
-  ];
+function hashEmails(
+  env: Env,
+  emails: readonly string[] | null,
+): Promise<string[] | null> {
+  return emails === null
+    ? Promise.resolve(null)
+    : emailHashes(env.EMAIL_HASH_KEY, emails);
 }
 
 // ---------------------------------------------------------------------------
@@ -295,10 +311,8 @@ async function askGitHub(token: string): Promise<GitHubAnswer> {
     fetchAccessibleInstallationIds(token),
     fetchVerifiedEmails(token),
   ]);
-  const failures = [user, installations, emails].flatMap((r) =>
-    r.ok ? [] : [r.reason],
-  );
-  if (failures.includes("unauthorized")) {
+  const results = [user, installations, emails];
+  if (results.some((r) => !r.ok && r.reason === "unauthorized")) {
     return {
       ok: false,
       code: "githubTokenInvalid",

@@ -39,10 +39,11 @@ export function hashMatchesAny(
   hash: string,
   storedHashes: readonly string[],
 ): boolean {
-  const presented = new TextEncoder().encode(hash);
+  const encoder = new TextEncoder();
+  const presented = encoder.encode(hash);
   let found = false;
   for (const stored of storedHashes) {
-    const candidate = new TextEncoder().encode(stored);
+    const candidate = encoder.encode(stored);
     // timingSafeEqual throws on a length mismatch, and every stored hash has
     // the same length, so a mismatch reveals nothing about the key.
     if (candidate.byteLength !== presented.byteLength) continue;
@@ -61,16 +62,18 @@ export async function accountHasKey(
   accountId: number,
   keys: readonly string[],
 ): Promise<boolean> {
-  const { results } = await db
-    .prepare("SELECT key_hash FROM link_keys WHERE account_id = ?1")
-    .bind(accountId)
-    .all<{ key_hash: string }>();
+  const [{ results }, presented] = await Promise.all([
+    db
+      .prepare("SELECT key_hash FROM link_keys WHERE account_id = ?1")
+      .bind(accountId)
+      .all<{ key_hash: string }>(),
+    Promise.all(keys.map(hashLinkKey)),
+  ]);
   const stored = results.map((r) => r.key_hash);
-  let found = false;
-  for (const key of keys) {
-    if (hashMatchesAny(await hashLinkKey(key), stored)) found = true;
-  }
-  return found;
+  // No early exit: every presented key is compared with every stored hash.
+  return presented
+    .map((hash) => hashMatchesAny(hash, stored))
+    .reduce((a, b) => a || b, false);
 }
 
 /**

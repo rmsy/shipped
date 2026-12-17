@@ -75,41 +75,30 @@ export async function fetchVerifiedEmails(
   const res = await githubUserGet(
     userToken,
     "/user/emails?per_page=100",
-    emailsSchema,
-    { forbiddenMeansMissing: true },
+    emailsSchema.nullable(),
+    { data: null },
   );
   if (!res.ok) return res;
-  if (res.data === null) return { ok: true, data: null };
   return {
     ok: true,
-    data: res.data.filter((e) => e.verified).map((e) => e.email),
+    data: res.data?.filter((e) => e.verified).map((e) => e.email) ?? null,
   };
 }
 
 /**
  * GET `path` as the user and validate the body. `unauthorized` means GitHub
- * rejected the token (401, or a 403 that isn't a rate limit, unless
- * `forbiddenMeansMissing` turns a 403 or 404 into null data); `upstream`
+ * rejected the token (401, or a 403 that isn't a rate limit); `upstream`
  * covers every other failure: GitHub unreachable, rate-limited, erroring, or
- * returning a body that doesn't match `schema`.
+ * returning a body that doesn't match `schema`. With `ifMissing`, a 403
+ * that isn't a rate limit, or a 404, answers `ifMissing.data` instead: the
+ * App lacks the permission, but the token is good.
  */
 async function githubUserGet<T>(
   userToken: string,
   path: string,
   schema: z.ZodType<T>,
-): Promise<GitHubResult<T>>;
-async function githubUserGet<T>(
-  userToken: string,
-  path: string,
-  schema: z.ZodType<T>,
-  options: { forbiddenMeansMissing: true },
-): Promise<GitHubResult<T | null>>;
-async function githubUserGet<T>(
-  userToken: string,
-  path: string,
-  schema: z.ZodType<T>,
-  options?: { forbiddenMeansMissing: true },
-): Promise<GitHubResult<T | null>> {
+  ifMissing?: { readonly data: T },
+): Promise<GitHubResult<T>> {
   const upstream = { ok: false, reason: "upstream" } as const;
   let res: Response;
   try {
@@ -124,8 +113,8 @@ async function githubUserGet<T>(
     return upstream;
   }
   const forbidden = res.status === 403 && !isRateLimited(res);
-  if (options?.forbiddenMeansMissing && (forbidden || res.status === 404)) {
-    return { ok: true, data: null };
+  if (ifMissing && (forbidden || res.status === 404)) {
+    return { ok: true, data: ifMissing.data };
   }
   if (res.status === 401 || forbidden) {
     return { ok: false, reason: "unauthorized" };

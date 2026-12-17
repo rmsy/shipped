@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { env } from "cloudflare:test";
 
 import app from "../src/index";
+import { ACCOUNT_TABLES } from "../src/accounts";
 import { _resetJwksCacheForTests } from "../src/app-check";
 import {
   LINK_KEYS_HEADER,
@@ -579,6 +580,14 @@ describe("DELETE /accounts/:id", () => {
     expect(await rows("SELECT * FROM devices")).toHaveLength(2);
     fakeGitHub({ user: { id: 5550002, login: "repo-owner" } });
     expect((await refresh(5550002, other.linkKey)).status).toBe(200);
+  });
+
+  it("knows every table that names an account", async () => {
+    const tables = await rows<{ name: string }>(
+      `SELECT m.name FROM sqlite_master m, pragma_table_info(m.name) p
+        WHERE m.type = 'table' AND p.name = 'account_id' ORDER BY m.name`,
+    );
+    expect(tables.map((t) => t.name)).toEqual([...ACCOUNT_TABLES].sort());
   });
 
   it("issues a fresh key when the account connects again", async () => {
