@@ -31,19 +31,35 @@ final class NotificationSettingsUITests: XCTestCase {
 
     @MainActor
     private func pick(_ name: String, in app: XCUIApplication) {
-        let row = app.buttons["notifications.style"]
-        XCTAssertTrue(row.waitForExistence(timeout: 15))
-        row.tap()
+        style(app).tap()
         let item = app.buttons[name].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 5), name)
         item.tap()
     }
 
+    /// Taps one of the demo prompt's buttons, once it shows.
+    @MainActor
+    private func answerPrompt(_ button: String, in app: XCUIApplication) {
+        let prompt = app.alerts.firstMatch
+        XCTAssertTrue(prompt.waitForExistence(timeout: 5))
+        prompt.buttons[button].tap()
+    }
+
+    @MainActor
+    private func offNote(_ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)["notifications.offInIOS"]
+    }
+
+    @MainActor
+    private func wait(for element: XCUIElement, _ format: String, _ argument: String) {
+        let found = XCTNSPredicateExpectation(predicate: NSPredicate(format: format, argument), object: element)
+        XCTAssertEqual(XCTWaiter().wait(for: [found], timeout: 5), .completed,
+                       "\(element.label) \(String(describing: element.value)): not \(format) \(argument)")
+    }
+
     @MainActor
     private func waitForLabel(_ element: XCUIElement, containing text: String) {
-        let predicate = NSPredicate(format: "label CONTAINS %@", text)
-        let found = XCTNSPredicateExpectation(predicate: predicate, object: element)
-        XCTAssertEqual(XCTWaiter().wait(for: [found], timeout: 5), .completed, "\(element.label) lacks \(text)")
+        wait(for: element, "label CONTAINS %@", text)
     }
 
     @MainActor
@@ -59,10 +75,7 @@ final class NotificationSettingsUITests: XCTestCase {
 
     @MainActor
     private func waitForValue(_ toggle: XCUIElement, _ value: String) {
-        let predicate = NSPredicate(format: "value == %@", value)
-        let found = XCTNSPredicateExpectation(predicate: predicate, object: toggle)
-        XCTAssertEqual(XCTWaiter().wait(for: [found], timeout: 5), .completed,
-                       "The switch reads \(String(describing: toggle.value)), not \(value)")
+        wait(for: toggle, "value == %@", value)
     }
 
     @MainActor
@@ -86,11 +99,9 @@ final class NotificationSettingsUITests: XCTestCase {
         XCTAssertFalse(app.alerts.firstMatch.exists, "Never asks nothing")
 
         pick("Every commit", in: app)
-        let prompt = app.alerts.firstMatch
-        XCTAssertTrue(prompt.waitForExistence(timeout: 5))
-        prompt.buttons["Don’t Allow"].tap()
+        answerPrompt("Don’t Allow", in: app)
         waitForLabel(style(app), containing: "Never")
-        XCTAssertTrue(app.descendants(matching: .any)["notifications.offInIOS"].waitForExistence(timeout: 5))
+        XCTAssertTrue(offNote(app).waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -98,9 +109,7 @@ final class NotificationSettingsUITests: XCTestCase {
         let app = launch("notificationsNotAsked")
         pick("Never", in: app)
         pick("Every commit", in: app)
-        let prompt = app.alerts.firstMatch
-        XCTAssertTrue(prompt.waitForExistence(timeout: 5))
-        prompt.buttons["Allow"].tap()
+        answerPrompt("Allow", in: app)
         waitForLabel(style(app), containing: "Every commit")
         XCTAssertTrue(thisDevice(app).exists)
     }
@@ -108,8 +117,7 @@ final class NotificationSettingsUITests: XCTestCase {
     @MainActor
     func testOffInIOSSetsNeverAndShowsTheNote() {
         let app = launch("notificationsOff")
-        let note = app.descendants(matching: .any)["notifications.offInIOS"]
-        XCTAssertTrue(note.waitForExistence(timeout: 15))
+        XCTAssertTrue(offNote(app).waitForExistence(timeout: 15))
         waitForLabel(style(app), containing: "Never")
         XCTAssertTrue(app.buttons["notifications.openSettings"].exists)
         XCTAssertFalse(thisDevice(app).exists, "Nothing to switch while iOS has them off")
@@ -138,12 +146,10 @@ final class NotificationSettingsUITests: XCTestCase {
         XCTAssertFalse(app.alerts.firstMatch.exists, "Turning it off asks nothing")
 
         flip(toggle)
-        let prompt = app.alerts.firstMatch
-        XCTAssertTrue(prompt.waitForExistence(timeout: 5))
-        prompt.buttons["Don’t Allow"].tap()
+        answerPrompt("Don’t Allow", in: app)
         // Off in iOS now: the note in place of the switch, which stayed
         // off, and the style left for the user's other devices.
-        XCTAssertTrue(app.descendants(matching: .any)["notifications.offInIOS"].waitForExistence(timeout: 5))
+        XCTAssertTrue(offNote(app).waitForExistence(timeout: 5))
         XCTAssertFalse(toggle.exists)
         waitForLabel(style(app), containing: "Only big moments")
     }

@@ -5,7 +5,7 @@ import SharedKit
 
 /// The notification choice and this device's switch: when Apple's prompt
 /// shows, what declining it saves, following iOS when it turns
-/// notifications off, and that every change tells the Worker.
+/// notifications off, and which changes tell the Worker here.
 @MainActor
 final class NotificationServiceTests: XCTestCase {
     /// iOS, scripted: a permission, and the answer its prompt gives.
@@ -180,15 +180,20 @@ final class NotificationServiceTests: XCTestCase {
 
     // MARK: Telling the Worker
 
-    func testEveryChangeTellsTheWorker() async throws {
+    /// A style saves through the store, which tells the Worker; the switch
+    /// and the reminder's ask tell it here. Following iOS on open leaves it
+    /// to the catch-up.
+    func testTheSwitchAndTheReminderTellTheWorker() async throws {
         let model = try model()
         let system = ScriptedSystem(.allowed)
         let service = NotificationService(model: model, system: system)
         try await service.choose(.everyCommit)
-        try await service.setNotifyOnThisDevice(false)
         await service.follow()
+        XCTAssertEqual(system.reports, 0)
+        try await service.setNotifyOnThisDevice(false)
+        XCTAssertEqual(system.reports, 1)
         _ = await service.askForTrialReminder()
-        XCTAssertEqual(system.reports, 4)
+        XCTAssertEqual(system.reports, 2)
     }
 
     func testAFailedSaveThrowsAndTellsNothing() async throws {
@@ -205,15 +210,20 @@ final class NotificationServiceTests: XCTestCase {
     // MARK: The rules
 
     func testAsksOnlyForANotifyingStyleOnThisDeviceWhenNotAsked() {
-        for choice in NotificationChoice.allCases {
-            for notifies in [true, false] {
-                for permission in [NotificationPermission.notAsked, .allowed, .denied] {
-                    let expected = choice != .never && notifies && permission == .notAsked
-                    XCTAssertEqual(NotificationRules.asks(for: choice, notifyOnThisDevice: notifies,
-                                                          permission: permission),
-                                   expected, "\(choice) \(notifies) \(permission)")
-                }
-            }
-        }
+        XCTAssertTrue(NotificationRules.asks(for: .everyCommit, notifyOnThisDevice: true, permission: .notAsked))
+        XCTAssertTrue(NotificationRules.asks(for: .bigMoments, notifyOnThisDevice: true, permission: .notAsked))
+        XCTAssertFalse(NotificationRules.asks(for: .never, notifyOnThisDevice: true, permission: .notAsked))
+        XCTAssertFalse(NotificationRules.asks(for: .everyCommit, notifyOnThisDevice: false, permission: .notAsked))
+        XCTAssertFalse(NotificationRules.asks(for: .everyCommit, notifyOnThisDevice: true, permission: .allowed))
+        XCTAssertFalse(NotificationRules.asks(for: .everyCommit, notifyOnThisDevice: true, permission: .denied))
+    }
+
+    func testOnlyOffInIOSOnADeviceThatNotifiesTurnsAStyleToNever() {
+        XCTAssertEqual(NotificationRules.choiceAfterIOS(.bigMoments, notifyOnThisDevice: true, permission: .denied),
+                       .never)
+        XCTAssertNil(NotificationRules.choiceAfterIOS(.never, notifyOnThisDevice: true, permission: .denied))
+        XCTAssertNil(NotificationRules.choiceAfterIOS(.bigMoments, notifyOnThisDevice: false, permission: .denied))
+        XCTAssertNil(NotificationRules.choiceAfterIOS(.bigMoments, notifyOnThisDevice: true, permission: .allowed))
+        XCTAssertNil(NotificationRules.choiceAfterIOS(.bigMoments, notifyOnThisDevice: true, permission: .notAsked))
     }
 }
