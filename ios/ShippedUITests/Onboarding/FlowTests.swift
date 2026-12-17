@@ -1,8 +1,9 @@
 // FlowTests.swift
 import XCTest
 
-/// The onboarding flow with its placeholder steps: forward and back, resuming
-/// after quitting, and Go ship's flame.
+/// The onboarding flow with its placeholder steps and the paywall, which a
+/// fixture sells at once: forward and back, resuming after quitting, and Go
+/// ship's flame.
 final class FlowTests: XCTestCase {
     private let steps = [
         "distractions", "practiceLocked", "practiceUnlocked", "practiceDayTwo",
@@ -32,7 +33,7 @@ final class FlowTests: XCTestCase {
                 next(app)
                 expect(app, at: step)
             }
-            next(app)
+            if step == "paywall" { subscribe(app) } else { next(app) }
         }
         expect(app, at: "goShip")
         XCTAssertEqual(progress(app), "Step 13 of 13")
@@ -109,7 +110,9 @@ final class FlowTests: XCTestCase {
     @MainActor
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-fixture", "notSetUp"]
+        // Notifications allowed already: the paywall's purchase goes
+        // straight on, without the trial reminder's step.
+        app.launchArguments = ["-fixture", "notSetUp", "-notifications", "allowed"]
         app.launch()
         return app
     }
@@ -119,7 +122,7 @@ final class FlowTests: XCTestCase {
     private func relaunch(_ app: XCUIApplication) -> XCUIApplication {
         app.terminate()
         let again = XCUIApplication()
-        again.launchArguments = ["-fixture", "notSetUp", "-keepOnboarding"]
+        again.launchArguments = ["-fixture", "notSetUp", "-keepOnboarding", "-notifications", "allowed"]
         again.launch()
         return again
     }
@@ -136,6 +139,15 @@ final class FlowTests: XCTestCase {
     private func next(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         if app.shipPractice() { return }
         app.only("onboarding.continue", .button, file: file, line: line).tap()
+    }
+
+    /// Buys the fixture's yearly plan on the paywall, which a fixture sells
+    /// at once.
+    @MainActor
+    private func subscribe(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let button = app.buttons["paywall.subscribe"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5), file: file, line: line)
+        button.tap()
     }
 
     /// The progress as VoiceOver reads its value.

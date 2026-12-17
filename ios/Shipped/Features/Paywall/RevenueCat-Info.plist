@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- RevenueCat's public Apple SDK key (appl_…), from the RevenueCat project's
+	     API keys page. It is public, made to ship inside the app, like
+	     GoogleService-Info.plist. Empty: the app buys through StoreKit alone. -->
+	<key>PublicSDKKey</key>
+	<string></string>
+</dict>
+</plist>

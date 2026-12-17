@@ -150,8 +150,15 @@ bundle exec fastlane beta   # TestFlight
   Records and merge rules live in `ios/Shared/Sync/` and are pure: a merge never
   drops a commit or lowers a count, each setting takes its latest change.
   Extensions never touch CloudKit. See `ios/Shared/Sync/README.md`.
-- **No alert-notification permission is requested.** The app uses only silent
-  `content-available: 1` background pushes, which do not require user consent.
+- **Subscriptions (#52).** `Services/Subscriptions.swift` starts once at
+  launch (RevenueCat when `Features/Paywall/RevenueCat-Info.plist` has the
+  public key, StoreKit 2 alone when not), and writes every change of the
+  subscription state to the store, then runs `LockEnforcer`. Extensions read
+  the store, never RevenueCat. See `ios/Shipped/Features/Paywall/README.md`.
+- **Pushes are silent.** Commits arrive as `content-available: 1` background
+  pushes, which need no permission. The trial reminder is a local
+  notification; after the paywall, it asks for permission only when the
+  notification choice is Never and iOS hasn't been asked (#52).
 
 ## Conventions
 
@@ -284,7 +291,8 @@ level you chose and why.
     installation checks on `/device/register`;
   - the production database's schema and migrations;
   - signing, entitlements and the release configuration in `ios/project.yml`;
-  - payments and in-app purchases, once there are any.
+  - payments and in-app purchases: `Services/Subscriptions.swift` and
+    `Features/Paywall/`.
 - **Docs**: a substantive doc change gets at least `/code-review medium`. Only a
   minimal doc edit gets `low`.
 

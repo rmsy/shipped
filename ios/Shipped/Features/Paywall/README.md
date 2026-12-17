@@ -1,0 +1,73 @@
+# Paywall and subscriptions
+
+Paths are from `ios/`.
+
+The paywall (#52) is onboarding's step 12, and the screen #124 opens to
+resubscribe (`Route.paywall`, with Close). The subscription service it
+buys through is `Shipped/Services/Subscriptions.swift`.
+
+## The subscription state
+
+`Subscriptions.shared.start()` runs once, from `AppDelegate`, on a normal
+launch (never on fixtures). It picks a backend:
+
+- **RevenueCat** (`RevenueCatBackend`) when `RevenueCat-Info.plist` in this
+  folder holds the public SDK key (`PublicSDKKey`, `appl_…`). The key is
+  public, made to ship inside the app, and is kept the way
+  `GoogleService-Info.plist` is. RevenueCat runs in the main app only.
+- **StoreKit 2 directly** (`StoreKitBackend`) when the key is empty, and in
+  a debug build launched with `-storeKit`, as the UI tests are.
+
+It reads the state once, then follows every change (renewals, refunds, an
+approved Ask to Buy), and `record`s each: it writes `SubscriptionState` to
+the shared store (`.subscription`) when the status or a date changed, then
+runs `LockEnforcer`. An answer to an older question never replaces a newer
+one. The lock and the extensions read that file; nothing but the app reads
+RevenueCat.
+
+How each backend's answer maps to the contract (`SubscriptionMapping`, pure
+and tested):
+
+| RevenueCat entitlement | StoreKit status | State |
+| --- | --- | --- |
+| none | none | `none` |
+| active, trial period | subscribed, free trial offer | `trial` |
+| active (a tester's lifetime grant: no expiry) | subscribed | `active` |
+| active with a billing issue | in grace period | `gracePeriod`, ending at its expiry |
+| inactive, billing issue, not cancelled | in billing retry | `billingRetry` |
+| inactive | expired or revoked | `expired` |
+
+The entitlement is named `shipped` in RevenueCat (#51); the plans are
+`me.isaacmoore.shipped.yearly` and `me.isaacmoore.shipped.monthly`.
+
+## The paywall
+
+`PaywallScreen` draws boards 12 and 12b from `PaywallModel`: the plans come
+from the backend, in the user's currency, and every line about a price is
+built from them in `PaywallText` (the trial's length and whether this user
+can still have it included). Yearly is selected to start.
+
+- A purchase that goes through records the state and ends the step, which
+  in onboarding saves `.setupFinished`, so the first lock decision runs then.
+  Cancelled stays quietly; pending (Ask to Buy) says so and goes on by
+  itself once approved; a failure says so.
+- Restore ends the step if a subscription still works, and otherwise says
+  there's nothing to restore.
+- **The trial reminder** (`TrialReminder`): when a yearly trial starts, one
+  local notification is scheduled two days before it ends. If the user chose
+  Never for notifications and iOS hasn't been asked, board 12c asks, for
+  this reminder only. Back from 12c returns to the paywall. The reminder is
+  removed once the state is no longer a trial.
+- Terms is Apple's standard EULA and Privacy is the Worker's `/privacy`,
+  until #42 gives Shipped its own pages.
+
+## Testing
+
+On fixtures (previews, render tests, `-scene paywall`), `FixtureBackend`
+sells the plans at their US prices at once, and nothing is recorded.
+`-storeKit` sells them through StoreKit and the scheme's
+`ShippedUITests/Shipped.storekit` instead; `-notifications
+allowed|notAsked|denied` fixes what iOS says about notifications.
+`ShippedUITests/Paywall/` buys, cancels, fails, waits for Ask to Buy and
+restores with an `SKTestSession` on that file. `-scene trialReminder` opens
+board 12c alone.
