@@ -13,7 +13,7 @@ struct LockScreenWidget: Widget {
         StaticConfiguration(kind: Self.kind, provider: LockScreenProvider()) { entry in
             LockScreenView(entry: entry)
         }
-        .configurationDisplayName(LockScreenCopy.galleryName)
+        .configurationDisplayName(WidgetCopy.today)
         .description(LockScreenCopy.galleryDescription)
         .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
@@ -26,49 +26,32 @@ struct LockScreenEntry: TimelineEntry {
     let model: WidgetModel?
 }
 
-/// Builds the timeline from the shared store: one entry for now and one for
-/// when today ends, then asks again within the hour. A write that changes
-/// what the widget shows reloads it sooner (`WidgetRefresh`).
+/// Builds the timeline from the shared store by the rule every widget
+/// follows (`WidgetTimeline`).
 struct LockScreenProvider: TimelineProvider {
-    /// How soon to try again after the store couldn't be read.
-    private static let retryAfter: TimeInterval = 15 * 60
-    /// The longest a timeline lasts, in case a writer didn't reload the
-    /// widgets: an hour keeps well inside WidgetKit's daily budget.
-    private static let refreshAtLeastEvery: TimeInterval = 60 * 60
-
     func placeholder(in context: Context) -> LockScreenEntry {
         .example(at: .now)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (LockScreenEntry) -> Void) {
         // The gallery shows an example rather than the user's own day.
-        if context.isPreview {
+        guard !context.isPreview else {
             completion(.example(at: .now))
             return
         }
-        let now = Date.now
-        let model = try? WidgetModel.make(WidgetInput.read(from: SharedStore.open()), at: now, timeZone: .current)
-        completion(LockScreenEntry(date: now, model: model))
+        completion(WidgetTimeline.current(at: .now, entry: Self.entry, unreadable: Self.unreadable))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<LockScreenEntry>) -> Void) {
-        let now = Date.now
-        let entries = Self.entries(from: now)
-        // The entry for when today ends turns the day over on time even
-        // inside the hour.
-        let wait = entries[0].model == nil ? Self.retryAfter : Self.refreshAtLeastEvery
-        completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(wait))))
+        completion(WidgetTimeline.timeline(from: .now, entry: Self.entry, unreadable: Self.unreadable))
     }
 
-    /// Never empty: when the store can't be read, one entry with no model.
-    private static func entries(from now: Date) -> [LockScreenEntry] {
-        do {
-            let input = try WidgetInput.read(from: SharedStore.open())
-            let entries = try WidgetModel.timeline(input, from: now, timeZone: .current)
-            return entries.map { LockScreenEntry(date: $0.date, model: $0.model) }
-        } catch {
-            return [LockScreenEntry(date: now, model: nil)]
-        }
+    private static func entry(_ model: WidgetModelEntry, input: WidgetInput) -> LockScreenEntry {
+        LockScreenEntry(date: model.date, model: model.model)
+    }
+
+    private static func unreadable(at date: Date) -> LockScreenEntry {
+        LockScreenEntry(date: date, model: nil)
     }
 }
 

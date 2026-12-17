@@ -1,0 +1,102 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%lld of %lld commits today, %lld to go." : {
+      "comment" : "VoiceOver, Lock Screen and Home Screen widgets: today's commits of the goal, and how many are left.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$#@commits@ today, %3$lld to go."
+          },
+          "substitutions" : {
+            "commits" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commit"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commits"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Day off" : {
+      "comment" : "Lock Screen and Home Screen widgets: today doesn't count."
+    },
+    "Day off today." : {
+      "comment" : "VoiceOver, Lock Screen and Home Screen widgets: today doesn't count, and there's nothing to add."
+    },
+    "Finish setting up" : {
+      "comment" : "Lock Screen and Home Screen widgets: Shipped isn't set up on this phone yet. Tapping opens it."
+    },
+    "Finish setting up Shipped." : {
+      "comment" : "VoiceOver, Lock Screen and Home Screen widgets: Shipped isn't set up on this phone yet."
+    },
+    "Goal met" : {
+      "comment" : "Lock Screen and Home Screen widgets: today's goal is met."
+    },
+    "Goal met: %lld of %lld commits today." : {
+      "comment" : "VoiceOver, Lock Screen and Home Screen widgets: today's commits of the goal, met.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Goal met: %1$lld of %2$#@commits@ today."
+          },
+          "substitutions" : {
+            "commits" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commit"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commits"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Open Shipped" : {
+      "comment" : "Lock Screen and Home Screen widgets: today's progress couldn't be read. Tapping opens Shipped."
+    },
+    "Open Shipped to see today’s progress." : {
+      "comment" : "VoiceOver, Lock Screen and Home Screen widgets: today's progress couldn't be read."
+    },
+    "Subscription ended" : {
+      "comment" : "Lock Screen and Home Screen widgets: the subscription ended, so apps stay unlocked."
+    },
+    "Today" : {
+      "comment" : "Lock Screen and Home Screen widgets: the Today widget's name, in the gallery and on the widget."
+    },
+    "Your Shipped subscription ended." : {
+      "comment" : "VoiceOver, Lock Screen and Home Screen widgets: the subscription ended."
+    }
+  },
+  "version" : "1.0"
+}

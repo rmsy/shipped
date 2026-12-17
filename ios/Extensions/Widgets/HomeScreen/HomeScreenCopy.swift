@@ -1,17 +1,14 @@
 import SwiftUI
 import SharedKit
 
-/// Every string the Home Screen widgets show or VoiceOver reads, from
-/// `HomeScreen.xcstrings`. All of it is a placeholder until Isaac approves it
+/// The strings only the Home Screen widgets show or VoiceOver reads, from
+/// `HomeScreen.xcstrings`; what they say alike with the Lock Screen widgets
+/// is in `WidgetCopy`. All of it is a placeholder until Isaac approves it
 /// (#129).
 enum HomeScreenCopy {
     private static let table = "HomeScreen"
 
     // MARK: Names, in the gallery and on the widgets
-
-    static var today: Text {
-        Text("Today", tableName: table, comment: "Home Screen widget: the Today widget's name, in the gallery and on the widget.")
-    }
 
     static var todaysCommits: Text {
         Text("Today’s commits", tableName: table,
@@ -48,14 +45,6 @@ enum HomeScreenCopy {
 
     // MARK: Pieces
 
-    static var goalMet: Text {
-        Text("Goal met", tableName: table, comment: "Home Screen widget: today's goal is met.")
-    }
-
-    static var dayOff: Text {
-        Text("Day off", tableName: table, comment: "Home Screen widget: today doesn't count.")
-    }
-
     static var goShip: Text {
         Text("Go ship!", tableName: table, comment: "Medium Today widget: no commits yet today, where the latest would be.")
     }
@@ -81,38 +70,12 @@ enum HomeScreenCopy {
     static func status(_ model: WidgetModel) -> Text? {
         switch model.state {
         case .counting:
-            guard !model.isGoalMet else { return goalMet }
+            guard !model.isGoalMet else { return WidgetCopy.goalMet }
             return Text("\(model.remaining ?? 0) more to unlock", tableName: table,
                         comment: "Medium Today widget: commits left before today's goal is met and apps unlock.")
         case .dayOff:
-            return dayOff
+            return WidgetCopy.dayOff
         case .notSetUp, .subscriptionEnded:
-            return nil
-        }
-    }
-
-    /// What a widget says instead of the numbers, and what VoiceOver reads
-    /// for it: setup isn't finished, the subscription ended or the store
-    /// couldn't be read. `nil` when it shows the numbers.
-    static func message(_ model: WidgetModel?) -> (label: Text, sentence: Text)? {
-        guard let model else {
-            return (Text("Open Shipped", tableName: table,
-                         comment: "Home Screen widget: today's progress couldn't be read. Tapping opens Shipped."),
-                    Text("Open Shipped to see today’s progress.", tableName: table,
-                         comment: "VoiceOver, Home Screen widget: today's progress couldn't be read."))
-        }
-        switch model.state {
-        case .notSetUp:
-            return (Text("Finish setting up", tableName: table,
-                         comment: "Home Screen widget: Shipped isn't set up on this phone yet. Tapping opens it."),
-                    Text("Finish setting up Shipped.", tableName: table,
-                         comment: "VoiceOver, Home Screen widget: Shipped isn't set up on this phone yet."))
-        case .subscriptionEnded:
-            return (Text("Subscription ended", tableName: table,
-                         comment: "Home Screen widget: the subscription ended, so apps stay unlocked."),
-                    Text("Your Shipped subscription ended.", tableName: table,
-                         comment: "VoiceOver, Home Screen widget: the subscription ended."))
-        case .counting, .dayOff:
             return nil
         }
     }
@@ -121,23 +84,18 @@ enum HomeScreenCopy {
 
     /// Today's progress, or what the widget says instead.
     static func todaySentence(_ model: WidgetModel?) -> Text {
-        switch model?.state {
-        case .counting(let counted, let goal)?:
-            if model?.isGoalMet == true {
-                return Text("Goal met: \(counted) of \(goal) commits today.", tableName: table,
-                            comment: "VoiceOver, Home Screen widget: today's commits of the goal, met.")
-            }
-            return Text("\(counted) of \(goal) commits today, \(model?.remaining ?? 0) to go.", tableName: table,
-                        comment: "VoiceOver, Home Screen widget: today's commits of the goal, and how many are left.")
-        case .dayOff(let counted)?:
-            guard counted > 0 else {
-                return Text("Day off today.", tableName: table,
-                            comment: "VoiceOver, Home Screen widget: today doesn't count, and nothing is counted yet.")
-            }
+        guard let model else { return WidgetCopy.unreadableSentence }
+        switch model.state {
+        case .counting(let counted, let goal):
+            return WidgetCopy.progressSentence(model, counted: counted, goal: goal)
+        case .dayOff(let counted):
+            guard counted > 0 else { return WidgetCopy.dayOffSentence }
             return Text("Day off today, with \(counted) commits.", tableName: table,
                         comment: "VoiceOver, Home Screen widget: today doesn't count; today's commits all the same.")
-        case .notSetUp?, .subscriptionEnded?, nil:
-            return message(model)?.sentence ?? Text(verbatim: "")
+        case .notSetUp:
+            return WidgetCopy.notSetUpSentence
+        case .subscriptionEnded:
+            return WidgetCopy.subscriptionEndedSentence
         }
     }
 
@@ -153,7 +111,7 @@ enum HomeScreenCopy {
     }
 
     static func streakSentence(_ model: WidgetModel?) -> Text {
-        if let message = message(model) { return message.sentence }
+        if let message = WidgetCopy.message(model) { return message.sentence }
         guard let model, model.streak > 0 else {
             return Text("No streak yet.", tableName: table, comment: "VoiceOver, Streak widget: there's no streak.")
         }
@@ -163,7 +121,7 @@ enum HomeScreenCopy {
 
     /// The days met so far this week, then today's progress.
     static func weekSentence(_ model: WidgetModel?, week: WidgetWeek?) -> Text {
-        if let message = message(model) { return message.sentence }
+        if let message = WidgetCopy.message(model) { return message.sentence }
         guard let week else { return todaySentence(model) }
         let soFar = week.countingDaysSoFar
         let days = soFar == 0

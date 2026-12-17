@@ -26,7 +26,7 @@ struct StreakView: View {
             colors in
             let streak = entry.model?.streak ?? 0
             HomeScreenNumberStack(header: HomeScreenHeader(title: HomeScreenCopy.streak, colors: colors, isQuiet: true),
-                                  message: HomeScreenCopy.message(entry.model)?.label,
+                                  message: WidgetCopy.message(entry.model)?.label,
                                   number: streak, caption: HomeScreenCopy.days(streak))
         }
     }
