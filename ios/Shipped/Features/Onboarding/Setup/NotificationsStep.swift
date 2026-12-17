@@ -75,11 +75,16 @@ struct NotificationsStep: View {
             var saved = choice
             if choice != .never, await !system.requestNotifications() { saved = .never }
             let now = model.source.now
-            try? model.updateSettings { $0.notifications = Stamped(saved, changedAt: now) }
-            if model.device?.notifyOnThisDevice != true {
-                try? model.updateDevice { $0.notifyOnThisDevice = true }
-            }
             asking = false
+            do {
+                try model.updateSettings { $0.notifications = Stamped(saved, changedAt: now) }
+                if model.device?.notifyOnThisDevice != true {
+                    try model.updateDevice { $0.notifyOnThisDevice = true }
+                }
+            } catch {
+                // Not saved: the step stays, and Continue tries again.
+                return
+            }
             onboarding.finish()
         }
     }

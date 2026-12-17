@@ -30,6 +30,16 @@ extension AppPicks {
             && selection.webDomainTokens.isEmpty
     }
 
+    /// Whether `data` holds picks: anything but none or an empty selection.
+    /// Picks that can't be read count, as the lock reports them itself.
+    static func hasPicks(_ data: Data?) -> Bool {
+        guard let data else { return false }
+        guard let selection = try? JSONDecoder().decode(FamilyActivitySelection.self, from: data) else {
+            return true
+        }
+        return !isEmpty(selection)
+    }
+
     /// This device's earlier picks, so the picker opens on them; nothing
     /// picked if there are none or they can't be read.
     static func selection(from data: Data?) -> FamilyActivitySelection {

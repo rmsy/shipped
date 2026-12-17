@@ -24,11 +24,11 @@
         }
       }
     },
-    "Allow Screen Time access" : {
-      "comment" : "Screen Time step: the button that shows Apple's Screen Time prompt."
-    },
     "Allow it to choose the apps that lock." : {
       "comment" : "Screen Time step, after Apple's prompt was declined: what the user can do."
+    },
+    "Allow Screen Time access" : {
+      "comment" : "Screen Time step: the button that shows Apple's Screen Time prompt."
     },
     "Choose apps" : {
       "comment" : "Choose apps step: the button that opens Apple's app picker."
@@ -48,14 +48,17 @@
     "How often should we notify you?" : {
       "comment" : "Notifications step's headline."
     },
-    "Lock Screen" : {
-      "comment" : "Notifications step: above the preview of the notifications on the Lock Screen."
+    "Keep these apps" : {
+      "comment" : "Choose apps step, back on it with apps already picked: goes on with them."
     },
     "Lock apps each morning." : {
       "comment" : "Screen Time step's headline when every day of the week counts."
     },
     "Lock apps on your days." : {
       "comment" : "Screen Time step's headline when only some days count."
+    },
+    "Lock Screen" : {
+      "comment" : "Notifications step: above the preview of the notifications on the Lock Screen."
     },
     "Never" : {
       "comment" : "Notifications step: the choice that never notifies."

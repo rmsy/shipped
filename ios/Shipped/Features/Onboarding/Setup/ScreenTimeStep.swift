@@ -86,9 +86,11 @@ struct ScreenTimeStep: View {
         }
     }
 
+    /// Saves that access is allowed and goes on. If it can't be saved, the
+    /// step stays, and tapping again (which no longer prompts) retries.
     private func allowed() {
         declined = false
-        try? model.updateDevice { $0.screenTimeAllowed = true }
+        guard (try? model.updateDevice { $0.screenTimeAllowed = true }) != nil else { return }
         onboarding.finish()
     }
 
