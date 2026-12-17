@@ -114,9 +114,10 @@ final class Subscriptions {
     private(set) var backend: PurchaseBackend?
     private let open: () throws -> SharedStore
     private let reminder: TrialReminder
-    /// When the newest state recorded was asked for. A slower answer to an
-    /// older question (the launch read, finishing after a purchase) must not
-    /// undo a newer one.
+    /// When the newest state recorded was read. A slower answer to an older
+    /// question (the launch read, finishing after a purchase) must not undo
+    /// a newer one. A read is stamped when it was asked; a purchase or a
+    /// restore when the App Store answered, since its sheet can stay up.
     private var newestAsked: Date?
 
     init(open: @escaping () throws -> SharedStore = { try SharedStore.open() }, reminder: TrialReminder = .current) {
@@ -138,10 +139,12 @@ final class Subscriptions {
     func start(with backend: PurchaseBackend) {
         guard self.backend == nil else { return }
         self.backend = backend
+        // Listening first, so a change during the first read isn't lost.
+        let changes = backend.stateChanges()
         Task { [weak self] in
             // Offline, the store keeps the last state read.
             if let state = try? await backend.currentState() { self?.record(state) }
-            for await state in backend.stateChanges() {
+            for await state in changes {
                 self?.record(state)
             }
         }
@@ -343,11 +346,10 @@ final class RevenueCatBackend: PurchaseBackend {
             guard let plan = Plan(productID: product.productIdentifier),
                   let period = product.subscriptionPeriod.map(Self.period) else { continue }
             var trial: PlanPeriod?
-            // Unknown counts as eligible: the purchase sheet shows the App
-            // Store's own terms either way.
-            let status = eligibility[product.productIdentifier]?.status ?? .unknown
+            // Only a trial known to be this user's: an unknown answer must
+            // not promise nothing to pay today.
             if let intro = product.introductoryDiscount, intro.paymentMode == .freeTrial,
-               status != .ineligible, status != .noIntroOfferExists {
+               eligibility[product.productIdentifier]?.status == .eligible {
                 trial = Self.period(intro.subscriptionPeriod)
             }
             offers.append(PlanOffer(plan: plan, price: product.localizedPriceString, period: period, trial: trial))
@@ -361,13 +363,12 @@ final class RevenueCatBackend: PurchaseBackend {
     }
 
     func purchase(_ plan: Plan) async throws -> PurchaseOutcome {
-        let asked = Date()
         if packages[plan] == nil { _ = try await offers() }
         guard let package = packages[plan] else { throw PurchaseError.noPlans }
         do {
             let result = try await Purchases.shared.purchase(package: package)
             if result.userCancelled { return .cancelled }
-            return .purchased(Self.state(result.customerInfo, checkedAt: asked))
+            return .purchased(Self.state(result.customerInfo, checkedAt: Date()))
         } catch {
             switch error as? RevenueCat.ErrorCode {
             case .paymentPendingError: return .pending
@@ -378,9 +379,9 @@ final class RevenueCatBackend: PurchaseBackend {
     }
 
     func restore() async throws -> SubscriptionState {
-        let asked = Date()
         do {
-            return Self.state(try await Purchases.shared.restorePurchases(), checkedAt: asked)
+            let info = try await Purchases.shared.restorePurchases()
+            return Self.state(info, checkedAt: Date())
         } catch let error where (error as? RevenueCat.ErrorCode) == .purchaseCancelledError {
             throw PurchaseError.cancelled
         }
@@ -472,7 +473,6 @@ final class StoreKitBackend: PurchaseBackend {
     }
 
     func purchase(_ plan: Plan) async throws -> PurchaseOutcome {
-        let asked = Date()
         guard let product = try await loadProducts()[plan] else { throw PurchaseError.noPlans }
         let result: StoreKit.Product.PurchaseResult
         do {
@@ -484,7 +484,13 @@ final class StoreKitBackend: PurchaseBackend {
         case .success(let verification):
             guard case .verified(let transaction) = verification else { throw PurchaseError.unverified }
             await transaction.finish()
-            return .purchased(try await state(checkedAt: asked))
+            let answered = Date()
+            // The purchase went through even if the status can't be read
+            // now: the transaction says enough.
+            if let state = try? await state(checkedAt: answered) { return .purchased(state) }
+            let isFreeTrial = transaction.offer?.type == .introductory && transaction.offer?.paymentMode == .freeTrial
+            return .purchased(SubscriptionState(status: isFreeTrial ? .trial : .active,
+                                                expiresAt: transaction.expirationDate, checkedAt: answered))
         case .userCancelled:
             return .cancelled
         case .pending:
@@ -495,13 +501,12 @@ final class StoreKitBackend: PurchaseBackend {
     }
 
     func restore() async throws -> SubscriptionState {
-        let asked = Date()
         do {
             try await AppStore.sync()
         } catch StoreKitError.userCancelled {
             throw PurchaseError.cancelled
         }
-        return try await state(checkedAt: asked)
+        return try await state(checkedAt: Date())
     }
 
     func currentState() async throws -> SubscriptionState {

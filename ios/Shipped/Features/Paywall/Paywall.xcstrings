@@ -217,6 +217,9 @@
     "Close" : {
       "comment" : "Paywall opened outside onboarding: closes it."
     },
+    "Continue" : {
+      "comment" : "Paywall's button once a subscription already works, as after Back from the trial reminder."
+    },
     "Couldn’t load the plans." : {
       "comment" : "Paywall: the plans' prices couldn't be loaded, as when offline."
     },

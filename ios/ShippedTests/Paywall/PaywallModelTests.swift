@@ -131,6 +131,18 @@ final class PaywallModelTests: XCTestCase {
         XCTAssertEqual(center.scheduled.count, 1, "The trial bought through Ask to Buy gets its reminder")
     }
 
+    func testAnApprovalAfterARestoreStillGoesOn() async {
+        backend.outcome = .pending
+        let model = await makeModel()
+        _ = await model.subscribe(choice: .bigMoments)
+        _ = await model.restore()
+        XCTAssertEqual(model.message, .nothingToRestore)
+        XCTAssertEqual(model.pendingPlan, .yearly)
+        let approved = await model.stateChanged(trial, choice: .bigMoments)
+        XCTAssertEqual(approved, .finish)
+        XCTAssertNil(model.pendingPlan)
+    }
+
     func testStateChangesWithoutAPendingPurchaseDoNothing() async {
         let model = await makeModel()
         let next = await model.stateChanged(trial, choice: .never)
