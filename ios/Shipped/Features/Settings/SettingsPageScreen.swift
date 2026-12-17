@@ -100,21 +100,33 @@ struct SettingsDoneButton: View {
                     .accessibilityIdentifier("settings.saveFailed")
                     .transition(.opacity)
             }
-            Button {
-                do {
-                    try done()
-                    router.dismiss()
-                } catch {
-                    saveFailed = true
+            if canSave {
+                Button {
+                    do {
+                        try done()
+                        router.dismiss()
+                    } catch {
+                        saveFailed = true
+                    }
+                } label: {
+                    Text("Done", tableName: "Settings", comment: "Settings: the button that saves a page.")
                 }
-            } label: {
-                Text("Done", tableName: "Settings", comment: "Settings: the button that saves a page.")
+                .buttonStyle(.shippedPrimary)
+                .accessibilityIdentifier("settings.done")
+            } else {
+                // A line rather than a dimmed button, which can't keep its
+                // contrast.
+                Text("Pick at least one app.", tableName: "Settings",
+                     comment: "Locked apps page: in place of Done, while nothing is picked.")
+                    .shippedFont(.message)
+                    .foregroundStyle(.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: Size.buttonHeight, alignment: .leading)
+                    .accessibilityIdentifier("settings.nothingPicked")
             }
-            .buttonStyle(.shippedPrimary)
-            .disabled(!canSave)
-            .accessibilityIdentifier("settings.done")
         }
         .shippedAnimation(Motion.fade, value: locksAgain)
         .shippedAnimation(Motion.fade, value: saveFailed)
+        .shippedAnimation(Motion.fade, value: canSave)
     }
 }

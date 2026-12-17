@@ -61,6 +61,23 @@ enum AuditExemptions {
             issue: 211
         ),
 
+        // Settings
+        AuditExemption(
+            scene: "settingsGoal", type: .dynamicType, element: #"\d+"#,
+            reason: "The big goal number stops growing at its maximum size, on purpose (#87).",
+            issue: 210
+        ),
+        AuditExemption(
+            scene: "settingsDayEnd", type: .dynamicType, element: #"\d{1,2}[:.]\d{2}.*"#,
+            reason: "The big chosen time stops growing at its maximum size, on purpose (#87).",
+            issue: 210
+        ),
+        AuditExemption(
+            scene: "settingsLockedApps", type: .sufficientElementDescription, element: "",
+            reason: "Elements with no identifier or label, almost certainly inside Apple's FamilyActivityPicker.",
+            issue: 295
+        ),
+
         // Design system gallery
         AuditExemption(
             scene: "designSystem", type: .dynamicType, element: "30",
