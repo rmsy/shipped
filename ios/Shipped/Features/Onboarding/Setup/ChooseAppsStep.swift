@@ -23,7 +23,13 @@ struct ChooseAppsStep: View {
     @State private var pickedNothing = false
 
     var body: some View {
-        SetupPage(title: title, shape: .symbol(.apps), info: info) {
+        SetupPage(
+            title: title,
+            shape: .symbol(.apps),
+            artLabel: Text("App icons", tableName: "OnboardingSetup",
+                           comment: "Choose apps step: VoiceOver's name for the picture of app icons in dots."),
+            info: info
+        ) {
             Button { picking = true } label: {
                 Text("Choose apps", tableName: "OnboardingSetup",
                      comment: "Choose apps step: the button that opens Apple's app picker.")

@@ -30,6 +30,9 @@
     "Allow Screen Time access" : {
       "comment" : "Screen Time step: the button that shows Apple's Screen Time prompt."
     },
+    "App icons" : {
+      "comment" : "Choose apps step: VoiceOver's name for the picture of app icons in dots."
+    },
     "Choose apps" : {
       "comment" : "Choose apps step: the button that opens Apple's app picker."
     },
@@ -77,6 +80,9 @@
     },
     "Open Settings" : {
       "comment" : "Screen Time step, after access was declined: opens iOS Settings."
+    },
+    "Padlock" : {
+      "comment" : "Screen Time step: VoiceOver's name for the picture of a padlock in dots."
     },
     "Screen Time access is off." : {
       "comment" : "Screen Time step's headline after Apple's prompt was declined."

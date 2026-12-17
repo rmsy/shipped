@@ -23,7 +23,13 @@ struct ScreenTimeStep: View {
 
     var body: some View {
         let system = model.setupSystem
-        SetupPage(title: title, shape: .symbol(.lock), info: info) {
+        SetupPage(
+            title: title,
+            shape: .symbol(.lock),
+            artLabel: Text("Padlock", tableName: "OnboardingSetup",
+                           comment: "Screen Time step: VoiceOver's name for the picture of a padlock in dots."),
+            info: info
+        ) {
             Button { ask(system) } label: {
                 declined
                     ? Text("Try again", tableName: "OnboardingSetup",
