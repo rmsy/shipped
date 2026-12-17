@@ -7,6 +7,7 @@
 import XCTest
 import SwiftUI
 import UIKit
+import SharedKit
 @testable import Shipped
 
 @MainActor

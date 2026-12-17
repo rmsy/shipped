@@ -45,7 +45,6 @@ struct WeekBars: View {
     let colors: HomeScreenColors
     /// The board's stub, for a day with nothing to show.
     private static let stub: CGFloat = 4
-    private static let corner: CGFloat = 4
 
     var body: some View {
         let symbols = Calendar.current.veryShortStandaloneWeekdaySymbols
@@ -70,7 +69,7 @@ struct WeekBars: View {
     }
 
     @ViewBuilder private func bar(_ day: WidgetWeek.Day) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Self.corner, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Radius.bar, style: .continuous)
         if day.isToday {
             shape.fill(.brand).widgetAccentable()
         } else {
