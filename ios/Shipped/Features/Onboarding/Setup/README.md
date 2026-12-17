@@ -24,8 +24,8 @@ Paths are from `ios/`. Built in #111, from the boards Onboard09 to Onboard11.
   Nothing locks here: the lock first runs once the paywall finishes setup.
 - **Notifications** (`NotificationsStep`): Every commit, Only big moments
   (chosen to start) or Never, with a preview of what each puts on the Lock
-  Screen, drawn with the app's own icon (`AppIconImage`, the commit-grid
-  mark if the icon can't be read). Continue with a choice that notifies
+  Screen, drawn with the app's icon as the shield's tile draws it (the
+  commit-grid mark on the brand orange). Continue with a choice that notifies
   shows Apple's prompt, which iOS shows once; declined, the setting is
   saved as Never without comment. Never asks nothing. The choice goes to
   the synced `UserSettings.notifications`, and `notifyOnThisDevice` is

@@ -1,7 +1,6 @@
 // NotificationPreview.swift
 import SwiftUI
 import SharedKit
-import UIKit
 
 /// One notification in step 11's preview.
 struct PreviewNotice: Equatable, Identifiable {
@@ -147,32 +146,23 @@ private struct NoticeCard: View {
     }
 }
 
-/// The app's icon as the Home Screen shows it, small. If the bundle's icon
-/// can't be read, the shield's icon (the commit-grid mark on the brand
-/// orange) stands in.
+/// The app's icon, small: the commit-grid mark on the brand orange, as the
+/// shield's tile draws it. Drawn rather than read from the bundle: reading
+/// the Icon Composer icon with `UIImage(named:)` stopped the scene render
+/// tests with "Need an imageRef".
 private struct AppIconTile: View {
     @ScaledMetric(relativeTo: .callout) private var side: CGFloat = 36
 
     var body: some View {
-        Image(uiImage: AppIconImage.image ?? GridMark.shieldIcon())
-            .resizable()
-            .scaledToFill()
+        let scale = side / GridMark.tileSide
+        RoundedRectangle(cornerRadius: GridMark.tileCornerRadius * scale, style: .continuous)
+            .fill(.brand)
+            .overlay {
+                GridMark()
+                    .fill(Color.onBrand)
+                    .frame(width: GridMark.tileMarkSide * scale, height: GridMark.tileMarkSide * scale)
+            }
             .frame(width: side, height: side)
-            .clipShape(RoundedRectangle(cornerRadius: side * GridMark.tileCornerRadius / GridMark.tileSide,
-                                        style: .continuous))
             .accessibilityHidden(true)
     }
-}
-
-/// The app's own icon, read from its bundle.
-enum AppIconImage {
-    @MainActor static let image: UIImage? = {
-        guard let icons = Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons") as? [String: Any],
-              let primary = icons["CFBundlePrimaryIcon"] as? [String: Any] else { return nil }
-        if let name = primary["CFBundleIconName"] as? String, let image = UIImage(named: name) {
-            return image
-        }
-        let files = primary["CFBundleIconFiles"] as? [String] ?? []
-        return files.reversed().lazy.compactMap { UIImage(named: $0) }.first
-    }()
 }
