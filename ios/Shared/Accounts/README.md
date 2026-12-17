@@ -59,6 +59,9 @@ changes and the user can try again, and the same when the keychain can't be read
 (`keychainUnavailable`): deleting a key it couldn't read would lose the only way to
 remove the account from the Worker.
 
+At launch, `PushRegistration` also deletes 0.1's single GitHub token pair, which
+nothing reads now.
+
 ## Registering
 
 `DeviceRegistration` sends `POST /device/register` with this device's ID, push
@@ -109,8 +112,9 @@ error body into `WorkerError` (`.worker(body, status)` with its `code` and
 registration rules, refresh and removal, over a store in a temporary folder with the
 Worker and the keychain faked where they aren't the subject. `ShippedTests/Connect/`
 covers each connect and reauthorize outcome with the web sheet and the Worker faked.
-At launch, `PushRegistration` also deletes 0.1's single GitHub token pair, which
-nothing reads now.
+`KeychainTests` check the attributes each item is written with everywhere, and read
+items back from the real keychain only in a signed build: CI's unsigned one gets
+`errSecMissingEntitlement`, so those tests are skipped there.
 
 Not checked in the simulator: iCloud Keychain carrying a key to a second device
 (#131).
