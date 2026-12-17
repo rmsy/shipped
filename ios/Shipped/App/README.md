@@ -21,7 +21,7 @@ lines in `SceneRegistry.swift`.
   `@Environment(AppModel.self)`, read its values, and write with
   `model.save(_:)`; they never touch storage or the network. Values worked
   out by a SharedKit function that is still a stub (today's count, the
-  streak, the pass) are `nil` until that ticket lands. The streaks
+  streak) are `nil` until that ticket lands. The streaks
   (`streaks`, with `streak` for the current one's length) and the year so far
   (`year`) are worked out there once per load; screens read them rather
   than call `Streaks.summary` or `Stats.yearSoFar`. So is today's kind of

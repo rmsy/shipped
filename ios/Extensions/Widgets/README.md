@@ -42,5 +42,9 @@ only: no network, no Firebase, no Sentry.
 - **Tapping** opens `WidgetLink.today`, or `WidgetLink.history` from This
   week; the app handles them from #201. Timelines also refresh hourly
   (`WidgetTimeline`), in case a writer didn't reload them.
+- **The emergency pass's Live Activity** (`PassLiveActivity.swift`, #101)
+  draws the pass on the Lock Screen and in the Dynamic Island from
+  `PassActivityAttributes` (see [Shared/Pass](../../Shared/Pass/README.md)).
+  The app starts it; it needs no updates and reads nothing from the store.
 - **Previews** of every size and state are in each widget's folder; step
   through the timeline in the canvas.

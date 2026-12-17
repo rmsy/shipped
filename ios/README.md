@@ -166,6 +166,8 @@ Each part documents itself in a `README.md` in its own folder.
   is saved, and the warning before one that locks apps again.
 - [Lines on Today](Shipped/Features/Motivation/README.md): the picker, its
   lines and quotes, and which are approved.
+- [Emergency pass](Shared/Pass/README.md): the rules, ending it, and the
+  Live Activity's data; its [screen](Shipped/Features/EmergencyPass/README.md).
 - [Lock](Shared/Lock/README.md): the lock decision, closing missed days,
   the shield and the day-end schedule.
 - [Ingest](Shared/Ingest/README.md): taking in commits from a push, the

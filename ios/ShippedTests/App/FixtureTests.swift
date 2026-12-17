@@ -73,6 +73,15 @@ final class FixtureTests: XCTestCase {
         XCTAssertEqual(use.endsAt.timeIntervalSince(use.startedAt), 60 * 60)
     }
 
+    func testPassUsedWasUsedThisWeekAndHasEnded() throws {
+        let now = Fixture.now(in: .current)
+        let snapshot = Fixture.passUsed.snapshot(now: now, timeZone: .current)
+        let pass = try PassRules.availability(uses: snapshot.passUses, now: now,
+                                              dayEnd: snapshot.settings.dayEnd.value, timeZone: .current)
+        guard case .used(let use, _) = pass else { return XCTFail("\(pass)") }
+        XCTAssertLessThan(use.endsAt, now)
+    }
+
     func testFixturesRoundTripThroughTheContract() throws {
         let encoder = JSONEncoder()
         let decoder = JSONDecoder()

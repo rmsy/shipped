@@ -1,0 +1,15 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Apps lock again at %@" : {
+      "comment" : "Live Activity: when the pass ends and apps lock again, as in “Apps lock again at 3:34 PM”."
+    },
+    "Emergency pass" : {
+      "comment" : "Live Activity: the emergency pass is running."
+    },
+    "Pass ended" : {
+      "comment" : "Live Activity: the pass's hour is over."
+    }
+  },
+  "version" : "1.0"
+}

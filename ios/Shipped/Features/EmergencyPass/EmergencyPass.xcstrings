@@ -1,8 +1,108 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%lld minutes left" : {
+      "comment" : "VoiceOver: the ring while the pass runs, the minutes left rounded up.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld minute left"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld minutes left"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld pass left this week" : {
+      "comment" : "Emergency pass: under the ring while this week's pass is unused.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pass left this week"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld passes left this week"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Apps lock again at %@." : {
+      "comment" : "Emergency pass: while the pass runs, when it ends, as in “Apps lock again at 3:34 PM.”"
+    },
+    "Asks before using your pass." : {
+      "comment" : "VoiceOver hint: activating the ring asks to confirm before the pass is used."
+    },
+    "Cancel" : {
+      "comment" : "Emergency pass: the confirmation's button that keeps the pass."
+    },
+    "Couldn’t start your pass. Try again." : {
+      "comment" : "Emergency pass: under the ring when using the pass failed."
+    },
     "Emergency pass" : {
       "comment" : "Title of the Emergency pass screen."
+    },
+    "Everything is open." : {
+      "comment" : "Emergency pass: headline while the pass runs."
+    },
+    "Hold to use your pass" : {
+      "comment" : "VoiceOver: the ring that uses the emergency pass when pressed and held."
+    },
+    "Need a minute?" : {
+      "comment" : "Emergency pass: headline while this week's pass is unused."
+    },
+    "One pass a week." : {
+      "comment" : "Emergency pass: under the headline once this week's pass was used."
+    },
+    "Unlock everything for one hour. One pass a week. It resets Monday." : {
+      "comment" : "Emergency pass: under the headline while this week's pass is unused."
+    },
+    "Use pass" : {
+      "comment" : "Emergency pass: the confirmation's button that uses the pass."
+    },
+    "Use your pass now?" : {
+      "comment" : "Emergency pass: title of the confirmation VoiceOver and Switch Control users get instead of pressing and holding."
+    },
+    "Used" : {
+      "comment" : "Emergency pass: inside the ring once this week's pass was used."
+    },
+    "Used %@" : {
+      "comment" : "VoiceOver: the ring once this week's pass was used, with when, as in “Used Tuesday, 3:12 PM”."
+    },
+    "Your apps open for one hour." : {
+      "comment" : "Emergency pass: message of the confirmation before using the pass."
+    },
+    "Your next pass is %@." : {
+      "comment" : "Emergency pass: headline once this week's pass was used; the weekday the next one comes, as in “Monday”."
+    },
+    "hold to use" : {
+      "comment" : "Emergency pass: inside the ring, under the pass's minutes (“60”), before it is pressed."
+    },
+    "keep holding" : {
+      "comment" : "Emergency pass: inside the ring while it is pressed and filling."
+    },
+    "left" : {
+      "comment" : "Emergency pass: inside the ring, under the time left (“47:12”)."
     }
   },
   "version" : "1.0"
