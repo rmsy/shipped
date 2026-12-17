@@ -214,8 +214,11 @@
     "Allow notifications" : {
       "comment" : "Trial reminder step: asks iOS to allow notifications."
     },
+    "Bell" : {
+      "comment" : "Trial reminder step: VoiceOver's name for the bell made of dots."
+    },
     "Close" : {
-      "comment" : "Paywall opened outside onboarding: closes it."
+      "comment" : "VoiceOver: closes the paywall opened outside onboarding."
     },
     "Continue" : {
       "comment" : "Paywall's button once a subscription already works, as after Back from the trial reminder."

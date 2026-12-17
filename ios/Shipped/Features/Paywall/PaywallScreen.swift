@@ -41,18 +41,11 @@ struct PaywallScreen: View {
         .shippedAnimation(Motion.fade, value: model.isAskingForReminder)
         .onboardingBack(isActive: model.isAskingForReminder) { model.backFromReminder() }
         .environment(\.onboardingSurface, .brand)
+        // A close button of its own rather than a toolbar item, which
+        // wouldn't grow with Dynamic Type.
+        .safeAreaInset(edge: .top, spacing: 0) { if !inOnboarding { closeBar } }
+        .toolbar(inOnboarding ? .automatic : .hidden, for: .navigationBar)
         .background { if !inOnboarding { Color.brand.ignoresSafeArea() } }
-        .toolbar {
-            if !inOnboarding {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button { router.dismiss() } label: {
-                        Text("Close", tableName: "Paywall", comment: "Paywall opened outside onboarding: closes it.")
-                    }
-                    .tint(.onBrand)
-                    .accessibilityIdentifier("paywall.close")
-                }
-            }
-        }
         .task { await model.load() }
         .task(id: model.pendingPlan) { await followApproval() }
         .onChange(of: isSubscribed, initial: true) { _, subscribed in
@@ -70,6 +63,23 @@ struct PaywallScreen: View {
     /// Runs an action and does what it says next.
     private func act(_ action: @escaping @MainActor () async -> PaywallModel.Next) {
         Task { handle(await action()) }
+    }
+
+    private var closeBar: some View {
+        HStack {
+            Spacer()
+            Button { router.dismiss() } label: {
+                Image(systemName: "xmark")
+                    .shippedFont(.emphasis)
+                    .foregroundStyle(Color.onBrand)
+                    .frame(minWidth: Size.minimumHitTarget, minHeight: Size.minimumHitTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Close", tableName: "Paywall", comment: "VoiceOver: closes the paywall opened outside onboarding."))
+            .accessibilityIdentifier("paywall.close")
+        }
+        .padding(.horizontal, Spacing.s)
     }
 
     private func handle(_ next: PaywallModel.Next) {
