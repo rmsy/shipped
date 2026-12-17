@@ -1,0 +1,150 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%lld of %lld commits" : {
+      "comment" : "Practice steps: the pretend count toward the practice goal, as '2 of 3 commits'.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$#@commits@"
+          },
+          "substitutions" : {
+            "commits" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commit"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commits"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld of %lld commits each day." : {
+      "comment" : "Practice day two, under the streak: both pretend days met the goal, as '3 of 3 commits each day.'",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$#@commits@ each day."
+          },
+          "substitutions" : {
+            "commits" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commit"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commits"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld-day streak" : {
+      "comment" : "Practice day two, once the last commit shipped: the pretend streak, as '2-day streak'."
+    },
+    "Day %lld\nApps locked." : {
+      "comment" : "Practice day two (onboarding step 4): the headline, as 'Day 2' then 'Apps locked.'"
+    },
+    "Games" : {
+      "comment" : "Onboarding step 1: a choice of what distracts you."
+    },
+    "Games\nare locked." : {
+      "comment" : "Practice lock (onboarding step 2): the headline when Games was picked."
+    },
+    "Games\nare open." : {
+      "comment" : "Practice unlock (onboarding step 3): the headline when Games was picked."
+    },
+    "Group chats" : {
+      "comment" : "Onboarding step 1: a choice of what distracts you."
+    },
+    "Group chats\nare locked." : {
+      "comment" : "Practice lock (onboarding step 2): the headline when Group chats was picked."
+    },
+    "Group chats\nare open." : {
+      "comment" : "Practice unlock (onboarding step 3): the headline when Group chats was picked."
+    },
+    "One more to unlock them." : {
+      "comment" : "Practice lock and day two: under the count with one practice commit to go."
+    },
+    "Practice" : {
+      "comment" : "Onboarding steps 2 to 4: the label above the headline, saying nothing here is real."
+    },
+    "Set up Shipped" : {
+      "comment" : "Practice day two: the button that ends the practice and starts the real setup."
+    },
+    "Ship a test commit" : {
+      "comment" : "Practice lock (onboarding step 2): the button that ships one pretend commit."
+    },
+    "Ship the last commit" : {
+      "comment" : "Practice day two: the button that ships the last pretend commit."
+    },
+    "Social feeds" : {
+      "comment" : "Onboarding step 1: a choice of what distracts you."
+    },
+    "Social feeds\nare locked." : {
+      "comment" : "Practice lock (onboarding step 2): the headline when Social feeds was picked."
+    },
+    "Social feeds\nare open." : {
+      "comment" : "Practice unlock (onboarding step 3): the headline when Social feeds was picked."
+    },
+    "They’ll lock again tomorrow." : {
+      "comment" : "Practice unlock (onboarding step 3): under '3 of 3 commits'."
+    },
+    "Try locking them" : {
+      "comment" : "Onboarding step 1: the button that starts the practice lock."
+    },
+    "Try shipping three commits." : {
+      "comment" : "Practice lock (onboarding step 2): under '0 of 3 commits', before any tap."
+    },
+    "Try tomorrow" : {
+      "comment" : "Practice unlock (onboarding step 3): the button that goes to a pretend second day."
+    },
+    "Two more to unlock them." : {
+      "comment" : "Practice lock: under the count after one practice commit; 'them' is what was picked."
+    },
+    "Videos" : {
+      "comment" : "Onboarding step 1: a choice of what distracts you."
+    },
+    "Videos\nare locked." : {
+      "comment" : "Practice lock (onboarding step 2): the headline when Videos was picked."
+    },
+    "Videos\nare open." : {
+      "comment" : "Practice unlock (onboarding step 3): the headline when Videos was picked."
+    },
+    "Well done" : {
+      "comment" : "Practice day two, once the last commit shipped: the headline."
+    },
+    "What’s distracting you?" : {
+      "comment" : "Onboarding step 1: the headline over the choices."
+    }
+  },
+  "version" : "1.0"
+}

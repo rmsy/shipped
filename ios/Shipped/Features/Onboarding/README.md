@@ -23,3 +23,21 @@ Finishing the paywall saves `.setupFinished`, so the lock can start and the
 next open goes to Today; the flow stays on Go ship until a tab is picked.
 On fixture data the progress is kept apart and starts over on each launch,
 unless the launch arguments include `-keepOnboarding`.
+
+## The practice ship (steps 1 to 4)
+
+`Shipped/Features/Onboarding/Practice/` (#109) is the pretend run before
+anything is connected. Step 1 picks what distracts you (one of four); step 2
+locks it, and three taps of "Ship a test commit" fill the lock's dots and
+count to 3 of 3; step 3 opens it, with the goal-met haptic; step 4 is a
+pretend day two at 2 of 3 that ends, on the last commit, on a 2-day streak.
+Back from the streak returns to day two's lock.
+
+Nothing in it is real: `PracticeModel` keeps the pick and day two's state in
+memory only (a relaunch starts the practice over), and the steps read and
+write nothing in the store, log no analytics of their own (the flow's funnel
+events still run) and touch neither the network nor Screen Time. Steps 2 to 4
+carry "Practice" above the headline, read with it by VoiceOver as one
+heading. In debug builds each practice page opens alone with
+`-scene practiceLocked`, `practiceUnlocked`, `practiceDayTwo` or
+`practiceStreak` (without the flow's header).

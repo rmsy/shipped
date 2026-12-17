@@ -130,13 +130,12 @@ final class FlowTests: XCTestCase {
                       "Expected step \(step)", file: file, line: line)
     }
 
-    /// Continue on a placeholder step, once the page before has gone.
+    /// Continue on a placeholder step, once the page before has gone. The
+    /// practice's locks ship their commits first (`shipPractice`).
     @MainActor
     private func next(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
-        let buttons = app.buttons.matching(identifier: "onboarding.continue")
-        let one = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 1"), object: buttons)
-        XCTAssertEqual(XCTWaiter().wait(for: [one], timeout: 5), .completed, file: file, line: line)
-        buttons.firstMatch.tap()
+        if app.shipPractice() { return }
+        app.only("onboarding.continue", .button, file: file, line: line).tap()
     }
 
     /// The progress as VoiceOver reads its value.

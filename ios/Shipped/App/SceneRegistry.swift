@@ -10,6 +10,18 @@ enum SceneRegistry {
     @MainActor static let all: [SceneEntry] = [
         // Set up
         SceneEntry("onboarding", ticket: 108, fixtures: [.notSetUp], inNavigationStack: false) { OnboardingFlow() },
+        SceneEntry("practiceLocked", ticket: 109, fixtures: [.notSetUp], inNavigationStack: false) {
+            PracticeScene(.locked)
+        },
+        SceneEntry("practiceUnlocked", ticket: 109, fixtures: [.notSetUp], inNavigationStack: false) {
+            PracticeScene(.unlocked)
+        },
+        SceneEntry("practiceDayTwo", ticket: 109, fixtures: [.notSetUp], inNavigationStack: false) {
+            PracticeScene(.dayTwo)
+        },
+        SceneEntry("practiceStreak", ticket: 109, fixtures: [.notSetUp], inNavigationStack: false) {
+            PracticeScene(.streak)
+        },
         SceneEntry("goShip", ticket: 108, fixtures: [.firstDay, .threeOfFive, .goalMet], inNavigationStack: false) {
             GoShipScreen()
         },
