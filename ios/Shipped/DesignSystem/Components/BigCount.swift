@@ -22,7 +22,7 @@ struct BigCount: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xs))
             : AnyLayout(HStackLayout(alignment: .lastTextBaseline, spacing: unitSpacing))
         layout {
-            Text(trackedNumber: count, locale: locale)
+            Text(trackedNumber: count.formatted(.number.locale(locale)))
                 .shippedFont(.display)
                 .lineLimit(1)
                 .minimumScaleFactor(0.3)

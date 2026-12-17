@@ -42,7 +42,7 @@ final class LargestTextLayoutTests: XCTestCase {
         let font = style.uiFont(at: largest)
         let attributes: [NSAttributedString.Key: Any] = [
             .font: font,
-            .kern: font.pointSize * style.trackingEm,
+            .kern: style.tracking(at: font.pointSize),
         ]
         return (string as NSString).boundingRect(
             with: CGSize(width: width, height: .greatestFiniteMagnitude),
