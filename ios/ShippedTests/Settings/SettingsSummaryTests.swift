@@ -78,8 +78,10 @@ final class SettingsSummaryTests: XCTestCase {
     func testThePassAndSubscriptionValues() {
         let now = Date(timeIntervalSinceReferenceDate: 0)
         XCTAssertEqual(SettingsSummary.pass(.available), .oneLeft)
-        XCTAssertEqual(SettingsSummary.pass(.running(until: now)), .running)
-        XCTAssertEqual(SettingsSummary.pass(.used(nextAt: now)), .noneLeft)
+        let use = PassUse(week: DayKey(year: 2000, month: 12, day: 25)!, startedAt: now,
+                          endsAt: now.addingTimeInterval(PassRules.duration))
+        XCTAssertEqual(SettingsSummary.pass(.running(use)), .running)
+        XCTAssertEqual(SettingsSummary.pass(.used(use, nextAt: now)), .noneLeft)
         XCTAssertNil(SettingsSummary.pass(nil))
 
         func status(
