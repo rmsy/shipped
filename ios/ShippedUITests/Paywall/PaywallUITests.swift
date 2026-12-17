@@ -26,7 +26,8 @@ final class PaywallUITests: XCTestCase {
         session.disableDialogs = true
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
+        try await session?.setSimulatedError(nil, forAPI: .purchase)
         session?.resetToDefaultState()
         session?.clearTransactions()
     }
@@ -79,9 +80,10 @@ final class PaywallUITests: XCTestCase {
     }
 
     @MainActor
-    func testCancellingStaysWithoutAMessage() {
-        session.failTransactionsEnabled = true
-        session.failureError = .paymentCancelled
+    func testCancellingStaysWithoutAMessage() async throws {
+        // StoreKit 2's own cancel. The older `failureError = .paymentCancelled`
+        // reaches StoreKit 2 as a failure, not as the user saying no.
+        try await session.setSimulatedError(.generic(.userCancelled), forAPI: .purchase)
         let app = launch(fixture: "notSetUp", notifications: "notAsked")
         app.buttons["paywall.subscribe"].tap()
         XCTAssertTrue(app.buttons["paywall.subscribe"].waitForEnabled(timeout: 20))
