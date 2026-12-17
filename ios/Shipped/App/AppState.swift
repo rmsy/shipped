@@ -2,26 +2,13 @@
 import Foundation
 import SharedKit
 
-/// The app's long-lived services, owned by `AppDelegate`: the token manager
-/// the 0.1 registration still uses, and the live `AppModel` that screens
-/// read.
+/// The app's long-lived services, owned by `AppDelegate`: the live
+/// `AppModel` that screens read.
 @MainActor
 final class AppState {
-    let tokenManager: TokenManager
-
     /// The model screens read, over the shared store. Made on first use, so
     /// a launch on fixture data (`LaunchOptions`) never builds it.
     private var model: AppModel?
-
-    init(keychain: KeychainStore = KeychainStore(),
-         tokenManager: TokenManager? = nil,
-         authorizer: RequestAuthorizer? = nil) {
-        self.tokenManager = tokenManager ?? TokenManager(
-            storage: keychain,
-            workerBaseURL: BackendClient.baseURL,
-            authorizer: authorizer
-        )
-    }
 
     /// The live model, made now.
     func liveModel() -> AppModel {

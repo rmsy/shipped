@@ -166,11 +166,20 @@ bundle exec fastlane beta   # TestFlight
   (yearly, monthly, lifetime) isn't in the contract: the service keeps it
   in memory and screens read `AppModel.plan` (#272). Extensions read
   the store, never RevenueCat. See `ios/Shipped/Features/Paywall/README.md`.
+- **Linked accounts (#102)** (`ios/Shared/Accounts/`). "Connect GitHub"
+  (`GitHubConnect`) installs the GitHub App, runs Shipped's own PKCE sign-in and
+  links the account with the Worker. Its link key is a synchronisable keychain
+  item, so iCloud Keychain carries it to the user's other devices; the GitHub token
+  stays on the device that signed in; the account itself is in the synced
+  settings. `PushRegistration` registers the device with every key it holds
+  whenever they, the push token or the push environment (read from the
+  provisioning profile) change, and refreshes accounts about daily. GitHub is
+  never the user's identity. See `ios/Shared/Accounts/README.md`.
 - **Notification permission** is asked only for a choice that notifies (#120):
   `ios/Shipped/Services/Notifications.swift` is the one place that reads it,
   asks for it and tells the Worker this device's push mode. Unlock never needs
   it: commits arrive as silent `content-available: 1` pushes, which need no
-  permission. When iOS has notifications off, only that device goes quiet:
+  permission, and connecting GitHub never asks for it. When iOS has notifications off, only that device goes quiet:
   the synced choice stays, and Notifications says so. The trial reminder is
   a local notification; after the paywall, it asks only when the choice is
   Never and iOS hasn't been asked (#52; it asks iOS itself until #313). See `ios/Shipped/Features/Notifications/README.md`.

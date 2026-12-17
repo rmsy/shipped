@@ -1,0 +1,106 @@
+# Accounts
+
+Linked GitHub accounts on this device (#102): connecting one, where its link key
+and GitHub token live, registering this device for its commits, refreshing it, and
+removing it. GitHub is only a source of commits here, never the user's identity:
+there is no Shipped account.
+
+## Where things live
+
+| What                                  | Where                                                         | Reaches                                                                                    |
+| ------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Link key, one per account             | Keychain, synchronisable, shared access group (`LinkKeyStore`) | The user's other devices through iCloud Keychain, and the extensions. Never the Worker     |
+| GitHub tokens, one set per account    | Keychain, this device only (`GitHubTokenStore`)               | Nowhere else: not synced, not restored to another device                                   |
+| The account (ID, username, state, who connected it) | `UserSettings.accounts`, synced                 | The other devices through iCloud (#105)                                                    |
+| What this device last registered      | The app's own defaults (`RegistrationState`)                  | Nowhere else                                                                               |
+
+Link keys are readable after the first unlock, so the shield's button and background
+refresh can catch up while the phone is locked. Keychain items are named by the
+account's numeric ID; a token item by `<id>/<name>`, with `TokenManager`'s names.
+
+## Connecting
+
+`GitHubConnect` (in `Shipped/Services/`) runs the whole step in the system's web
+sheet:
+
+1. Installs the GitHub App, or picks its repos if it is installed
+   (`github.com/apps/<slug>/installations/new`, with a state that must come back
+   unchanged if it comes back at all).
+2. Runs Shipped's own sign-in with PKCE and a random state, and exchanges the code
+   for tokens through the Worker's `/oauth/exchange`. Adding a second account asks
+   GitHub for its account picker.
+3. `POST /accounts/connect` with the token: the Worker checks it with GitHub and
+   answers with the account and a new link key.
+4. Keeps the key in iCloud Keychain, the token on this device, and the account in
+   the synced settings (`LinkedAccounts.connected`), then registers again.
+
+Its outcomes: `connected`, `alreadyLinked` (linked and working here: nothing
+changes), `cancelled`, `appNotInstalled`, and `failed` with a reason the screen can
+show (`offline`, `gitHubRefused`, `signInFailed`, `otherAccount`, `tryLater`,
+`server`, `notSaved`, `notLinked`). The screens are #110 (onboarding) and #104
+(Settings).
+
+**Reauthorize** (`reauthorize(_:)`) runs only the sign-in, for an account already
+linked, and is never part of setup. With a working key here it calls the Worker's
+refresh, which keeps that key; without one it connects, which adds a key and cuts no
+other device off. Either way this device ends up with its own token. Signing in as
+another account changes nothing. Nothing says which device connected first.
+
+**Remove** (`AccountRemoval`, or `GitHubConnect.remove`) asks nothing:
+`DELETE /accounts/:id` deletes every key, link and log row on the Worker, then the
+key (everywhere, through iCloud Keychain), this device's token, and the account's
+entry, which stays marked removed so the removal wins when devices merge. Commits
+it counted stay in history and today's count doesn't move, because a commit counts
+if its account was linked when it arrived. With no answer from the Worker nothing
+changes and the user can try again.
+
+## Registering
+
+`DeviceRegistration` sends `POST /device/register` with this device's ID, push
+token, push environment and one key per linked account (at most 10). It registers
+when the push token, the set of keys or the environment changed, and at app open
+when the last registration is a day old. `PushRegistration` (in
+`Shipped/Services/`) runs it at launch, when the app comes back, when APNs gives a
+token, when the settings change (accounts arriving through iCloud may bring keys)
+and after connecting or removing.
+
+- **The environment** is read from the app's provisioning profile
+  (`ProvisionedPushEnvironment`): `development` is the sandbox, `production` is
+  production, and a build without a profile is production on a device and the
+  sandbox in the simulator.
+- **A refused key**: `needsReconnect` marks the account in the synced settings,
+  since it is GitHub's verdict; `badLinkKey` is kept on this device only, and the
+  account is offered for reauthorizing here.
+- **A key that hasn't arrived** (iCloud Keychain off or slow): after five minutes
+  the account is offered for reauthorizing here.
+- **A failure** is tried again after 30 seconds, doubling to an hour, or after the
+  Worker's `retryAfter`. A change is tried at once unless the Worker asked to wait.
+  `PushRegistration.status` carries the failures in a row and the accounts to
+  reauthorize, for #123 and #104. The last result is also in `DeviceMarkers`.
+- **No key left**: a device that registered before is taken off the Worker
+  (`DELETE /device/:pushToken`).
+
+## Refreshing
+
+`AccountRefresh` runs about daily, and at once for an account whose username a push
+or the log changed, on a device that holds that account's token. It renews the token
+if it is close to expiring, then calls `POST /accounts/:id/refresh`, so a renamed
+account or a new installation is picked up. A token that expired or was revoked
+stops it quietly; nothing locks. `needsReconnect` or `appNotInstalled` marks the
+account.
+
+## The Worker client
+
+`WorkerClient` (in `Shared/Backend/`) sends every call with App Check, carries link
+keys in the `Shipped-Link-Keys` header, never in a URL, and turns the contract's
+error body into `WorkerError` (`.worker(body, status)` with its `code` and
+`retryAfter`, or `.unreachable`).
+
+## Tests
+
+`SharedKitTests/Accounts/` covers the calls, the keychain items' attributes, the
+registration rules, refresh and removal, over a store in a temporary folder with the
+Worker and the keychain faked where they aren't the subject. `ShippedTests/Connect/`
+covers each connect and reauthorize outcome with the web sheet and the Worker faked.
+Not checked in the simulator: iCloud Keychain carrying a key to a second device
+(#131).
