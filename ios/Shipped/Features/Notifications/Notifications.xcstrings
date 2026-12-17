@@ -1,8 +1,35 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Couldn’t save. Try again." : {
+      "comment" : "Notifications: under the choices, when saving a change failed."
+    },
+    "Every commit" : {
+      "comment" : "Notifications: the style that notifies on each counted commit."
+    },
+    "Never" : {
+      "comment" : "Notifications: the style that never notifies."
+    },
     "Notifications" : {
       "comment" : "Title of the Notifications screen in Settings."
+    },
+    "Notifications for Shipped are off in iOS Settings." : {
+      "comment" : "Notifications: the note when notifications are turned off for Shipped in iOS."
+    },
+    "Notify on this iPad" : {
+      "comment" : "Notifications: the switch for whether this iPad shows notifications."
+    },
+    "Notify on this iPhone" : {
+      "comment" : "Notifications: the switch for whether this iPhone shows notifications."
+    },
+    "Only big moments" : {
+      "comment" : "Notifications: the style that notifies when the goal is met and on streak milestones."
+    },
+    "Open iOS Settings" : {
+      "comment" : "Notifications: under the note, the button that opens Shipped's notification settings in iOS."
+    },
+    "Style" : {
+      "comment" : "Notifications: the row that picks how often Shipped notifies."
     }
   },
   "version" : "1.0"

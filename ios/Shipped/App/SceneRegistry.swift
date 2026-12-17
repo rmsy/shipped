@@ -74,6 +74,12 @@ enum SceneRegistry {
         },
         SceneEntry("whatCounts", ticket: 119, fixtures: [.twoAccounts]) { WhatCountsScreen() },
         SceneEntry("notifications", ticket: 120, fixtures: [.threeOfFive]) { NotificationSettingsScreen() },
+        SceneEntry("notificationsNotAsked", ticket: 120, fixtures: [.threeOfFive]) {
+            NotificationSettingsScreen().environment(\.notificationSystem, FakeNotificationSystem.starting(.notAsked))
+        },
+        SceneEntry("notificationsOff", ticket: 120, fixtures: [.threeOfFive]) {
+            NotificationSettingsScreen().environment(\.notificationSystem, FakeNotificationSystem.starting(.denied))
+        },
         SceneEntry("accounts", ticket: 104, fixtures: [.twoAccounts, .reconnectGitHub]) { AccountsScreen() },
         SceneEntry("emergencyPass", ticket: 101, fixtures: [.threeOfFive, .passRunning]) { EmergencyPassScreen() },
         SceneEntry("subscription", ticket: 124, fixtures: [.threeOfFive, .subscriptionEnded]) {
