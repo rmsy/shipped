@@ -37,12 +37,25 @@ struct ChooseAppsStep: View {
                 }
                 .buttonStyle(.shippedSecondary)
                 .accessibilityIdentifier("setup.lockNothing")
+            } else if keepsEarlierPicks {
+                Button { onboarding.finish() } label: {
+                    Text("Keep these apps", tableName: "OnboardingSetup",
+                         comment: "Choose apps step, back on it with apps already picked: goes on with them.")
+                }
+                .buttonStyle(.shippedSecondary)
+                .accessibilityIdentifier("setup.keepApps")
             }
         }
         .appPicker(isPresented: $picking, selection: $selection, system: model.setupSystem) { picks in
             picked(picks)
         }
         .onAppear { selection = AppPicks.selection(from: model.device?.appSelection) }
+    }
+
+    /// Back on the step with apps picked before: they can be kept as they
+    /// are.
+    private var keepsEarlierPicks: Bool {
+        AppPicks.hasPicks(model.device?.appSelection)
     }
 
     private var title: Text {
@@ -74,8 +87,10 @@ struct ChooseAppsStep: View {
         save(nothing)
     }
 
+    /// Saves the picks and goes on. If they can't be saved, the step stays
+    /// and the picker can be opened again.
     private func save(_ picks: AppPicks) {
-        try? model.updateDevice { $0.appSelection = picks.data }
+        guard (try? model.updateDevice { $0.appSelection = picks.data }) != nil else { return }
         onboarding.finish()
     }
 }
@@ -99,6 +114,8 @@ private struct AppPickerModifier: ViewModifier {
     @Binding var selection: FamilyActivitySelection
     let fake: Bool
     let done: (AppPicks) -> Void
+    /// The selection when the picker opened.
+    @State private var opened: FamilyActivitySelection?
 
     @ViewBuilder func body(content: Content) -> some View {
         #if DEBUG
@@ -122,9 +139,15 @@ private struct AppPickerModifier: ViewModifier {
         content
             .familyActivityPicker(isPresented: $isPresented, selection: $selection)
             .onChange(of: isPresented) { wasShown, isShown in
-                // The picker has no Cancel of its own to tell apart: what
-                // it holds when it closes is what was picked.
-                if wasShown, !isShown, let picks = AppPicks(selection) { done(picks) }
+                if isShown {
+                    opened = selection
+                    return
+                }
+                // Cancel leaves the selection as it was, as Done with no
+                // change does: neither picks anything new. Only an empty
+                // one is reported, so the step can say nothing will lock.
+                guard wasShown, let picks = AppPicks(selection) else { return }
+                if picks.isEmpty || selection != opened { done(picks) }
             }
     }
 }

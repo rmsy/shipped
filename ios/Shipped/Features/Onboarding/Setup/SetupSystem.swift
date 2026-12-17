@@ -41,11 +41,16 @@ final class LiveSetupSystem: SetupSystem {
     }
 
     func requestScreenTime() async -> Bool {
-        // Declining throws, as do a missing passcode, restrictions and
-        // another app already managing Screen Time: each one leaves access
-        // off, and the step offers the same way on.
-        try? await AuthorizationCenter.shared.requestAuthorization(for: .individual)
-        return isScreenTimeAllowed
+        // Allowing returns, and the status can lag behind it. Declining
+        // throws, as do a missing passcode, restrictions and another app
+        // already managing Screen Time: each one leaves access off, and the
+        // step offers the same way on.
+        do {
+            try await AuthorizationCenter.shared.requestAuthorization(for: .individual)
+            return true
+        } catch {
+            return isScreenTimeAllowed
+        }
     }
 
     func requestNotifications() async -> Bool {

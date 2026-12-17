@@ -17,6 +17,10 @@ Paths are from `ios/`. Built in #111, from the boards Onboard09 to Onboard11.
   saved in `DeviceSetup.appSelection` (this device only) and the step
   finishes. If the picker closes with nothing picked, the step says
   nothing will lock and offers Continue without apps as a second tap.
+  Cancel, or Done with no change, picks nothing new and leaves the step
+  as it was; back on the step with apps picked before, Keep these apps
+  goes on with them. A pick or an answer that can't be saved leaves the
+  step on screen to try again.
   Nothing locks here: the lock first runs once the paywall finishes setup.
 - **Notifications** (`NotificationsStep`): Every commit, Only big moments
   (chosen to start) or Never, with a preview of what each puts on the Lock

@@ -58,6 +58,12 @@ final class SetupStepTests: XCTestCase {
         XCTAssertTrue(AppPicks.isEmpty(AppPicks.selection(from: nothing.data)))
     }
 
+    func testOnlyRealOrUnreadablePicksCountAsPicks() throws {
+        XCTAssertFalse(AppPicks.hasPicks(nil))
+        XCTAssertFalse(AppPicks.hasPicks(try XCTUnwrap(AppPicks.nothing).data))
+        XCTAssertTrue(AppPicks.hasPicks(Data("not a selection".utf8)))
+    }
+
     func testUnreadablePicksOpenThePickerEmpty() {
         XCTAssertTrue(AppPicks.isEmpty(AppPicks.selection(from: nil)))
         XCTAssertTrue(AppPicks.isEmpty(AppPicks.selection(from: Data("not a selection".utf8))))
