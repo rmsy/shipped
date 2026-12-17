@@ -120,7 +120,7 @@ private struct YouStat: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
-            number
+            Text(trackedNumber: value)
                 .shippedFont(.stat)
                 .foregroundStyle(isBrand ? Color.brandText : Color.textPrimary)
                 .lineLimit(1)
@@ -132,14 +132,6 @@ private struct YouStat: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
-    }
-
-    /// The number with the stat's tight tracking between its digits but none
-    /// after the last. Negative tracking after the last digit makes the text
-    /// narrower than the digit, and at large sizes the digit is cut off.
-    private var number: Text {
-        guard let last = value.last else { return Text(verbatim: value) }
-        return Text(verbatim: String(value.dropLast())) + Text(verbatim: String(last)).tracking(0)
     }
 }
 
