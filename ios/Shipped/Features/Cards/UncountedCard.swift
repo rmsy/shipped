@@ -30,8 +30,7 @@ struct UncountedCard: View {
     var body: some View {
         ShippedCard {
             VStack(alignment: .leading, spacing: 0) {
-                Text("\(content.count) commits didn’t count", tableName: "Cards",
-                     comment: "Today's card when pushed commits were made with an email that isn't on the user's GitHub account: its title.")
+                title
                     .shippedFont(.emphasis)
                     .foregroundStyle(.textPrimary)
                     .accessibilityAddTraits(.isHeader)
@@ -68,6 +67,15 @@ struct UncountedCard: View {
         .accessibilityIdentifier("cards.uncounted")
     }
 
+    private var title: Text {
+        if let count = content.count {
+            return Text("\(count) commits didn’t count", tableName: "Cards",
+                        comment: "Today's card when pushed commits were made with an email that isn't on the user's GitHub account: its title.")
+        }
+        return Text("Some commits didn’t count", tableName: "Cards",
+                    comment: "Commits didn't count card's title when it can't say how many: some were made with an email the user already said isn't theirs.")
+    }
+
     private var explanation: Text {
         let emails = Text(content.emails.formatted(.list(type: .and))).bold()
         if content.emails.count == 1 {
@@ -91,7 +99,8 @@ struct UncountedCard: View {
 
     private func save(_ change: (inout UserSettings, Date) -> Void) {
         withShippedAnimation(Motion.rise, reduceMotion: reduceMotion) {
-            model.saveRetrying {
+            // Quiet when it can't save: the card stays, to tap again.
+            _ = try? model.saveRetrying {
                 var settings = model.settings
                 change(&settings, model.source.now)
                 return .settings(settings)

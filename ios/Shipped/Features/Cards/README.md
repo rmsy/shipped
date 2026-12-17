@@ -11,7 +11,7 @@ Paths are from `ios/`. Today shows one card at a time in its slot (see
 
 Their shared parts are in `CardParts.swift`: `CardLink`, the row of quiet
 choices along a card's foot (`CardActions`, `CardActionButton`), and
-`AppModel.saveRetrying`, which saves a card's choice and tries once more if
+`AppModel.saveRetrying`, which saves a card's choice and builds it again if
 another process wrote first.
 
 ## Commits that didn't count
@@ -28,7 +28,9 @@ three emails (`UncountedNotice`). Ingest keeps the latest in
 - a commit from that account arrived later than the notice, by
   `UncountedCardRule.clockMargin` (5 minutes).
 
-Both choices are settings, so they reach the user's other devices through
+When the notice also names an email already dismissed, the title leaves out
+the count ("Some commits didn't count"), since the notice doesn't say how many
+each email made. Both choices are settings, so they reach the user's other devices through
 iCloud, and emails go nowhere else. The phone can't see which email a commit
 was made with, so the last rule stands in for "a later commit with that email
 counted": a commit only reaches the phone when its author matched, and the
