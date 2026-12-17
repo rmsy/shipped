@@ -45,6 +45,9 @@ struct SetupScaffold<Content: View, Buttons: View>: View {
 struct SetupPage<Buttons: View>: View {
     let title: Text
     let shape: DotShape
+    /// What VoiceOver calls the dots. Labelled, they are one image element,
+    /// so the audit doesn't take them for text with no element.
+    let artLabel: Text
     let info: Text
     @ViewBuilder let buttons: Buttons
 
@@ -59,7 +62,7 @@ struct SetupPage<Buttons: View>: View {
     var body: some View {
         SetupScaffold(title: title) { size in
             Spacer(minLength: Spacing.l)
-            DotField(shape: shape)
+            DotField(shape: shape, label: artLabel)
                 .foregroundStyle(surface.primaryText)
                 .frame(maxWidth: .infinity)
                 .frame(height: artHeight(in: size))
