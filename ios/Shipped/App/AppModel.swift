@@ -77,10 +77,11 @@ final class AppModel {
 
     /// What kind of day `day` is while it is still open at `now`, by the
     /// rule that closes a day (`DayProgress.closeDay`) and the lock's
-    /// reading of the subscription (`SubscriptionLapse`), so today and the
-    /// day it becomes once closed agree: a day off when its weekday doesn't
-    /// count, even if the subscription has ended too; lapsed when the
-    /// subscription has ended by `now`; otherwise counting.
+    /// reading of the subscription (`SubscriptionLapse`): a day off when its
+    /// weekday doesn't count, even if the subscription has ended too;
+    /// lapsed when the subscription has ended by `now`; otherwise counting.
+    /// A day the subscription ends partway through turns lapsed then, as
+    /// the lock unlocks then, and closes lapsed.
     static func kind(of day: DayKey, settings: UserSettings, subscription: SubscriptionState?,
                      now: Date) -> DayKind {
         if !DayProgress.isCountingDay(day, settings: settings) { return .dayOff }
