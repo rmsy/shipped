@@ -41,7 +41,7 @@ enum CardsSceneFlags {
         """#,
     ]
 
-    static func current() -> RemoteFlags {
+    @MainActor static func current() -> RemoteFlags {
         .fixed(values(from: ProcessInfo.processInfo.arguments) ?? sample)
     }
 
