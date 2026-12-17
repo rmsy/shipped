@@ -96,6 +96,16 @@ enum OnboardingSurface: Hashable, Sendable {
         case .canvas: return .shippedPrimary
         }
     }
+
+    /// The appearance the window asks for while the step shows, so the
+    /// status bar reads on it: light on the orange, which draws it dark;
+    /// the system's own on the screen's background.
+    var statusBarScheme: ColorScheme? {
+        switch self {
+        case .brand: return .light
+        case .canvas: return nil
+        }
+    }
 }
 
 /// Which step comes next, before, and on opening the app. Pure: it reads
