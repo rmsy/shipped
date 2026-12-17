@@ -163,6 +163,8 @@ Each part documents itself in a `README.md` in its own folder.
   lines and quotes, and which are approved.
 - [Lock](Shared/Lock/README.md): the lock decision, closing missed days,
   the shield and the day-end schedule.
+- [Ingest](Shared/Ingest/README.md): taking in commits from a push, the
+  catch-up from the Worker's log and background refresh.
 - [Widgets](Extensions/Widgets/README.md).
 
 A ticket that adds or changes a part writes its docs in that part's folder,

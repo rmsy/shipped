@@ -94,9 +94,14 @@ bundle exec fastlane beta   # TestFlight
   unreachable. The Worker sends this payload from #91; until then its webhook
   verifies and acks deliveries but sends nothing (0.1's fan-out went with 0.1's
   table in #89).
-- **Catch-up** (on foreground, background refresh and the shield's button) reads the
-  Worker's 7-day log (#90, #99) and only ever adds commits, so it never re-locks what
-  a push unlocked.
+- **Ingest** (`ios/Shared/Ingest/`, #99). A push (`PushApplier`) and the catch-up
+  from the Worker's 7-day log (`CatchUp`) take commits in the same way, in one store
+  write that only ever adds, so a catch-up never re-locks what a push unlocked. The
+  catch-up runs on open and foreground, from background refresh and when a push
+  says commits were left out, and decides the lock when it added something. Each
+  arrival then tells the Worker the device's state if it changed. The app sets
+  `Ingest.client` at launch; a process without one never calls the Worker. See
+  `ios/Shared/Ingest/README.md`.
 - **Counting** (`ios/Shared/Counting/`, #95) is pure: callers pass the time zone and
   settings, and nothing there reads a clock or the store. A commit is filed into the
   day it was first pushed and the day it landed (`DayLedger.filing`), and
@@ -130,8 +135,8 @@ bundle exec fastlane beta   # TestFlight
   (and `WidgetWeek` for This week) in `ios/Shared/Widgets/` and read the
   store only. `WidgetRefresh.install(on: store)` reloads them after a write
   that changes what they show; every process that writes calls it once after
-  opening the store. Until #201 wires it up, nothing does, and widgets reload
-  hourly.
+  opening the store. Ingest's push and catch-up paths do (#99); until #201 wires
+  up the app's own writes and the DeviceActivityMonitor, those reload nothing.
 - **The lock** (`ios/Shared/Lock/`, #98). Every entry point calls
   `LockEnforcer.run`, which closes any day that ended without a close, runs the
   pure `LockDecision` and puts the shield up or takes it down (apps, categories

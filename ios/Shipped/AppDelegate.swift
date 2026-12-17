@@ -66,6 +66,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
         startSentry()
 
+        // Before anything that catches up from the Worker's log.
+        Ingest.client = WorkerClient(baseURL: BackendClient.baseURL, authorizer: appCheckAuthorizer)
+
         reportStoreProblems()
 
         // Decides the lock, which also registers the day-end schedule.
@@ -128,13 +131,50 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     // MARK: - Silent push
 
+    /// iOS allows about 30 seconds for a silent push. Whatever is still
+    /// running after this long is cancelled, and the push is reported by
+    /// what it brought itself.
+    private static let pushTimeLimit: Duration = .seconds(25)
+
     func application(_ application: UIApplication,
                      didReceiveRemoteNotification userInfo: [AnyHashable: Any],
                      fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
-        let result = (try? PushApplier.apply(userInfo: userInfo)) ?? .noData
-        Task { @MainActor in
+        // Applied before anything is awaited; a store that can't be written
+        // leaves it to the catch-up.
+        let applied = (try? PushApplier.apply(userInfo: userInfo))
+            ?? PushApplier.Applied(changed: false, needsCatchUp: true)
+        let completion = PushCompletion { [appState] result in
             appState.refreshFromStorage()
-            completionHandler(result == .newData ? .newData : .noData)
+            completionHandler(result)
         }
+        let work = Task { await PushApplier.complete(applied) }
+        let timer = Task { @MainActor in
+            try? await Task.sleep(for: Self.pushTimeLimit)
+            guard !Task.isCancelled else { return }
+            work.cancel()
+            completion.finish(applied.changed ? .newData : .noData)
+        }
+        Task { @MainActor in
+            let result = await work.value
+            timer.cancel()
+            completion.finish(result == .newData ? .newData : .noData)
+        }
+    }
+}
+
+/// Calls a push's completion handler once: when its work ends, or when its
+/// time is up, whichever comes first.
+@MainActor
+private final class PushCompletion {
+    private var handler: ((UIBackgroundFetchResult) -> Void)?
+
+    init(_ handler: @escaping (UIBackgroundFetchResult) -> Void) {
+        self.handler = handler
+    }
+
+    func finish(_ result: UIBackgroundFetchResult) {
+        guard let handler else { return }
+        self.handler = nil
+        handler(result)
     }
 }
