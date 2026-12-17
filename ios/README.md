@@ -104,9 +104,10 @@ bundle exec fastlane uitest without_building:true
 | `ShippedTests`   | the app target, hosted in the app                   | `Shipped`        |
 | `ShippedUITests` | the app through XCUITest, with `Shipped.storekit`   | `ShippedUITests` |
 
-`ShippedUITests/Shipped.storekit` is the StoreKit test file: the
+`ShippedUITests/Shipped.storekit` is the StoreKit test file, with both
+plans (#51's product IDs; the yearly one with its free week): the
 `ShippedUITests` scheme runs the app with it, so purchases never reach the
-App Store.
+App Store, and the paywall's UI tests control it with an `SKTestSession`.
 
 ### Accessibility audit
 
@@ -156,6 +157,8 @@ Each part documents itself in a `README.md` in its own folder.
   [dot field](Shipped/DesignSystem/DotField/README.md).
 - [Onboarding](Shipped/Features/Onboarding/README.md): the flow, and how a
   step plugs into it.
+- [Paywall and subscriptions](Shipped/Features/Paywall/README.md): the
+  subscription state in the store, the paywall and the trial reminder.
 - [Recap](Shipped/Features/Recap/README.md): when the recap plays, and the
   pages after the goal.
 - [Today](Shipped/Features/Today/README.md): cards on Today.

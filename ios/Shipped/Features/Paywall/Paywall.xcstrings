@@ -1,8 +1,512 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Paywall" : {
-      "comment" : "Title of the paywall, shown until it is built."
+    "%@ a day" : {
+      "comment" : "Paywall: a price billed every day, as '$0.99 a day'."
+    },
+    "%@ a month" : {
+      "comment" : "Paywall: a price billed every month, as '$4.99 a month'."
+    },
+    "%@ a week" : {
+      "comment" : "Paywall: a price billed every week, as '$1.99 a week'."
+    },
+    "%@ a year" : {
+      "comment" : "Paywall: a price billed every year, as '$29.99 a year'."
+    },
+    "%@ every %lld days" : {
+      "comment" : "Paywall: a price billed every few days or weeks, as '$2.99 every 14 days'.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ every %2$#@days@"
+          },
+          "substitutions" : {
+            "days" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg day"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg days"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%@ every %lld months" : {
+      "comment" : "Paywall: a price billed every few months, as '$12.99 every 3 months'.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ every %2$#@months@"
+          },
+          "substitutions" : {
+            "months" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg month"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg months"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%@ every %lld years" : {
+      "comment" : "Paywall: a price billed every few years, as '$49.99 every 2 years'.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ every %2$#@years@"
+          },
+          "substitutions" : {
+            "years" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg year"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg years"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%@, then %@." : {
+      "comment" : "Paywall headline for a plan with a free trial, as '7 days free, then $29.99 a year.'"
+    },
+    "%@." : {
+      "comment" : "Paywall headline for a plan with no trial: its billed price, as '$4.99 a month.'"
+    },
+    "%lld days free" : {
+      "comment" : "Paywall: a free trial's length, as '7 days free'.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@days@ free"
+          },
+          "substitutions" : {
+            "days" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg day"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg days"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld months free" : {
+      "comment" : "Paywall: a free trial's length in months, as '1 month free'.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@months@ free"
+          },
+          "substitutions" : {
+            "months" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg month"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg months"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld years free" : {
+      "comment" : "Paywall: a free trial's length in years, as '1 year free'.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@years@ free"
+          },
+          "substitutions" : {
+            "years" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg year"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg years"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Allow notifications" : {
+      "comment" : "Trial reminder step: asks iOS to allow notifications."
+    },
+    "Close" : {
+      "comment" : "Paywall opened outside onboarding: closes it."
+    },
+    "Couldn’t load the plans." : {
+      "comment" : "Paywall: the plans' prices couldn't be loaded, as when offline."
+    },
+    "Couldn’t restore. Try again." : {
+      "comment" : "Paywall: Restore failed, as when offline."
+    },
+    "Get your trial reminder?" : {
+      "comment" : "Trial reminder step, after the paywall: the headline."
+    },
+    "Loading plans" : {
+      "comment" : "VoiceOver: the paywall is loading the plans' prices."
+    },
+    "Monthly" : {
+      "comment" : "Paywall: the monthly plan's name on its row."
+    },
+    "No subscription to restore." : {
+      "comment" : "Paywall: Restore found no subscription that is still running."
+    },
+    "Not now" : {
+      "comment" : "Trial reminder step: goes on without the reminder."
+    },
+    "Nothing to pay today. We’ll remind you %lld days before your trial ends." : {
+      "comment" : "Paywall, under the headline of a plan with a free trial. The number is how many days before the trial ends the reminder comes.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to pay today. We’ll remind you %#@days@ before your trial ends."
+          },
+          "substitutions" : {
+            "days" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg day"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg days"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Privacy" : {
+      "comment" : "Paywall: opens the Privacy Policy."
+    },
+    "Privacy Policy" : {
+      "comment" : "VoiceOver: the paywall's Privacy link."
+    },
+    "Renews automatically. Cancel anytime in Settings." : {
+      "comment" : "Paywall: above the button, the subscription's terms."
+    },
+    "Renews every %lld days." : {
+      "comment" : "Paywall, under the headline of a plan billed every few days or weeks.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Renews every %#@days@."
+          },
+          "substitutions" : {
+            "days" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg day"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg days"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Renews every %lld months." : {
+      "comment" : "Paywall, under the headline of a plan billed every few months.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Renews every %#@months@."
+          },
+          "substitutions" : {
+            "months" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg month"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg months"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Renews every %lld years." : {
+      "comment" : "Paywall, under the headline of a plan billed every few years.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Renews every %#@years@."
+          },
+          "substitutions" : {
+            "years" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg year"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg years"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Renews every day." : {
+      "comment" : "Paywall, under the headline of a daily plan."
+    },
+    "Renews every month." : {
+      "comment" : "Paywall, under the headline of the monthly plan."
+    },
+    "Renews every week." : {
+      "comment" : "Paywall, under the headline of a weekly plan."
+    },
+    "Renews every year." : {
+      "comment" : "Paywall, under the headline of the yearly plan without a trial."
+    },
+    "Restore" : {
+      "comment" : "Paywall: restores a subscription bought before."
+    },
+    "Restore purchases" : {
+      "comment" : "VoiceOver: the paywall's Restore link."
+    },
+    "Start my free trial" : {
+      "comment" : "Paywall: the main button, for a plan with a free trial other than a week."
+    },
+    "Start my free week" : {
+      "comment" : "Paywall: the main button, for a plan with a 7-day free trial."
+    },
+    "Streaks, history and your year in review" : {
+      "comment" : "Paywall: the second thing the subscription brings."
+    },
+    "Subscribe" : {
+      "comment" : "Paywall: the main button, for a plan with no trial."
+    },
+    "Terms" : {
+      "comment" : "Paywall: opens the Terms of Use."
+    },
+    "Terms of Use" : {
+      "comment" : "VoiceOver: the paywall's Terms link."
+    },
+    "The purchase didn’t go through. Try again." : {
+      "comment" : "Paywall: a purchase failed."
+    },
+    "Try again" : {
+      "comment" : "Paywall: loads the plans again after they couldn't be loaded."
+    },
+    "Waiting for approval. This goes on once it’s approved." : {
+      "comment" : "Paywall: a purchase waits for approval, as with Ask to Buy."
+    },
+    "We’ll send one notification, %lld days before your trial ends." : {
+      "comment" : "Trial reminder step: under the bell. The number is how many days before the trial ends.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We’ll send one notification, %#@days@ before your trial ends."
+          },
+          "substitutions" : {
+            "days" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg day"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg days"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Widgets for your Home and Lock Screen" : {
+      "comment" : "Paywall: the third thing the subscription brings."
+    },
+    "Working" : {
+      "comment" : "VoiceOver: on the paywall's button while a purchase or restore runs."
+    },
+    "Yearly" : {
+      "comment" : "Paywall: the yearly plan's name on its row."
+    },
+    "Your apps lock until you hit your goal" : {
+      "comment" : "Paywall: the first thing the subscription brings."
+    },
+    "Your free trial ends in %lld days. Then it’s %@." : {
+      "comment" : "The trial reminder notification. The number is how many days are left; then the plan's billed price, as '$29.99 a year'.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your free trial ends in %1$#@days@. Then it’s %2$@."
+          },
+          "substitutions" : {
+            "days" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg day"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg days"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

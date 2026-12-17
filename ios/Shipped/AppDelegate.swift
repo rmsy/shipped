@@ -72,6 +72,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         reportStoreProblems()
         CloudSync.shared.start()
 
+        // RevenueCat, once, and the subscription state into the store. A
+        // launch on fixtures sells fixed plans and writes nothing.
+        if LaunchOptions.current == .normal { Subscriptions.shared.start() }
+
         // Decides the lock, which also registers the day-end schedule.
         _ = try? LockEnforcer.run(.appOpen)
 

@@ -28,7 +28,8 @@ enum SceneRegistry {
         SceneEntry("secondDevice", ticket: 106, fixtures: [.secondDevice], inNavigationStack: false) {
             SecondDeviceFlow()
         },
-        SceneEntry("paywall", ticket: 52, fixtures: [.notSetUp, .subscriptionEnded]) { PaywallScreen() },
+        SceneEntry("paywall", ticket: 52, fixtures: [.notSetUp, .subscriptionEnded, .firstDay]) { PaywallScreen() },
+        SceneEntry("trialReminder", ticket: 52, fixtures: [.notSetUp]) { TrialReminderScene() },
 
         // Every day
         SceneEntry("today", ticket: 112, fixtures: [

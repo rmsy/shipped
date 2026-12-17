@@ -20,7 +20,7 @@ extension OnboardingStep {
         case .screenTime, .chooseApps, .notifications:
             OnboardingPlaceholderStep(step: self, ticket: 111)
         case .paywall:
-            OnboardingPlaceholderStep(step: self, ticket: 52)
+            PaywallScreen()
         case .goShip:
             GoShipScreen()
         }
