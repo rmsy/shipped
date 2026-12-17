@@ -136,41 +136,42 @@ private struct PaywallOffer: View {
                                                          10, 2, 0, 6, 9, 3, 5, 7, 1, 3])
 
     var body: some View {
-        GeometryReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    DotField(shape: Self.grid, isInteractive: false)
-                        .frame(height: Self.grid.referenceHeight * proxy.size.width / DotLayouts.referenceWidth)
-                        .accessibilityHidden(true)
-                    Spacer(minLength: Spacing.xl)
-                    heading
-                    Spacer(minLength: Spacing.xl)
-                    PaywallFeatures()
-                    plans
-                        .padding(.top, Spacing.l)
-                    if pinsFooter {
-                        Spacer(minLength: 0)
-                    } else {
+        // The footer below the scroll view, not over it, so nothing
+        // scrolls behind the button.
+        VStack(spacing: 0) {
+            GeometryReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        DotField(shape: Self.grid, isInteractive: false)
+                            .frame(height: Self.grid.referenceHeight * proxy.size.width / DotLayouts.referenceWidth)
+                            .accessibilityHidden(true)
                         Spacer(minLength: Spacing.xl)
-                        footer
+                        heading
+                        Spacer(minLength: Spacing.xl)
+                        PaywallFeatures()
+                        plans
+                            .padding(.top, Spacing.l)
+                        if pinsFooter {
+                            Spacer(minLength: 0)
+                        } else {
+                            Spacer(minLength: Spacing.xl)
+                            footer
+                        }
                     }
+                    .foregroundStyle(surface.primaryText)
+                    .padding(.horizontal, Spacing.screen)
+                    .padding(.top, Spacing.l)
+                    .padding(.bottom, Spacing.m)
+                    .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
                 }
-                .foregroundStyle(surface.primaryText)
-                .padding(.horizontal, Spacing.screen)
-                .padding(.top, Spacing.l)
-                .padding(.bottom, Spacing.m)
-                .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
+                .scrollBounceBehavior(.basedOnSize)
             }
-            .scrollBounceBehavior(.basedOnSize)
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
             if pinsFooter {
                 footer
                     .foregroundStyle(surface.primaryText)
                     .padding(.horizontal, Spacing.screen)
                     .padding(.top, Spacing.s)
                     .padding(.bottom, Spacing.m)
-                    .background(surface.background)
             }
         }
         .haptic(.selection, trigger: model.selected)
