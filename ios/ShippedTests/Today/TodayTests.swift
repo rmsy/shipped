@@ -14,7 +14,7 @@ final class TodayStateTests: XCTestCase {
     private let zone = TimeZone(identifier: "America/Chicago") ?? .gmt
 
     func testFirstDayHasNoStreakAndNothingCounted() throws {
-        let state = TodayState(try input(.firstDay))
+        let state = TodayState(input(.firstDay))
         XCTAssertEqual(state.phase, .counting)
         XCTAssertEqual(state.count, 0)
         XCTAssertEqual(state.goal, 3)
@@ -24,7 +24,7 @@ final class TodayStateTests: XCTestCase {
     }
 
     func testThreeOfFiveFillsPartway() throws {
-        let state = TodayState(try input(.threeOfFive))
+        let state = TodayState(input(.threeOfFive))
         XCTAssertEqual(state.phase, .counting)
         XCTAssertEqual(state.count, 3)
         XCTAssertEqual(state.goal, 5)
@@ -36,7 +36,7 @@ final class TodayStateTests: XCTestCase {
     }
 
     func testGoalMetAddsTodayToTheStreak() throws {
-        let state = TodayState(try input(.goalMet))
+        let state = TodayState(input(.goalMet))
         XCTAssertTrue(state.isGoalMet)
         XCTAssertEqual(state.count, 5)
         XCTAssertEqual(state.streak, 10)
@@ -44,7 +44,7 @@ final class TodayStateTests: XCTestCase {
     }
 
     func testACountAboveTheGoalKeepsCounting() throws {
-        let state = TodayState(try input(.sevenOfFive))
+        let state = TodayState(input(.sevenOfFive))
         XCTAssertTrue(state.isGoalMet)
         XCTAssertEqual(state.count, 7)
         XCTAssertEqual(state.goal, 5)
@@ -53,14 +53,14 @@ final class TodayStateTests: XCTestCase {
     }
 
     func testDayOffSaysWhenLockingStartsAgainAndKeepsTheStreak() throws {
-        let state = TodayState(try input(.dayOff))
+        let state = TodayState(input(.dayOff))
         XCTAssertEqual(state.phase, .dayOff(back: DayKey(year: 2026, month: 12, day: 18)))
         XCTAssertEqual(state.streak, 9)
         XCTAssertNil(state.ended)
     }
 
     func testCommitsOnADayOffStillShow() throws {
-        var dayOff = try input(.dayOff)
+        var dayOff = input(.dayOff)
         dayOff.count = 2
         let state = TodayState(dayOff)
         XCTAssertEqual(state.count, 2)
@@ -80,7 +80,7 @@ final class TodayStateTests: XCTestCase {
     }
 
     func testStreakEndedShowsTheStreakAndTheBest() throws {
-        let state = TodayState(try input(.streakEnded))
+        let state = TodayState(input(.streakEnded))
         XCTAssertEqual(state.streak, 0)
         let end = try XCTUnwrap(state.ended)
         // November 9 to December 15, counting days only.
@@ -92,53 +92,51 @@ final class TodayStateTests: XCTestCase {
     }
 
     func testStreakEndedShowsOnce() throws {
-        var seen = try input(.streakEnded)
-        seen.endedSeen = DayKey(year: 2026, month: 12, day: 15)
+        let seen = input(.streakEnded) {
+            $0.syncedMarkers.streakEndedSeen = Stamped(DayKey(year: 2026, month: 12, day: 15),
+                                                       changedAt: Fixture.now(in: zone))
+        }
         XCTAssertNil(TodayState(seen).ended)
     }
 
     func testStreakEndedNamesAMissedDayInTheLastWeek() throws {
-        var later = try input(.streakEnded)
-        later.day = DayKey(year: 2026, month: 12, day: 18)
-        let end = try XCTUnwrap(TodayState(later).ended)
+        let friday = input(.streakEnded, daysLater: 1)
+        let end = try XCTUnwrap(TodayState(friday).ended)
         XCTAssertEqual(end.missed, .on(try XCTUnwrap(DayKey(year: 2026, month: 12, day: 16))))
 
-        later.day = DayKey(year: 2026, month: 12, day: 28)
+        let later = input(.streakEnded, daysLater: 11)
         XCTAssertEqual(try XCTUnwrap(TodayState(later).ended).missed, .earlier)
     }
 
     func testAnEndedStreakShorterThanTheBestSaysTheBest() throws {
         // Missed 14 days ago (an 18-day run before it) and again yesterday
         // (a 8-day run): the best is still 18.
-        let snapshot = Fixture.threeOfFive.snapshot(now: Fixture.now(in: zone), timeZone: zone)
-        var days = snapshot.days
-        let yesterday = days.count - 2
-        days[yesterday].close = DayClose(goal: 5, counted: 2, kind: .counting,
-                                         closedAt: try XCTUnwrap(days[yesterday].close?.closedAt))
-        var input = try input(.threeOfFive)
-        input.days = days
-        let end = try XCTUnwrap(TodayState(input).ended)
+        let end = try XCTUnwrap(TodayState(input(.threeOfFive) { snapshot in
+            let yesterday = snapshot.days.count - 2
+            let closedAt = snapshot.days[yesterday].close?.closedAt ?? .distantPast
+            snapshot.days[yesterday].close = DayClose(goal: 5, counted: 2, kind: .counting, closedAt: closedAt)
+        }).ended)
         XCTAssertEqual(end.length, 8)
         XCTAssertEqual(end.best, 18)
         XCTAssertFalse(end.wasTheBest)
     }
 
     func testShippingTodayCanStartAStreakOnlyOnAnUnmetCountingDay() throws {
-        XCTAssertTrue(TodayState(try input(.streakEnded)).canStartStreakToday)
-        XCTAssertFalse(TodayState(try input(.goalMet)).canStartStreakToday)
-        XCTAssertFalse(TodayState(try input(.dayOff)).canStartStreakToday)
+        XCTAssertTrue(TodayState(input(.streakEnded)).canStartStreakToday)
+        XCTAssertFalse(TodayState(input(.goalMet)).canStartStreakToday)
+        XCTAssertFalse(TodayState(input(.dayOff)).canStartStreakToday)
     }
 
     func testACountAtTheGoalBeforeItIsMetStaysBelowTheMetLevel() throws {
-        var reached = try input(.goalMet)
+        var reached = input(.goalMet)
         reached.isGoalMet = false
         let state = TodayState(reached)
         XCTAssertEqual(state.fillLevel, TodayState.highestUnmetLevel)
     }
 
     func testWithoutTodaysDayItShowsTheCountAsItStands() {
-        let state = TodayState(TodayInput(day: nil, count: nil, isGoalMet: nil, goal: 5, days: [],
-                                          countingDays: .weekdays, endedSeen: nil))
+        let state = TodayState(TodayInput(day: nil, count: nil, isGoalMet: nil, goal: 5,
+                                          countingDays: .weekdays, streaks: nil))
         XCTAssertEqual(state.phase, .counting)
         XCTAssertEqual(state.count, 0)
         XCTAssertFalse(state.isGoalMet)
@@ -161,23 +159,23 @@ final class TodayStateTests: XCTestCase {
         XCTAssertEqual(TodayState(TodayInput(model: model)).count, 4)
     }
 
-    /// The input the model would give on `fixture`, with today's count as
-    /// counting gives it for the fixtures: every commit is on the default
-    /// branch and weighs 1.
-    private func input(_ fixture: Fixture) throws -> TodayInput {
-        let snapshot = fixture.snapshot(now: Fixture.now(in: zone), timeZone: zone)
-        let today = try XCTUnwrap(snapshot.days.last)
-        let goal = snapshot.settings.goal.value
-        let count = today.commits.reduce(0) { $0 + $1.weight }
-        return TodayInput(
-            day: today.day,
-            count: count,
-            isGoalMet: count >= goal,
-            goal: goal,
-            days: snapshot.days,
-            countingDays: snapshot.settings.countingDays.value,
-            endedSeen: snapshot.syncedMarkers.streakEndedSeen.value
-        )
+    func testAnEndedSubscriptionKeepsTodayOutOfTheStreakAsYouDoes() {
+        let state = TodayState(input(.goalMet) {
+            $0.subscription = SubscriptionState(status: .expired, checkedAt: Fixture.now(in: zone))
+        })
+        XCTAssertTrue(state.isGoalMet)
+        XCTAssertEqual(state.streak, 9)
+    }
+
+    /// The input the model gives on `fixture`, after `change` edits its
+    /// data, `daysLater` days after the fixtures' Thursday.
+    private func input(_ fixture: Fixture, daysLater: Int = 0,
+                       _ change: (inout AppSnapshot) -> Void = { _ in }) -> TodayInput {
+        let now = Fixture.now(in: zone)
+        var snapshot = fixture.snapshot(now: now, timeZone: zone)
+        change(&snapshot)
+        let later = FixtureCalendar(timeZone: zone).date(daysBeforeToday: -daysLater, hour: 14)
+        return TodayInput(model: AppModel(source: FakeStore(snapshot, now: later, timeZone: zone)))
     }
 }
 
@@ -259,8 +257,8 @@ final class TodayRenderTests: XCTestCase {
     }
 
     private func state(day: DayKey, count: Int, met: Bool, phase: TodayState.Phase) -> TodayState {
-        var state = TodayState(TodayInput(day: nil, count: count, isGoalMet: met, goal: 5, days: [],
-                                          countingDays: .weekdays, endedSeen: nil))
+        var state = TodayState(TodayInput(day: nil, count: count, isGoalMet: met, goal: 5,
+                                          countingDays: .weekdays, streaks: nil))
         state.day = day
         state.phase = phase
         state.streak = 13
