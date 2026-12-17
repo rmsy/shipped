@@ -1,6 +1,6 @@
 {
   "name": "shipped",
-  "description": "Per-worktree simulators. Keeps Screen Time (Family Controls) and silent push.",
+  "description": "Per-worktree simulators. Keeps Screen Time (Family Controls), silent push, and StoreKit for the paywall's UI tests.",
   "except": ["family"],
-  "keep": ["com.apple.apsd"]
+  "keep": ["com.apple.apsd", "com.apple.storekitd"]
 }
