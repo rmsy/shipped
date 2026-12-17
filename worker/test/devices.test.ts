@@ -272,10 +272,20 @@ describe("POST /device/register", () => {
   it("keeps the device with no links when every key is refused", async () => {
     const key = await seedAccount(5550001);
     await register([key]);
-    const res = await register([newLinkKey()]);
+    const res = await register([newLinkKey()], { pushToken: NEW_TOKEN });
     expect(res.status).toBe(200);
     expect(await linksOf(DEVICE)).toEqual([]);
-    expect(await storedDevices()).toHaveLength(1);
+    // Nothing linked, so the push token isn't replaced either.
+    expect((await storedDevices()).map((d) => d.push_token)).toEqual([TOKEN]);
+  });
+
+  it("adds no device and takes no token without a good key", async () => {
+    const key = await seedAccount(5550001);
+    await register([key]);
+    const res = await register([newLinkKey()], { deviceId: OTHER_DEVICE });
+    expect(res.status).toBe(200);
+    expect((await storedDevices()).map((d) => d.device_id)).toEqual([DEVICE]);
+    expect(await linksOf(DEVICE)).toEqual([5550001]);
   });
 
   it.each([

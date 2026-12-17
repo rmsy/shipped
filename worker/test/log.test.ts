@@ -14,7 +14,7 @@ import {
 import { unixNow } from "../src/devices";
 import type { Env } from "../src/env";
 import { hashLinkKey, insertKeyStatement, newLinkKey } from "../src/link-keys";
-import { mergeRows, readLog } from "../src/log";
+import { LOG_OVERLAP_SECONDS, mergeRows, readLog } from "../src/log";
 import {
   appCheckJwksHandler,
   mockFetch,
@@ -178,7 +178,9 @@ describe("GET /log", () => {
       { id: ALICE, login: "user5550001", state: "active" },
     ]);
     expect(body.v).toBe(1);
-    expect(Math.abs(body.asOf - now())).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(body.asOf - (now() - LOG_OVERLAP_SECONDS)),
+    ).toBeLessThanOrEqual(1);
   });
 
   it("answers only the last 7 days, counting a late landing", async () => {
@@ -238,8 +240,24 @@ describe("GET /log", () => {
       "000000000002",
     ]);
 
-    const next = await logOf(alice, `?since=${body.asOf + 1}`);
+    const next = await logOf(alice, `?since=${n + 1}`);
     expect(next.commits).toEqual([]);
+  });
+
+  it("answers an asOf that overlaps rows committed late", async () => {
+    const alice = await seedAccount(ALICE);
+    const first = await logOf(alice);
+    expect(first.commits).toEqual([]);
+    // Stamped by its writer just before that answer, but committed after it.
+    const n = now();
+    await seedLog({
+      account: ALICE,
+      id: "000000000009",
+      receivedAt: n - 10,
+      writtenAt: n - 2,
+    });
+    const next = await logOf(alice, `?since=${first.asOf}`);
+    expect(next.commits.map((c) => c.id)).toEqual(["000000000009"]);
   });
 
   it("merges one commit for two of the caller's accounts", async () => {
