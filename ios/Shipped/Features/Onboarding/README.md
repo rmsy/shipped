@@ -19,6 +19,12 @@ its view, and a step ticket replaces its placeholder line there. A step's view:
 
 The flow draws Back, the progress and the background; steps draw the rest,
 dot field included. Back shows on every step but the first and Go ship.
+The status bar is dark on the orange, in dark mode too: SwiftUI sets it only
+through the window's appearance, so on an orange step the window is asked
+for light and the flow puts the system's own appearance back for its views
+(`OnboardingStatusBar.swift`). What UIKit draws from the window's appearance
+instead (alerts, system sheets, the keyboard) can come up light on those
+steps; #296 sets the status bar without that.
 Finishing the paywall saves `.setupFinished`, so the lock can start and the
 next open goes to Today; the flow stays on Go ship until a tab is picked.
 On fixture data the progress is kept apart and starts over on each launch,
