@@ -20,6 +20,15 @@ public enum Ingest {
         set { configuredClient.withLock { $0 = newValue } }
     }
 
+    /// Tells the Worker this device's state if it changed since the Worker
+    /// last accepted it: for a change that isn't an arrival, such as a new
+    /// goal, day end or days off. Quiet, and one report at a time with the
+    /// arrivals' own: a failure is sent again at the next arrival. Does
+    /// nothing until `client` is set.
+    public static func reportState(store: SharedStore) async {
+        await DeviceStateReport.sendIfChanged(store: store)
+    }
+
     /// Opens the store, with the widget reload installed (#126), so a
     /// commit that counts reaches the widgets from whichever process took
     /// it in.

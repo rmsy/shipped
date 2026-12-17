@@ -99,8 +99,9 @@ bundle exec fastlane beta   # TestFlight
   write that only ever adds, so a catch-up never re-locks what a push unlocked. The
   catch-up runs on open and foreground, from background refresh and when a push
   says commits were left out, and decides the lock when it added something. Each
-  arrival then tells the Worker the device's state if it changed. The app sets
-  `Ingest.client` at launch; a process without one never calls the Worker. See
+  arrival, and each settings save in the app, then tells the Worker the device's
+  state if it changed. The app sets `Ingest.client` at launch; a process without
+  one never calls the Worker. See
   `ios/Shared/Ingest/README.md`.
 - **Counting** (`ios/Shared/Counting/`, #95) is pure: callers pass the time zone and
   settings, and nothing there reads a clock or the store. A commit is filed into the

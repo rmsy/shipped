@@ -75,6 +75,29 @@ final class DeviceStateReportTests: IngestTestCase {
         XCTAssertEqual(sent.states.last?.commitsLeft, 1)
     }
 
+    func testSetsGoalMetWhenALoweredGoalIsMet() async throws {
+        try add([wire(1, at: "2026-12-16T15:00:00Z")], at: "2026-12-16T15:00:05Z")
+        try await report(at: "2026-12-16T15:00:05Z")
+        try store.update(.settings) { $0.goal = Counting.stamped(1) }
+        try await report(at: "2026-12-16T15:10:00Z")
+
+        XCTAssertNil(sent.states.first?.goalMetUntil)
+        XCTAssertEqual(sent.states.first?.commitsLeft, 1)
+        XCTAssertEqual(sent.states.last?.goalMetUntil, try Counting.time("2026-12-17T10:00:00Z"))
+        XCTAssertEqual(sent.states.last?.commitsLeft, 0)
+    }
+
+    func testMovesGoalMetUntilWithTheDayEnd() async throws {
+        try add([wire(1, at: "2026-12-16T15:00:00Z"), wire(2, at: "2026-12-16T15:01:00Z")], at: "2026-12-16T15:01:05Z")
+        try await report(at: "2026-12-16T15:01:05Z")
+        let sixAM = try XCTUnwrap(DayEnd(minutesAfterMidnight: 6 * 60))
+        try store.update(.settings) { $0.dayEnd = Counting.stamped(sixAM) }
+        try await report(at: "2026-12-16T15:10:00Z")
+
+        XCTAssertEqual(sent.states.map(\.goalMetUntil),
+                       [try Counting.time("2026-12-17T10:00:00Z"), try Counting.time("2026-12-17T12:00:00Z")])
+    }
+
     func testPushModeFollowsTheChoiceThisDevicesSwitchAndIOS() async throws {
         try store.update(.settings) { $0.notifications = Counting.stamped(.bigMoments) }
         try await report(at: "2026-12-16T15:00:00Z")

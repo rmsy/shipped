@@ -11,13 +11,18 @@ final class StoreSource: AppDataSource {
 
     private let defaults: UserDefaults
     private let open: () throws -> SharedStore
+    private let reportState: @Sendable (SharedStore) async -> Void
     private var opened: SharedStore?
     /// The last snapshot loaded: what screens base their changes on.
     private var loaded: AppSnapshot?
 
-    init(defaults: UserDefaults = .standard, open: @escaping () throws -> SharedStore = { try SharedStore.open() }) {
+    /// `reportState` tells the Worker the device's state after a settings
+    /// change; tests pass their own.
+    init(defaults: UserDefaults = .standard, open: @escaping () throws -> SharedStore = { try SharedStore.open() },
+         reportState: @escaping @Sendable (SharedStore) async -> Void = { await Ingest.reportState(store: $0) }) {
         self.defaults = defaults
         self.open = open
+        self.reportState = reportState
     }
 
     var now: Date { Date() }
@@ -85,7 +90,15 @@ final class StoreSource: AppDataSource {
             }
         }
         // A change to settings, picks or the pass can lock or unlock now.
-        _ = try? LockEnforcer.run(.settingsChanged, store: store())
+        guard let store = try? self.store() else { return }
+        _ = try? LockEnforcer.run(.settingsChanged, store: store)
+        // A new goal, day end or days off can meet today's goal or undo
+        // it, which the Worker should know before the next commit arrives.
+        // It sends only what changed.
+        if case .settings = change {
+            let reportState = reportState
+            Task { await reportState(store) }
+        }
     }
 
     /// Something else changed what a screen meant to save.
