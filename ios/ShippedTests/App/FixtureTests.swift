@@ -17,6 +17,18 @@ final class FixtureTests: XCTestCase {
         }
     }
 
+    func testEachDayIsTheDateOfItsTimes() {
+        for zone in zones {
+            let days = FixtureCalendar(timeZone: zone)
+            for back in -2..<400 {
+                for hour in [0, 12, 23] {
+                    XCTAssertEqual(DayKey(containing: days.date(daysBeforeToday: back, hour: hour), in: zone),
+                                   days.day(daysBeforeToday: back), "\(zone.identifier) \(back) \(hour)")
+                }
+            }
+        }
+    }
+
     func testDaysAreInOrderWithUniqueCommits() {
         for zone in zones {
             for fixture in Fixture.allCases {

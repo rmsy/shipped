@@ -108,8 +108,9 @@ bundle exec fastlane beta   # TestFlight
   `DayProgress` counts it on one of them by its repo's branch rule. An ended day
   answers from its `close`, so later setting changes never rewrite it.
   Whole-day arithmetic on `DayKey` (the day before or after, days between, the
-  weekday, the start of a week) lives in `DayMath.swift` (#156); use it rather
-  than a `Calendar`.
+  weekday, the start of a week) lives in `DayMath.swift` (#156), and turning a
+  `DayKey` into a `Date` and back (`noon(in:)`, `DayKey(containing:in:)`) in
+  `DayBoundary.swift` (#252); use them rather than a `Calendar`.
 - **Wave 0 left stubs.** The 0.1 counting pipeline (`Reconciler`, `EventApplier`,
   `GoalEvaluator` and the rest) is gone (#86). Every shared module has a stub at its
   final path that throws `NotImplemented` naming its ticket (#94 to #105), so until

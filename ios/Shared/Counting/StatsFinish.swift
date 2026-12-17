@@ -72,14 +72,7 @@ extension Stats {
     /// `day`, in `timeZone`. A time after midnight but before the day ended
     /// is past 1440, so 1:30 AM the next morning is 1530.
     static func minutesIntoDay(of time: Date, on day: DayKey, timeZone: TimeZone) -> Int? {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: time)
-        guard let year = parts.year, let month = parts.month, let date = parts.day,
-              let hour = parts.hour, let minute = parts.minute,
-              let local = DayKey(year: year, month: month, day: date) else {
-            return nil
-        }
-        return day.days(to: local) * 24 * 60 + hour * 60 + minute
+        guard let clock = DayBoundary.clock(at: time, in: timeZone) else { return nil }
+        return (clock.dayNumber - day.dayNumber) * 24 * 60 + Int(clock.seconds / 60)
     }
 }

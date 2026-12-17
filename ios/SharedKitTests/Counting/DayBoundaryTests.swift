@@ -13,6 +13,12 @@ final class DayBoundaryTests: XCTestCase {
         XCTAssertEqual(interval.day.rawValue, expected, iso, file: file, line: line)
     }
 
+    private func assertDate(_ iso: String, is expected: String, in zone: TimeZone,
+                            file: StaticString = #filePath, line: UInt = #line) throws {
+        let date = DayKey(containing: try Counting.time(iso), in: zone)
+        XCTAssertEqual(date?.rawValue, expected, iso, file: file, line: line)
+    }
+
     private func interval(_ day: String, dayEnd: DayEnd = .fourAM, in zone: TimeZone) throws -> DayInterval {
         try DayBoundary.interval(of: try Counting.day(day), dayEnd: dayEnd, timeZone: zone)
     }
@@ -176,8 +182,60 @@ final class DayBoundaryTests: XCTestCase {
         XCTAssertEqual(try Counting.day("2011-12-31").noon(in: apia), try Counting.time("2011-12-30T22:00:00Z"))
     }
 
+    // MARK: The date a time falls on
+
+    func testTheDateIsTheClocksNotTheDayEnds() throws {
+        let chicago = try Counting.chicago()
+        // 11:59:59 PM on December 15 and midnight on December 16, CST.
+        try assertDate("2026-12-16T05:59:59Z", is: "2026-12-15", in: chicago)
+        try assertDate("2026-12-16T06:00:00Z", is: "2026-12-16", in: chicago)
+        // 3:59 AM: already the 16th, though Shipped's day is still the 15th.
+        try assertDate("2026-12-16T09:59:00Z", is: "2026-12-16", in: chicago)
+        try assertDay("2026-12-16T09:59:00Z", is: "2026-12-15", in: chicago)
+    }
+
+    func testTheSameMomentIsAnotherDateInAnotherZone() throws {
+        // 2 PM in Chicago on December 16.
+        let moment = "2026-12-16T20:00:00Z"
+        try assertDate(moment, is: "2026-12-16", in: try Counting.chicago())
+        try assertDate(moment, is: "2026-12-17", in: try Counting.zone("Asia/Tokyo"))
+        try assertDate(moment, is: "2026-12-17", in: try Counting.zone("Pacific/Kiritimati"))
+        try assertDate(moment, is: "2026-12-16", in: try Counting.zone("Pacific/Pago_Pago"))
+        // Kolkata is half an hour off the hour: 11:59:59 PM, then midnight.
+        let kolkata = try Counting.zone("Asia/Kolkata")
+        try assertDate("2026-12-16T18:29:59Z", is: "2026-12-16", in: kolkata)
+        try assertDate("2026-12-16T18:30:00Z", is: "2026-12-17", in: kolkata)
+    }
+
+    func testADateWhoseMidnightIsSkippedStartsAtTheJump() throws {
+        // São Paulo jumped from midnight to 1:00 AM on November 4, 2018.
+        let saoPaulo = try Counting.zone("America/Sao_Paulo")
+        try assertDate("2018-11-04T02:59:59Z", is: "2018-11-03", in: saoPaulo)
+        try assertDate("2018-11-04T03:00:00Z", is: "2018-11-04", in: saoPaulo)
+    }
+
+    func testADateTheZoneSkipsIsNeverTheAnswer() throws {
+        // Samoa went from the end of December 29, 2011 straight to
+        // December 31.
+        let apia = try Counting.zone("Pacific/Apia")
+        try assertDate("2011-12-30T09:59:59Z", is: "2011-12-29", in: apia)
+        try assertDate("2011-12-30T10:00:00Z", is: "2011-12-31", in: apia)
+    }
+
+    func testTheDateOutsideTheCalendarIsNil() throws {
+        let utc = try Counting.zone("UTC")
+        let firstMidnight = -719_162.0 * 86_400
+        XCTAssertEqual(DayKey(containing: Date(timeIntervalSince1970: firstMidnight), in: utc),
+                       try Counting.day("0001-01-01"))
+        XCTAssertNil(DayKey(containing: Date(timeIntervalSince1970: firstMidnight - 1), in: utc))
+        for seconds in [1e12, 1e300, -1e300, .infinity, .nan] {
+            XCTAssertNil(DayKey(containing: Date(timeIntervalSince1970: seconds), in: utc))
+        }
+    }
+
     /// Across a year, in zones with odd offsets and changes at midnight,
-    /// noon formats as 12:00 on the day's own date.
+    /// noon formats as 12:00 on the day's own date, and is on that date
+    /// again when turned back into one.
     func testNoonShowsTheDaysDateInEveryZone() throws {
         let zones = ["America/Chicago", "Europe/London", "Australia/Lord_Howe", "America/Santiago",
                      "America/Sao_Paulo", "Asia/Kolkata", "Pacific/Chatham", "Pacific/Kiritimati", "UTC"]
@@ -192,6 +250,7 @@ final class DayBoundaryTests: XCTestCase {
                 let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: day.noon(in: zone))
                 XCTAssertEqual([parts.year, parts.month, parts.day, parts.hour, parts.minute],
                                [day.year, day.month, day.day, 12, 0], "\(identifier) \(day)")
+                XCTAssertEqual(DayKey(containing: day.noon(in: zone), in: zone), day, "\(identifier) \(day)")
                 day = try XCTUnwrap(day.adding(days: 1))
             }
         }

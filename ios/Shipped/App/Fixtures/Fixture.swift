@@ -80,19 +80,16 @@ struct FixtureCalendar {
     }
 
     func date(daysBeforeToday: Int, hour: Int, minute: Int = 0) -> Date {
-        let thursday = DateComponents(year: 2026, month: 12, day: 17, hour: hour, minute: minute)
-        guard let base = calendar.date(from: thursday),
-              let date = calendar.date(byAdding: .day, value: -daysBeforeToday, to: base) else {
+        let key = day(daysBeforeToday: daysBeforeToday)
+        let parts = DateComponents(year: key.year, month: key.month, day: key.day, hour: hour, minute: minute)
+        guard let date = calendar.date(from: parts) else {
             preconditionFailure("A fixture date is out of range")
         }
         return date
     }
 
     func day(daysBeforeToday: Int) -> DayKey {
-        let date = date(daysBeforeToday: daysBeforeToday, hour: 12)
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
-        guard let year = parts.year, let month = parts.month, let day = parts.day,
-              let key = DayKey(year: year, month: month, day: day) else {
+        guard let key = DayKey(year: 2026, month: 12, day: 17)?.adding(days: -daysBeforeToday) else {
             preconditionFailure("A fixture day is out of range")
         }
         return key
