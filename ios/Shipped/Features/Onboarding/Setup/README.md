@@ -33,7 +33,9 @@ Paths are from `ios/`. Built in #111, from the boards Onboard09 to Onboard11.
 
 The three share one frame, `SetupScaffold` (headline, content, buttons
 kept in view); steps 9 and 10 add the dots and a line under them with
-`SetupPage`. `NotificationStepRules` and `PreviewNotice.notices` hold what
+`SetupPage`. At accessibility text sizes the dots go, the notification
+previews stack their parts, and the choices put their mark above the words,
+so the words have the width and none breaks. `NotificationStepRules` and `PreviewNotice.notices` hold what
 step 11 shows, tested in `ShippedTests/Onboarding/SetupStepTests.swift`.
 
 ## Using the steps outside the flow

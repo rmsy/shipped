@@ -52,21 +52,28 @@ struct SetupPage<Buttons: View>: View {
     @ViewBuilder let buttons: Buttons
 
     @Environment(\.onboardingSurface) private var surface
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// The dots at the prototype's size on its 390-point phone fill their
     /// 300-point box at most this tall.
     private static var artHeight: CGFloat { 300 }
-    /// Shortest they get, on a short screen or at large text sizes.
+    /// Shortest they get, on a short screen or at large text sizes (below
+    /// the accessibility sizes, where they don't show).
     private static var smallestArt: CGFloat { 120 }
 
     var body: some View {
         SetupScaffold(title: title) { size in
             Spacer(minLength: Spacing.l)
-            DotField(shape: shape, label: artLabel)
-                .foregroundStyle(surface.primaryText)
-                .frame(maxWidth: .infinity)
-                .frame(height: artHeight(in: size))
-            Spacer(minLength: Spacing.l)
+            // At accessibility text sizes the words need the room, and the
+            // dots, which take a finger, would catch the swipe that scrolls
+            // to the line under them.
+            if !dynamicTypeSize.isAccessibilitySize {
+                DotField(shape: shape, label: artLabel)
+                    .foregroundStyle(surface.primaryText)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: artHeight(in: size))
+                Spacer(minLength: Spacing.l)
+            }
             info
                 .shippedFont(.lede)
                 .foregroundStyle(surface.secondaryText)

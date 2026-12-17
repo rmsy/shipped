@@ -96,21 +96,42 @@ private struct ChoiceRow: View {
     let title: Text
     let isSelected: Bool
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
-        HStack(spacing: Spacing.m) {
-            title
-                .shippedFont(.title3)
-                .foregroundStyle(.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                .shippedFont(.title3)
-                .foregroundStyle(isSelected ? Color.textPrimary : Color.textSecondary)
-                .accessibilityHidden(true)
+        Group {
+            // At accessibility sizes the mark goes above the words, which
+            // then have the row's full width and keep their words whole.
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    mark
+                    label
+                }
+            } else {
+                HStack(spacing: Spacing.m) {
+                    label
+                    Spacer(minLength: 0)
+                    mark
+                }
+            }
         }
         .padding(.vertical, Spacing.m)
         .frame(maxWidth: .infinity, minHeight: Size.minimumHitTarget, alignment: .leading)
         .contentShape(Rectangle())
+    }
+
+    private var label: some View {
+        title
+            .shippedFont(.title3)
+            .foregroundStyle(.textPrimary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var mark: some View {
+        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+            .shippedFont(.title3)
+            .foregroundStyle(isSelected ? Color.textPrimary : Color.textSecondary)
+            .accessibilityHidden(true)
     }
 }
 
