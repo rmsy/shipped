@@ -101,7 +101,7 @@ final class StoreSource: AppDataSource {
     func refresh() async {
         // Quiet when they fail: background refresh and the shield's button
         // try again.
-        try? await CatchUp.run()
+        _ = try? await CatchUp.run()
         _ = try? LockEnforcer.run(.appOpen, store: store())
     }
 

@@ -26,7 +26,7 @@ final class ShieldActionExtension: ShieldActionDelegate {
 
     private func perform(completion: @escaping (ShieldActionResponse) -> Void) {
         Task {
-            try? await CatchUp.run()
+            _ = try? await CatchUp.run()
             let outcome = try? LockEnforcer.run(.shieldButton)
             completion(outcome.map { $0.isLocked ? .defer : .close } ?? .defer)
         }
