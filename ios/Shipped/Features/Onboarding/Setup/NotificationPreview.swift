@@ -20,7 +20,7 @@ struct PreviewNotice: Equatable, Identifiable {
     var id: String { "\(kind)" }
 
     /// When it came, as a notification says it: "now", "1 hr. ago",
-    /// "Yesterday", in the user's language.
+    /// "yesterday", in the user's language.
     @MainActor var ageText: String {
         Self.ageFormatter.localizedString(fromTimeInterval: -age)
     }
@@ -29,7 +29,7 @@ struct PreviewNotice: Equatable, Identifiable {
         let formatter = RelativeDateTimeFormatter()
         formatter.dateTimeStyle = .named
         formatter.unitsStyle = .abbreviated
-        formatter.formattingContext = .beginningOfSentence
+        formatter.formattingContext = .standalone
         return formatter
     }()
 
@@ -101,25 +101,32 @@ private struct NoticeCard: View {
     let notice: PreviewNotice
     let goal: Int
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-        HStack(alignment: .center, spacing: Spacing.s) {
-            AppIconTile()
-            VStack(alignment: .leading, spacing: Spacing.xxs) {
-                HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
-                    Text("Shipped", tableName: "OnboardingSetup",
-                         comment: "Notifications step, in the preview: the app's name on each notification, as iOS shows it.")
-                        .shippedFont(.detail)
-                        .foregroundStyle(.textPrimary)
-                    Spacer(minLength: 0)
-                    Text(verbatim: notice.ageText)
-                        .shippedFont(.message)
-                        .foregroundStyle(.textSecondary)
+        Group {
+            // At accessibility sizes each part takes the card's full width,
+            // so no word has to break.
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    AppIconTile()
+                    name
+                    age
+                    text
                 }
-                message
-                    .shippedFont(.message)
-                    .foregroundStyle(.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                HStack(alignment: .center, spacing: Spacing.s) {
+                    AppIconTile()
+                    VStack(alignment: .leading, spacing: Spacing.xxs) {
+                        HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
+                            name
+                            Spacer(minLength: 0)
+                            age
+                        }
+                        text
+                    }
+                }
             }
         }
         .padding(.vertical, Spacing.s)
@@ -128,6 +135,28 @@ private struct NoticeCard: View {
         .background(.surface, in: shape)
         .increasedContrastEdge(shape)
         .accessibilityElement(children: .combine)
+    }
+
+    private var name: some View {
+        Text("Shipped", tableName: "OnboardingSetup",
+             comment: "Notifications step, in the preview: the app's name on each notification, as iOS shows it.")
+            .shippedFont(.detail)
+            .foregroundStyle(.textPrimary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var age: some View {
+        Text(verbatim: notice.ageText)
+            .shippedFont(.message)
+            .foregroundStyle(.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var text: some View {
+        message
+            .shippedFont(.message)
+            .foregroundStyle(.textPrimary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var message: Text {
@@ -151,9 +180,13 @@ private struct NoticeCard: View {
 /// the Icon Composer icon with `UIImage(named:)` stopped the scene render
 /// tests with "Need an imageRef".
 private struct AppIconTile: View {
-    @ScaledMetric(relativeTo: .callout) private var side: CGFloat = 36
+    @ScaledMetric(relativeTo: .callout) private var scaledSide: CGFloat = 36
+    /// It grows with the text, to this at most: at the largest sizes it
+    /// would otherwise crowd the words out.
+    private static let largestSide: CGFloat = 56
 
     var body: some View {
+        let side = min(scaledSide, Self.largestSide)
         let scale = side / GridMark.tileSide
         RoundedRectangle(cornerRadius: GridMark.tileCornerRadius * scale, style: .continuous)
             .fill(.brand)
