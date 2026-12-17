@@ -156,6 +156,8 @@ Each part documents itself in a `README.md` in its own folder.
 - [Recap](Shipped/Features/Recap/README.md): when the recap plays, and the
   pages after the goal.
 - [Today](Shipped/Features/Today/README.md): cards on Today.
+- [Settings](Shipped/Features/Settings/README.md): its pages, how a change
+  is saved, and the warning before one that locks apps again.
 - [Lines on Today](Shipped/Features/Motivation/README.md): the picker, its
   lines and quotes, and which are approved.
 - [Lock](Shared/Lock/README.md): the lock decision, closing missed days,
