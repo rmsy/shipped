@@ -34,8 +34,10 @@ struct PracticePage<Footer: View, Action: View>: View {
                     DotField(shape: shape, tint: tint ?? surface.primaryText, ripple: ripple)
                         .frame(maxWidth: .infinity)
                         .frame(height: fieldHeight(in: proxy.size))
-                        // The headline and the count say what the dots show.
-                        .accessibilityHidden(true)
+                        // The headline and the count say what a silhouette
+                        // shows. A number in dots stays readable ("2"), since
+                        // the audit reads it as text on screen.
+                        .accessibilityHidden(!shape.isNumber)
                     Spacer(minLength: Spacing.xl)
                     footer
                     if !pinned {
@@ -142,5 +144,12 @@ struct PracticeButton: View {
         Button(action: action) { title }
             .buttonStyle(style ?? surface.buttonStyle)
             .accessibilityIdentifier(identifier)
+    }
+}
+
+private extension DotShape {
+    var isNumber: Bool {
+        if case .number = self { return true }
+        return false
     }
 }
