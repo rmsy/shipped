@@ -4,22 +4,27 @@
  *   POST   /accounts/connect      — link a GitHub account; returns a link key
  *   POST   /accounts/:id/refresh  — update its username, installations, emails
  *   DELETE /accounts/:id          — remove it, its keys, links and log rows
+ *   POST   /device/register       — link a device to accounts by link key
+ *   DELETE /device/:pushToken     — remove a device and its links
+ *   PUT    /device/state          — the device's push mode and goal state
+ *   GET    /log                   — the accounts' last 7 days of commits
  *   POST   /oauth/exchange        — GitHub OAuth code → tokens (adds the secret)
  *   POST   /oauth/refresh         — GitHub OAuth token refresh
  *   POST   /github/webhook        — HMAC-verified; acked, nothing sent yet
  *
- * `/accounts/*` and `/oauth/*` require a Firebase App Check token.
+ * Every route but the webhook requires a Firebase App Check token.
  *
- * v1's schema (#89) replaced 0.1's `devices` table, so 0.1's device routes
- * and its webhook fan-out are gone: device registration and the log come
- * back in #90, counting and sending pushes in #91.
+ * v1's schema (#89) replaced 0.1's `devices` table, so 0.1's webhook fan-out
+ * is gone: counting and sending pushes come back in #91.
  */
 
 import { Hono } from "hono";
 
 import { accounts } from "./accounts";
+import { devices } from "./devices";
 import type { Env } from "./env";
 import { verifyWebhookSignature } from "./github";
+import { log } from "./log";
 import { handleExchange, handleRefresh } from "./oauth";
 import { requireAppCheck } from "./app-check";
 
@@ -30,8 +35,9 @@ interface HonoEnv {
 
 const app = new Hono<HonoEnv>();
 
-// The OAuth routes must carry a valid Firebase App Check JWT (`/accounts/*`
-// checks its own, answering in the contract's error body). The GitHub
+// The OAuth routes must carry a valid Firebase App Check JWT (`/accounts`,
+// `/device` and `/log` check their own, answering in the contract's error
+// body). The GitHub
 // webhook is HMAC-signed by GitHub itself and intentionally excluded.
 app.use("/oauth/*", requireAppCheck);
 
@@ -47,6 +53,11 @@ app.onError((err, c) => {
 // /accounts/* --------------------------------------------------------------
 
 app.route("/accounts", accounts);
+
+// /device/*, /log ------------------------------------------------------------
+
+app.route("/device", devices);
+app.route("/log", log);
 
 // POST /oauth/exchange, POST /oauth/refresh --------------------------------
 

@@ -1,25 +1,51 @@
 /**
- * APNs silent-push module. Token-based auth using the team's .p8 ES256 key.
+ * APNs: sending a silent push to a device, and what Apple's answer does to
+ * the device's row. Token-based auth with the team's .p8 ES256 key.
  *
- * We cache the signed JWT for ~50 minutes (APNs accepts up to 60). The
- * payload/headers for silent pushes are documented in the plan — the caller
- * passes the pre-built `payload`; we add transport headers and POST.
+ * Each device's pushes go to the host of the environment it registered with
+ * (#90): `production` for TestFlight and App Store builds, `sandbox` for
+ * builds from Xcode. A token is valid on exactly one of them, and the other
+ * answers it with `BadDeviceToken`, so that answer alone never removes a
+ * device: the push is tried once on the other host first (see
+ * `pushToDevice`).
+ *
+ * We cache the signed JWT for ~50 minutes (APNs accepts up to 60).
  */
 
+import {
+  PUSH_PAYLOAD_KEY,
+  type PushEnvironment,
+  type PushPayload,
+} from "./contract";
+import { moveDevice, removeDeadDevice } from "./devices";
 import type { Env } from "./env";
+
+/** Apple's host for each push environment. */
+export const APNS_HOSTS: Readonly<Record<PushEnvironment, string>> = {
+  production: "https://api.push.apple.com",
+  sandbox: "https://api.sandbox.push.apple.com",
+};
 
 export interface ApnsSendInput {
   readonly deviceToken: string;
+  readonly environment: PushEnvironment;
   readonly payload: Record<string, unknown>;
-  readonly collapseId: string;
+  /** Apple keeps only the newest push with the same collapse ID. */
+  readonly collapseId?: string;
   readonly env: Env;
 }
 
 export interface ApnsSendResult {
   readonly ok: boolean;
+  /** Apple's HTTP status, or 0 when the request never got an answer. */
   readonly status: number;
+  /** Apple's `reason`, such as `BadDeviceToken`. */
   readonly reason?: string;
-  readonly permanent: boolean;
+  /**
+   * With 410: when Apple last confirmed the token was no longer valid, in
+   * Unix milliseconds.
+   */
+  readonly timestamp?: number;
 }
 
 // Cache lives at module scope — Workers isolates share this across requests
@@ -141,80 +167,197 @@ export async function getApnsJwt(env: Env): Promise<string> {
   return cachedJwt.token;
 }
 
-/** Parse APNs error body ({"reason":"..."}) without throwing. */
-function parseApnsReason(body: string): string | undefined {
+/** Apple's error body (`{"reason": "...", "timestamp": ...}`), never throwing. */
+function parseApnsError(body: string): { reason?: string; timestamp?: number } {
   try {
     const parsed: unknown = JSON.parse(body);
-    if (
-      typeof parsed === "object" &&
-      parsed !== null &&
-      "reason" in parsed &&
-      typeof (parsed as { reason: unknown }).reason === "string"
-    ) {
-      return (parsed as { reason: string }).reason;
-    }
+    if (typeof parsed !== "object" || parsed === null) return {};
+    const { reason, timestamp } = parsed as Record<string, unknown>;
+    return {
+      ...(typeof reason === "string" ? { reason } : {}),
+      ...(typeof timestamp === "number" ? { timestamp } : {}),
+    };
   } catch {
-    /* non-JSON body — leave reason undefined */
+    return {};
   }
-  return undefined;
 }
 
-const PERMANENT_REASONS = new Set([
-  "Unregistered",
-  "BadDeviceToken",
-  "DeviceTokenNotForTopic",
+/** Reasons that mean our JWT was refused, so a fresh one is minted next. */
+const PROVIDER_TOKEN_REASONS = new Set([
+  "ExpiredProviderToken",
+  "InvalidProviderToken",
 ]);
 
 /**
- * Send one silent push to one device. Caller constructs the complete
- * payload object (so push / pr / issue shapes live with the event packer,
- * not here). Returns `permanent: true` when the device token is dead and
- * the caller should delete the row.
+ * Sends one silent push to one host, the environment's. Changes nothing in
+ * the database: `pushToDevice` decides what the answer means for the device.
+ * A request that gets no answer is reported as status 0.
  */
 export async function sendSilentPush(
   input: ApnsSendInput,
 ): Promise<ApnsSendResult> {
-  const { deviceToken, payload, collapseId, env } = input;
-  const host = env.APNS_HOST ?? "https://api.push.apple.com";
+  const { deviceToken, environment, payload, collapseId, env } = input;
   const jwt = await getApnsJwt(env);
-  const url = `${host}/3/device/${deviceToken}`;
+  const url = `${APNS_HOSTS[environment]}/3/device/${deviceToken}`;
 
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      authorization: `bearer ${jwt}`,
-      "apns-push-type": "background",
-      "apns-priority": "5",
-      "apns-topic": env.APNS_BUNDLE_ID,
-      "apns-collapse-id": collapseId,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify(payload),
-  });
-
-  if (res.ok) {
-    return { ok: true, status: res.status, permanent: false };
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: {
+        authorization: `bearer ${jwt}`,
+        "apns-push-type": "background",
+        "apns-priority": "5",
+        "apns-topic": env.APNS_BUNDLE_ID,
+        ...(collapseId !== undefined ? { "apns-collapse-id": collapseId } : {}),
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch (err) {
+    console.warn("apns: no answer", err);
+    return { ok: false, status: 0 };
   }
 
-  const bodyText = await res.text();
-  const reason = parseApnsReason(bodyText);
-  const permanent =
-    res.status === 410 ||
-    (reason !== undefined && PERMANENT_REASONS.has(reason));
-  return {
-    ok: false,
-    status: res.status,
-    ...(reason !== undefined ? { reason } : {}),
-    permanent,
-  };
+  if (res.ok) return { ok: true, status: res.status };
+
+  const error = parseApnsError(await res.text());
+  if (error.reason !== undefined && PROVIDER_TOKEN_REASONS.has(error.reason)) {
+    cachedJwt = null;
+  }
+  return { ok: false, status: res.status, ...error };
 }
 
-/** Build the full APS payload for a silent push. */
+/** The full notification for a silent push: `aps` and the contract's payload. */
 export function buildSilentPushPayload(
-  descriptor: Record<string, unknown>,
+  payload: PushPayload,
 ): Record<string, unknown> {
   return {
     aps: { "content-available": 1 },
-    ev: descriptor,
+    [PUSH_PAYLOAD_KEY]: payload,
   };
+}
+
+// ---------------------------------------------------------------------------
+// What an answer does to the device
+// ---------------------------------------------------------------------------
+
+/** The device a push is for, as its row holds it. */
+export interface PushTarget {
+  readonly deviceId: string;
+  readonly pushToken: string;
+  readonly environment: PushEnvironment;
+}
+
+export type PushOutcome =
+  /** Apple took the push, on `environment`'s host. */
+  | { readonly kind: "sent"; readonly environment: PushEnvironment }
+  /** The token is dead: the device and its links were removed. */
+  | { readonly kind: "removed"; readonly reason: string }
+  /** Not delivered; the device is kept. */
+  | {
+      readonly kind: "failed";
+      readonly status: number;
+      readonly reason?: string;
+    };
+
+const OTHER: Readonly<Record<PushEnvironment, PushEnvironment>> = {
+  production: "sandbox",
+  sandbox: "production",
+};
+
+function isBadToken(r: ApnsSendResult): boolean {
+  return r.status === 400 && r.reason === "BadDeviceToken";
+}
+
+/** Apple's "this token is no longer valid": 410, whatever the reason. */
+function isUnregistered(r: ApnsSendResult): boolean {
+  return r.status === 410;
+}
+
+/**
+ * Sends a silent push to a device and applies Apple's answer to its row:
+ *
+ * - Taken: nothing changes.
+ * - 410 (`Unregistered`, `ExpiredToken`): the token is dead, so the device
+ *   and its links are removed, unless it registered again after the time
+ *   Apple gave.
+ * - `BadDeviceToken`: the token may belong to the other environment, so the
+ *   push is tried once on the other host. If that host takes it, the device
+ *   registered with the wrong environment: it is kept, and moved to the one
+ *   that worked. If that host says the token is bad or dead too, the device
+ *   is removed. Any other answer keeps it.
+ * - Anything else (Apple or our credentials failing, `DeviceTokenNotForTopic`,
+ *   which means our bundle ID is wrong, not the device's token): kept.
+ *
+ * Each change applies only while the row still holds the token that was
+ * pushed to, so a device that registered a new token meanwhile is untouched.
+ */
+export async function pushToDevice(
+  env: Env,
+  target: PushTarget,
+  payload: Record<string, unknown>,
+  collapseId?: string,
+): Promise<PushOutcome> {
+  const send = (environment: PushEnvironment) =>
+    sendSilentPush({
+      deviceToken: target.pushToken,
+      environment,
+      payload,
+      env,
+      ...(collapseId !== undefined ? { collapseId } : {}),
+    });
+
+  const first = await send(target.environment);
+  if (first.ok) return { kind: "sent", environment: target.environment };
+
+  if (isUnregistered(first)) {
+    await removeDevice(env.DB, target, first.timestamp);
+    return { kind: "removed", reason: first.reason ?? "Unregistered" };
+  }
+
+  if (!isBadToken(first)) return failed(first);
+
+  const other = OTHER[target.environment];
+  const second = await send(other);
+  if (second.ok) {
+    console.warn(
+      `apns: device registered as ${target.environment} but is ${other}`,
+    );
+    await moveDevice(env.DB, target.deviceId, target.pushToken, other);
+    return { kind: "sent", environment: other };
+  }
+  if (isBadToken(second) || isUnregistered(second)) {
+    await removeDevice(env.DB, target, second.timestamp);
+    return { kind: "removed", reason: second.reason ?? "BadDeviceToken" };
+  }
+  return failed(first);
+}
+
+function failed(r: ApnsSendResult): PushOutcome {
+  return {
+    kind: "failed",
+    status: r.status,
+    ...(r.reason !== undefined ? { reason: r.reason } : {}),
+  };
+}
+
+/**
+ * Removes the device and its links while its row still holds the token, and,
+ * given Apple's time (Unix ms), only if it hasn't registered since: Apple
+ * says a token registered after that time is good.
+ */
+function removeDevice(
+  db: D1Database,
+  target: PushTarget,
+  invalidSinceMs: number | undefined,
+): Promise<void> {
+  return removeDeadDevice(
+    db,
+    target.deviceId,
+    target.pushToken,
+    invalidSinceMs === undefined
+      ? Number.MAX_SAFE_INTEGER
+      : Math.floor(invalidSinceMs / 1000),
+  );
 }

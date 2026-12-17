@@ -6,21 +6,27 @@ lock itself. The Worker keeps only what it needs to deliver unlocks (see
 "What the Worker keeps").
 
 v1 is being built in steps. #89 replaced 0.1's one `devices` table with the v1
-schema, so 0.1's device routes and its webhook fan-out are gone: device
-registration and the log come back in #90, counting and sending pushes in #91.
-Until then the webhook verifies and acks deliveries and sends nothing.
+schema and linked accounts; #90 added device registration, the 7-day log's read
+side and APNs routing by environment. Counting and sending pushes come in #91:
+until then the webhook verifies and acks deliveries, sends nothing and writes
+no log rows.
 
 ## Endpoints
 
 Every route but the webhook needs App Check (`X-Firebase-AppCheck`). The
-`/accounts` routes validate with the contract's schemas and answer errors with
-the contract's error body (`contract/README.md`, "Errors").
+`/accounts`, `/device` and `/log` routes validate with the contract's schemas
+and answer errors with the contract's error body (`contract/README.md`,
+"Errors").
 
 | Method | Path                    | Description                                                                                                                                                                                                                                             |
 | ------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | POST   | `/accounts/connect`     | Body `githubToken`, from Shipped's own sign-in. The Worker asks GitHub who it belongs to, which installations of the App it reaches and its verified emails, stores those and returns the account and a new link key. 422 if it reaches no installation |
 | POST   | `/accounts/:id/refresh` | Body `githubToken`, link key in `Shipped-Link-Keys`. Updates the username, installations and email hashes. The token must be the same account's                                                                                                         |
 | DELETE | `/accounts/:id`         | Link key in `Shipped-Link-Keys`. 204. Deletes every key, device link, installation, email hash and log row of the account at once                                                                                                                       |
+| POST   | `/device/register`      | Body `deviceId`, `pushToken`, `environment`, `linkKeys`. One result per key, in order: `linked` with its account, or `refused` (`badLinkKey`, `needsReconnect`). The device's links become exactly the linked accounts. 10 a minute per device          |
+| DELETE | `/device/:pushToken`    | 204, whether or not the token was registered. Removes the device and its links                                                                                                                                                                          |
+| PUT    | `/device/state`         | Body `deviceId`, `pushMode`, optional `goalMetUntil` and `commitsLeft`, with a link key of one of the device's accounts. 204. Stored exactly as sent; nothing reads it until #93                                                                        |
+| GET    | `/log`                  | Link keys in `Shipped-Link-Keys`, optional `?since=<asOf>`. The accounts' counted commits of the last 7 days (see "The 7-day log"). 30 a minute per set of keys                                                                                         |
 | POST   | `/oauth/exchange`       | Shipped's sign-in: PKCE code → tokens, with the client secret added. GitHub's answer is passed back as is                                                                                                                                               |
 | POST   | `/oauth/refresh`        | Shipped's sign-in: refresh token → new tokens                                                                                                                                                                                                           |
 | POST   | `/github/webhook`       | HMAC-verified webhook. Acked; nothing is sent until #91                                                                                                                                                                                                 |
@@ -53,6 +59,58 @@ GitHub vouches for. The token is used for that one request and not stored.
   verified addresses are kept. If GitHub won't list the emails (the App's Email
   addresses permission wasn't granted) or fails to, connect still succeeds and
   refresh keeps the hashes it had.
+
+### Devices
+
+A device is the app's own random `deviceId`, never a GitHub user. It hears the
+commits of each account whose link key it presented at its last registration,
+so a second device needs no GitHub sign-in: it registers with the keys iCloud
+Keychain brought it.
+
+- **Registering again replaces the device's links** with the accounts of this
+  set of keys, and its push token and environment, keeping its state. A key
+  that is unknown (or whose account was removed) is refused with `badLinkKey`,
+  and one whose account needs reconnecting with `needsReconnect`; the others
+  still link. If another device ID held the same push token (the app was
+  reinstalled), that device is removed.
+- **State** (`PUT /device/state`) needs a link key of an account the device is
+  linked to, and answers `notFound` for a device that never registered.
+- **Rate limits** use Cloudflare's rate limiting bindings (`REGISTER_RATE_LIMIT`
+  and `LOG_RATE_LIMIT` in `wrangler.toml`). Over the limit, the answer is
+  `rateLimited` with `retryAfter: 60`. The log has no device ID, so it is
+  limited per set of keys, which a user's devices share.
+
+### The 7-day log
+
+`GET /log` answers one entry per commit for the accounts whose keys were valid
+(all keys bad: `badLinkKey`), in the contract's log format and without
+messages. A commit is in it if it arrived or landed in the last 7 days. Rows
+for the same commit and several accounts are merged as the contract merges
+commits: earliest times, highest weight, every account, and its co-authors.
+With `since`, only rows written at or after it are sent; the device passes the
+last answer's `asOf`, and a row written in that same second is sent again
+rather than missed.
+
+The shield's button calls it from an extension with about 6 MB of memory. With
+7 days of heavy use (500 commits, long repo and branch names) the answer is
+about 120 KB of JSON, and about 7 KB gzipped (measured by `test/log.test.ts`;
+Cloudflare compresses it for clients that accept gzip, as URLSession does). A
+catch-up with `since` carries only what is new.
+
+### APNs
+
+Each device's pushes go to Apple's production or sandbox host by the
+`environment` it registered with; there is no host setting. What Apple's
+answer does to the device (`pushToDevice` in `src/apns.ts`):
+
+| Answer                                                                           | The device                                                                                                   |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Taken                                                                            | Kept                                                                                                         |
+| 410 (`Unregistered`, `ExpiredToken`)                                             | Removed with its links, unless it registered again after the time Apple gave                                 |
+| 400 `BadDeviceToken`                                                             | Tried once on the other host. Taken there: kept and moved to that environment. Bad or 410 there too: removed |
+| Anything else, including `DeviceTokenNotForTopic` (our bundle ID, not the token) | Kept                                                                                                         |
+
+A removal applies only while the row still holds the token that was pushed to.
 
 ## What the Worker keeps
 
@@ -126,8 +184,10 @@ pnpm --filter worker dev                     # wrangler dev
 
 ### Configuration
 
-Non-secret config (`APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID`, `APNS_HOST`)
-lives in `wrangler.toml` under `[vars]` and is committed. Edit it directly.
+Non-secret config (`APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID`,
+`GITHUB_CLIENT_ID`, `FIREBASE_PROJECT_NUMBER`) lives in `wrangler.toml` under
+`[vars]` and is committed, as are the two rate limiting bindings. Edit it
+directly.
 
 Only true secrets go through `wrangler secret put`:
 
@@ -142,9 +202,8 @@ pnpm --filter worker exec wrangler secret put EMAIL_HASH_KEY     # paste the out
 answer `internal`. Set it once per environment and keep it: changing it makes
 every stored email hash unmatchable until each account refreshes.
 
-For development against the sandbox APNs endpoint, change `APNS_HOST` in
-`wrangler.toml` to `https://api.sandbox.push.apple.com` (or add a `[env.dev]`
-override when we start using wrangler environments).
+Builds from Xcode register as `sandbox` and TestFlight and App Store builds as
+`production`, so one Worker serves both; there is no APNs host to switch.
 
 ### Create the real D1 database
 
