@@ -78,6 +78,13 @@ enum AuditExemptions {
             issue: 295
         ),
 
+        // Emergency pass
+        AuditExemption(
+            scene: "emergencyPass", type: .dynamicType, element: "60",
+            reason: "The pass's minutes are a numeral, which stops growing at its maximum size, on purpose (#87).",
+            issue: 210
+        ),
+
         // Design system gallery
         AuditExemption(
             scene: "designSystem", type: .dynamicType, element: "30",
