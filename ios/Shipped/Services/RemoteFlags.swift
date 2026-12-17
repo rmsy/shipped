@@ -11,10 +11,21 @@ struct RemoteFlag<Value: Sendable>: Sendable {
     let fallback: Value
 }
 
-// Keys go here, for example:
-// extension RemoteFlag where Value == Bool {
-//     static let gitHubOutage = RemoteFlag(key: "github_outage", fallback: false)
-// }
+// Keys go here, beside the others.
+
+extension RemoteFlag where Value == Bool {
+    /// GitHub is having problems: Today shows the outage banner (#122).
+    static let gitHubOutage = RemoteFlag(key: "github_outage", fallback: false)
+}
+
+extension RemoteFlag where Value == String {
+    /// The outage banner's text by language, as JSON (`OutageBanner`); empty
+    /// for the app's own text.
+    static let gitHubOutageText = RemoteFlag(key: "github_outage_text", fallback: "")
+    /// A message for every user on Today, as JSON (`MessageBanner`); empty
+    /// for none.
+    static let message = RemoteFlag(key: "message", fallback: "")
+}
 
 /// Remote Config's values, read through typed keys. Screens take it from the
 /// environment (`@Environment(RemoteFlags.self)`); fixtures give it fixed

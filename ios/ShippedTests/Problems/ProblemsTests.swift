@@ -100,6 +100,6 @@ final class ProblemsTests: XCTestCase {
 
     private func offers(_ fixture: Fixture) -> [String] {
         let model = AppModel(source: FakeStore(fixture))
-        return TodayCardSources.all.compactMap { $0(model)?.id }
+        return TodayCardSources.all.compactMap { $0(model, RemoteFlags.fixed())?.id }
     }
 }

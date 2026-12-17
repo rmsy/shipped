@@ -185,7 +185,7 @@ final class PaymentProblemCardTests: XCTestCase {
 
     func testTheCardTakesTodaysSlot() {
         let model = AppModel(source: FakeStore(.paymentProblem))
-        let offers = TodayCardSources.all.compactMap { $0(model) }
+        let offers = TodayCardSources.all.compactMap { $0(model, RemoteFlags.fixed()) }
         XCTAssertEqual(TodayCardStack.top(of: offers)?.id, "subscription.paymentProblem")
     }
 }
