@@ -50,8 +50,8 @@ struct SettingsDaysPage: View {
 }
 
 /// A round button per day: filled when the day counts, an outline when
-/// it's a day off. Seven in a row, or four to a row when the text is too
-/// large for one.
+/// it's a day off. Seven in a row, or as many to a row as fit when the
+/// text is too large for one.
 private struct DayButtons: View {
     @Binding var days: Set<Weekday>
 
@@ -72,7 +72,7 @@ private struct DayButtons: View {
                     button(day)
                 }
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(size), spacing: Spacing.s), count: 4),
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: size, maximum: size), spacing: Spacing.s)],
                       alignment: .leading, spacing: Spacing.s) {
                 ForEach(week, id: \.self) { button($0) }
             }

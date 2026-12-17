@@ -26,45 +26,68 @@ struct SettingsGoalPage: View {
     }
 }
 
-/// The goal, large, between a minus and a plus. VoiceOver reads the number
-/// as one adjustable element: swipe up or down to change it.
+/// The goal, large, between a minus and a plus; at the accessibility text
+/// sizes the minus and plus go under it, so the words keep their width.
+/// VoiceOver reads the number as one adjustable element: swipe up or down
+/// to change it.
 private struct GoalStepper: View {
     @Binding var goal: Int
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .title) private var buttonSize: CGFloat = Size.buttonHeight
 
     var body: some View {
-        HStack(spacing: Spacing.m) {
-            step(by: -1, systemImage: "minus", identifier: "settings.goal.fewer")
-            VStack(spacing: Spacing.xxs) {
-                SettingsText.numeral(goal.formatted(.number))
-                    .shippedFont(.numeral)
-                    .foregroundStyle(.brandText)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .contentTransition(.numericText(value: Double(goal)))
-                words
-                    .shippedFont(.rowValue)
-                    .foregroundStyle(.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text("Daily goal", tableName: "Settings", comment: "Title of the daily goal page in Settings."))
-            .accessibilityValue(words)
-            .accessibilityAdjustableAction { direction in
-                switch direction {
-                case .increment: change(by: 1)
-                case .decrement: change(by: -1)
-                @unknown default: break
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: Spacing.m) {
+                    value
+                    HStack {
+                        fewer
+                        Spacer(minLength: Spacing.m)
+                        more
+                    }
+                }
+            } else {
+                HStack(spacing: Spacing.m) {
+                    fewer
+                    value
+                    more
                 }
             }
-            .accessibilityIdentifier("settings.goal.value")
-            step(by: 1, systemImage: "plus", identifier: "settings.goal.more")
         }
         .shippedAnimation(Motion.select, value: goal)
+    }
+
+    private var fewer: some View { step(by: -1, systemImage: "minus", identifier: "settings.goal.fewer") }
+    private var more: some View { step(by: 1, systemImage: "plus", identifier: "settings.goal.more") }
+
+    private var value: some View {
+        VStack(spacing: Spacing.xxs) {
+            SettingsText.numeral(goal.formatted(.number))
+                .shippedFont(.numeral)
+                .foregroundStyle(.brandText)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .contentTransition(.numericText(value: Double(goal)))
+            words
+                .shippedFont(.rowValue)
+                .foregroundStyle(.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Daily goal", tableName: "Settings", comment: "Title of the daily goal page in Settings."))
+        .accessibilityValue(words)
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: change(by: 1)
+            case .decrement: change(by: -1)
+            @unknown default: break
+            }
+        }
+        .accessibilityIdentifier("settings.goal.value")
     }
 
     private var words: Text {
