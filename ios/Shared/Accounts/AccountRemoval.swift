@@ -13,6 +13,9 @@ public struct AccountRemoval: Sendable {
         /// No answer from the Worker, or it refused: nothing changed, so
         /// the user can try again.
         case failed(RegistrationFailure)
+        /// The keychain couldn't be read (before the first unlock, say):
+        /// nothing changed, so the user can try again.
+        case keychainUnavailable
         /// The Worker and the keychain forgot it, but the settings couldn't
         /// be written. Trying again finishes it.
         case notSaved
@@ -42,7 +45,15 @@ public struct AccountRemoval: Sendable {
     /// through iCloud; the Worker keeps the account until a device with its
     /// key removes it or its links lapse.
     public func run(_ account: GitHubUserID, now: Date) async -> Outcome {
-        if let key = try? keys.key(for: account) {
+        let key: LinkKey?
+        do {
+            key = try keys.key(for: account)
+        } catch {
+            // Deleting a key that is there but unreadable would lose the
+            // only way to remove the account from the Worker.
+            return .keychainUnavailable
+        }
+        if let key {
             do {
                 try await remove(account, key)
             } catch WorkerError.worker(let body, _) where body.code == .badLinkKey || body.code == .notFound {

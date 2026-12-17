@@ -21,6 +21,8 @@ final class GitHubConnectTests: XCTestCase {
     private var connectAnswer: Result<ConnectResponse, Error> = .failure(WorkerError.unreachable)
     private var refreshAnswer: Result<RefreshResponse, Error> = .failure(WorkerError.unreachable)
     private var exchangeError: Error?
+    /// Whose token the sign-in gave, as GitHub says.
+    private var signedInAs: Result<GitHubUserID, Error> = .failure(URLError(.notConnectedToInternet))
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -33,6 +35,7 @@ final class GitHubConnectTests: XCTestCase {
         worker = WorkerCalls()
         connectAnswer = .success(ConnectResponse(account: isaac, linkKey: try key("a")))
         refreshAnswer = .success(RefreshResponse(account: isaac))
+        signedInAs = .success(isaac.id)
     }
 
     override func tearDownWithError() throws {
@@ -46,6 +49,7 @@ final class GitHubConnectTests: XCTestCase {
 
     private func connect() -> GitHubConnect {
         let connectAnswer = connectAnswer, refreshAnswer = refreshAnswer, exchangeError = exchangeError
+        let signedInAs = signedInAs
         let tokens: MemoryTokens = tokens
         let workerURL = URL(fileURLWithPath: "/worker")
         let expires = now.addingTimeInterval(8 * 60 * 60)
@@ -57,6 +61,10 @@ final class GitHubConnectTests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(verifier.count, 43)
                 return Tokens(accessToken: "ghu_\(code)", refreshToken: "ghr_1", accessExpiresAt: expires,
                               refreshExpiresAt: nil)
+            },
+            signedInUser: { token in
+                XCTAssertEqual(token, "ghu_the-code")
+                return try signedInAs.get()
             },
             connectAccount: { [worker] request in
                 worker?.record(connect: request)
@@ -208,6 +216,7 @@ final class GitHubConnectTests: XCTestCase {
         XCTAssertEqual(outcome, .alreadyLinked(try XCTUnwrap(before.accounts.first)))
         XCTAssertEqual(try settings(), before)
         XCTAssertEqual(try keys.key(for: isaac.id), try key("z"))
+        XCTAssertEqual(try tokens.accounts(), [isaac.id], "this device keeps the token it signed in for")
         XCTAssertEqual(keysChanged, 0)
     }
 
@@ -269,21 +278,31 @@ final class GitHubConnectTests: XCTestCase {
 
     func testReauthorizingAsAnotherAccountChangesNothing() async throws {
         try link(isaac)
-        connectAnswer = .success(ConnectResponse(account: WireAccount(id: 1, login: "other", state: .active),
-                                                 linkKey: try key("o")))
+        signedInAs = .success(1)
         let before = try settings()
 
         let outcome = await connect().reauthorize(isaac.id)
 
         XCTAssertEqual(outcome, .failed(.otherAccount))
+        XCTAssertTrue(worker.connected.isEmpty, "the Worker never links the other account")
         XCTAssertEqual(try settings(), before)
         XCTAssertEqual(try keys.allKeys(), [:])
         XCTAssertEqual(try tokens.accounts(), [])
 
         try keys.save(try key("z"), for: isaac.id)
-        refreshAnswer = .failure(WorkerError.worker(ErrorBody(code: .githubTokenInvalid), status: 401))
         let withKey = await connect().reauthorize(isaac.id)
         XCTAssertEqual(withKey, .failed(.otherAccount))
+        XCTAssertTrue(worker.refreshed.isEmpty)
+    }
+
+    func testReauthorizingWhenGitHubCannotSayWhoSignedInFails() async throws {
+        try link(isaac)
+        signedInAs = .failure(URLError(.notConnectedToInternet))
+
+        let outcome = await connect().reauthorize(isaac.id)
+
+        XCTAssertEqual(outcome, .failed(.offline))
+        XCTAssertTrue(worker.connected.isEmpty)
     }
 
     func testReauthorizingAnAccountNoLongerLinkedFails() async throws {

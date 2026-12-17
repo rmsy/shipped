@@ -51,6 +51,7 @@ final class PushRegistration {
     func start(client: WorkerClient) {
         guard self.client == nil else { return }
         self.client = client
+        Self.forgetVersion01Token()
         observers.append(NotificationCenter.default.addObserver(
             forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
         ) { _ in
@@ -65,6 +66,16 @@ final class PushRegistration {
             Task { @MainActor in await PushRegistration.shared.check(.changed) }
         })
         Task { await check(.appOpen) }
+    }
+
+    /// 0.1 kept one signed-in GitHub token pair in the keychain. Nothing
+    /// reads it now: each linked account has its own (`GitHubTokenStore`).
+    private static func forgetVersion01Token() {
+        let legacy = KeychainStore()
+        for name in [KeychainStore.githubTokenAccount, TokenManager.accessAccount, TokenManager.refreshAccount,
+                     TokenManager.expiryAccount, TokenManager.refreshExpiryAccount] {
+            try? legacy.delete(account: name)
+        }
     }
 
     /// APNs gave this device a push token.

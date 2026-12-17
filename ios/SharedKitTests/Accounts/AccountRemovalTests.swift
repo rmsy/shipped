@@ -77,4 +77,16 @@ final class AccountRemovalTests: IngestTestCase {
         XCTAssertTrue(removed.requests.isEmpty)
         XCTAssertNotNil(try account()?.removedAt)
     }
+
+    func testAnUnreadableKeychainChangesNothing() async throws {
+        keys.readError = KeychainStore.KeychainError.unexpectedStatus(-25308)
+
+        let outcome = try await remove(at: "2026-12-16T15:00:00Z")
+
+        XCTAssertEqual(outcome, .keychainUnavailable)
+        XCTAssertTrue(removed.requests.isEmpty)
+        XCTAssertNil(try account()?.removedAt)
+        keys.readError = nil
+        XCTAssertNotNil(try keys.key(for: Counting.isaac), "the key stays")
+    }
 }

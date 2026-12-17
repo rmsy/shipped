@@ -102,8 +102,14 @@ public struct DeviceRegistration: Sendable {
         let presented = Ingest.presented(settings, keys: held)
         let fingerprint = Self.fingerprint(pushToken: pushToken, environment: environment,
                                            keys: presented.map(\.key))
-        guard Self.isDue(fingerprint, state: state, registeredAt: markers.lastRegisteredAt, trigger: trigger,
-                         now: now) else {
+        // An account the Worker refused as needing reconnecting works again,
+        // reconnected here or on another device: the same keys are sent
+        // again so the Worker links it to this device once more.
+        let reconnected = state.refused.contains { account, code in
+            code == .needsReconnect && LinkedAccounts.entry(account, in: settings)?.state == .active
+        }
+        guard Self.isDue(fingerprint, state: state, changed: reconnected, registeredAt: markers.lastRegisteredAt,
+                         trigger: trigger, now: now) else {
             if let retryAt = state.retryAt, now < retryAt { return .waiting(until: retryAt) }
             return .upToDate
         }
@@ -191,16 +197,17 @@ public struct DeviceRegistration: Sendable {
         return SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Whether to register now. A change is sent at once, unless the
-    /// Worker asked to wait; a failure waits for its retry time; and app
-    /// open sends a registration a day old again.
-    static func isDue(_ fingerprint: String, state: RegistrationState, registeredAt: Date?, trigger: Trigger,
-                      now: Date) -> Bool {
+    /// Whether to register now. A change (`changed`, or another
+    /// fingerprint) is sent at once, unless the Worker asked to wait; a
+    /// failure waits for its retry time; and app open sends a registration
+    /// a day old again.
+    static func isDue(_ fingerprint: String, state: RegistrationState, changed: Bool = false, registeredAt: Date?,
+                      trigger: Trigger, now: Date) -> Bool {
+        let changed = changed || fingerprint != state.registered
         if let retryAt = state.retryAt, now < retryAt {
-            return trigger == .changed && fingerprint != state.registered
-                && state.failure != .refused(.rateLimited)
+            return trigger == .changed && changed && state.failure != .refused(.rateLimited)
         }
-        if state.failure != nil || fingerprint != state.registered { return true }
+        if state.failure != nil || changed { return true }
         guard trigger == .appOpen else { return false }
         guard let registeredAt, registeredAt <= now else { return true }
         return now.timeIntervalSince(registeredAt) >= dailyInterval

@@ -10,9 +10,15 @@ final class FakeLinkKeys: LinkKeyStoring, @unchecked Sendable {
     private let lock = NSLock()
     private var keys: [GitHubUserID: LinkKey]
 
+    /// Thrown by every read, as a locked keychain would.
+    var readError: Error?
+
     init(_ keys: [GitHubUserID: LinkKey] = [:]) { self.keys = keys }
 
-    func key(for account: GitHubUserID) throws -> LinkKey? { lock.withLock { keys[account] } }
+    func key(for account: GitHubUserID) throws -> LinkKey? {
+        if let readError { throw readError }
+        return lock.withLock { keys[account] }
+    }
     func allKeys() throws -> [GitHubUserID: LinkKey] { lock.withLock { keys } }
     func save(_ key: LinkKey, for account: GitHubUserID) throws { lock.withLock { keys[account] = key } }
     func delete(for account: GitHubUserID) throws { _ = lock.withLock { keys.removeValue(forKey: account) } }
