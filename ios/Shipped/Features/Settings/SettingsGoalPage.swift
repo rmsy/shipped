@@ -8,6 +8,8 @@ struct SettingsGoalPage: View {
     @Environment(AppModel.self) private var model
     @Environment(Router.self) private var router
     /// The goal being edited; `nil` until the page first appears.
+    /// Whether the last Done failed to save.
+    @State private var saveFailed = false
     @State private var draft: Int?
 
     var body: some View {
@@ -18,6 +20,7 @@ struct SettingsGoalPage: View {
             lede: Text("Your apps open once you ship this many.", tableName: "Settings",
                        comment: "Daily goal page: the line under the headline."),
             locksAgain: locksAgain(goal),
+            saveFailed: saveFailed,
             marker: "settings.page.goal",
             done: { save(goal) }
         ) {
@@ -35,12 +38,16 @@ struct SettingsGoalPage: View {
     }
 
     private func save(_ goal: Int) {
-        if goal != model.goal {
-            try? model.changeSettings { settings, now in
-                settings.goal = Stamped(goal, changedAt: now)
+        do {
+            if goal != model.goal {
+                try model.changeSettings { settings, now in
+                    settings.goal = Stamped(goal, changedAt: now)
+                }
             }
+            router.dismiss()
+        } catch {
+            saveFailed = true
         }
-        router.dismiss()
     }
 }
 

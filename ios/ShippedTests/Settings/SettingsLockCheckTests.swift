@@ -75,6 +75,20 @@ final class SettingsLockCheckTests: XCTestCase {
                                                     now: friday2AM, timeZone: zone))
     }
 
+    /// On a restored phone the picks can't be read, so nothing locks; new
+    /// picks that can be read lock at once while the goal isn't met.
+    func testNewPicksOnARestoredPhoneLockAgain() throws {
+        let (snapshot, now) = load(.appsUnreadable)
+        let picks = try XCTUnwrap(snapshot.device?.appSelection)
+        XCTAssertTrue(SettingsLockCheck.locksAgain(picks: picks, snapshot: snapshot, now: now, timeZone: zone))
+    }
+
+    func testNewPicksWhileLockedDontWarn() throws {
+        let (snapshot, now) = load(.threeOfFive)
+        let picks = try XCTUnwrap(snapshot.device?.appSelection)
+        XCTAssertFalse(SettingsLockCheck.locksAgain(picks: picks, snapshot: snapshot, now: now, timeZone: zone))
+    }
+
     func testNothingToDecideWithoutADevice() {
         let (loaded, now) = load(.goalMet)
         var snapshot = loaded

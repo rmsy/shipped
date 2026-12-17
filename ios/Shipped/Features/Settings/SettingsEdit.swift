@@ -19,23 +19,29 @@ extension AppModel {
         }
     }
 
-    /// Changes this device's setup (the picked apps) the same way.
+    /// Changes this device's setup (the picked apps) the same way. Throws
+    /// `NoDeviceSetup` if the device has none yet.
     func changeDevice(_ change: (inout DeviceSetup) -> Void) throws {
         try saveOnFreshCopy {
-            guard var device = self.device else { return nil }
+            guard var device = self.device else { throw NoDeviceSetup() }
             change(&device)
             return .device(device)
         }
     }
 
-    private func saveOnFreshCopy(_ make: () -> StoreChange?) throws {
-        guard let first = make() else { return }
+    /// The device's setup is made on first launch; a page can't save picks
+    /// before it is.
+    struct NoDeviceSetup: Error {}
+
+    /// Saves, and if the store refused a stale copy, reads again and tries
+    /// once more. Any other failure, or a second refusal, is thrown for the
+    /// page to show.
+    private func saveOnFreshCopy(_ make: () throws -> StoreChange) throws {
         do {
-            try save(first)
+            try save(make())
         } catch is StoreSource.ChangedElsewhere {
             reload()
-            guard let second = make() else { return }
-            try save(second)
+            try save(make())
         }
     }
 }

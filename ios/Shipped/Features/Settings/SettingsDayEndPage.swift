@@ -12,6 +12,8 @@ struct SettingsDayEndPage: View {
     @Environment(AppModel.self) private var model
     @Environment(Router.self) private var router
     /// Minutes after midnight being edited; `nil` until the page appears.
+    /// Whether the last Done failed to save.
+    @State private var saveFailed = false
     @State private var draft: Int?
 
     var body: some View {
@@ -21,6 +23,7 @@ struct SettingsDayEndPage: View {
             lede: Text("Commits before this time count for the day before. Night owls, set it late.",
                        tableName: "Settings", comment: "Day ends page: the line under the headline."),
             locksAgain: locksAgain(minutes),
+            saveFailed: saveFailed,
             marker: "settings.page.dayEnd",
             done: { save(minutes) }
         ) {
@@ -50,12 +53,16 @@ struct SettingsDayEndPage: View {
     }
 
     private func save(_ minutes: Int) {
-        if let dayEnd = DayEnd(minutesAfterMidnight: minutes), dayEnd != model.settings.dayEnd.value {
-            try? model.changeSettings { settings, now in
-                settings.dayEnd = Stamped(dayEnd, changedAt: now)
+        do {
+            if let dayEnd = DayEnd(minutesAfterMidnight: minutes), dayEnd != model.settings.dayEnd.value {
+                try model.changeSettings { settings, now in
+                    settings.dayEnd = Stamped(dayEnd, changedAt: now)
+                }
             }
+            router.dismiss()
+        } catch {
+            saveFailed = true
         }
-        router.dismiss()
     }
 }
 
@@ -84,8 +91,10 @@ private struct DayEndWheel: View {
 
     /// How far a drag goes to move one time.
     @ScaledMetric(relativeTo: .title) private var dragStep: CGFloat = 44
-    /// The drag's offset already turned into steps.
-    @State private var stepsTaken = 0
+    /// The drag under way: where it started, and how much of it has
+    /// already been turned into steps. A drag the system cancels never
+    /// ends, so a new start point starts the count again.
+    @State private var drag: (origin: CGPoint, steps: Int)?
 
     var body: some View {
         let index = options.firstIndex(of: minutes) ?? 0
@@ -107,13 +116,14 @@ private struct DayEndWheel: View {
         .shippedAnimation(Motion.select, value: minutes)
         .gesture(
             DragGesture(minimumDistance: 8)
-                .onChanged { drag in
+                .onChanged { value in
                     // Dragging up moves to later times, as a wheel turns.
-                    let steps = Int((-drag.translation.height / dragStep).rounded(.towardZero))
-                    move(by: steps - stepsTaken)
-                    stepsTaken = steps
+                    let steps = Int((-value.translation.height / dragStep).rounded(.towardZero))
+                    let taken = drag?.origin == value.startLocation ? drag?.steps ?? 0 : 0
+                    move(by: steps - taken)
+                    drag = (value.startLocation, steps)
                 }
-                .onEnded { _ in stepsTaken = 0 }
+                .onEnded { _ in drag = nil }
         )
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Day ends", tableName: "Settings",
