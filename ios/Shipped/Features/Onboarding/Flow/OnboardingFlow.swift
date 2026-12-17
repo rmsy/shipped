@@ -54,6 +54,8 @@ private struct OnboardingFlowContent: View {
             }
         }
         .tint(ShippedColor.brandText.color)
+        // Dark type on the orange, in dark mode too.
+        .onboardingStatusBar(for: surface)
     }
 
     private var page: some View {

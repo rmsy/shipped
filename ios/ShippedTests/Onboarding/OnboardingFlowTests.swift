@@ -107,6 +107,11 @@ final class OnboardingNavigationTests: XCTestCase {
             XCTAssertEqual(step.surface, brand.contains(step) ? .brand : .canvas, "\(step)")
         }
     }
+
+    func testTheStatusBarIsDarkOnTheOrangeAndTheSystemsElsewhere() {
+        XCTAssertEqual(OnboardingSurface.brand.statusBarScheme, .light)
+        XCTAssertNil(OnboardingSurface.canvas.statusBarScheme)
+    }
 }
 
 @MainActor
