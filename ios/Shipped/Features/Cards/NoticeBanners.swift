@@ -72,16 +72,7 @@ struct MessageBannerCard: View {
                     .foregroundStyle(.textSecondary)
                     .padding(.top, Spacing.xs)
                 if let link = message.link {
-                    Link(destination: link) {
-                        linkTitle
-                            .shippedFont(.button)
-                            .underline()
-                            .foregroundStyle(.textPrimary)
-                            .frame(minHeight: Size.minimumHitTarget, alignment: .leading)
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityIdentifier("cards.message.link")
-                    .padding(.top, Spacing.xxs)
+                    CardLink(destination: link, id: "cards.message.link") { linkTitle }
                 }
                 CardActions {
                     CardActionButton(id: "cards.message.dismiss", action: dismiss) {
@@ -102,19 +93,13 @@ struct MessageBannerCard: View {
                     comment: "A message for every user on Today: its link, when the message doesn't name it.")
     }
 
-    /// Marks the message dismissed. If another process changed the markers
-    /// since they were read, reads them again and tries once more.
+    /// Marks the message dismissed, on every device.
     private func dismiss() {
         withShippedAnimation(Motion.rise, reduceMotion: reduceMotion) {
-            for _ in 0..<2 {
+            model.saveRetrying {
                 var markers = model.syncedMarkers
                 markers.dismissedMessages[message.dismissalKey] = model.source.now
-                do {
-                    try model.save(.syncedMarkers(markers))
-                    return
-                } catch {
-                    model.reload()
-                }
+                return .syncedMarkers(markers)
             }
         }
     }

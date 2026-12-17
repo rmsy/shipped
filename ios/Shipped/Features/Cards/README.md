@@ -9,6 +9,11 @@ Paths are from `ios/`. Today shows one card at a time in its slot (see
 | GitHub outage (`OutageBannerCard`) | notice | Remote Config's `github_outage` is on |
 | A message for every user (`MessageBannerCard`) | notice | Remote Config's `message` holds one not dismissed |
 
+Their shared parts are in `CardParts.swift`: `CardLink`, the row of quiet
+choices along a card's foot (`CardActions`, `CardActionButton`), and
+`AppModel.saveRetrying`, which saves a card's choice and tries once more if
+another process wrote first.
+
 ## Commits that didn't count
 
 A push from the Worker can carry a notice: commits a linked account

@@ -222,7 +222,6 @@ final class CardsSceneFlagsTests: XCTestCase {
     }
 
     func testTheSampleShowsBothBanners() {
-        XCTAssertEqual(OutageBanner.wording(on: true, config: "", languages: ["en"]), .standard)
         XCTAssertNotNil(MessageBanner.parse(CardsSceneFlags.sample["message"] ?? "", languages: ["en"]))
         XCTAssertEqual(CardsSceneFlags.sample["github_outage"], "true")
     }

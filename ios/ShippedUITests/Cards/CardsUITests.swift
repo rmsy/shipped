@@ -36,18 +36,18 @@ final class CardsUITests: XCTestCase {
 
     @MainActor
     func testTheOutageBannerOnAndOff() {
-        let on = launch(cards(["github_outage", "true"]))
+        let on = launch(cards(["github_outage": "true"]))
         XCTAssertTrue(outage(in: on).waitForExistence(timeout: 15))
         on.terminate()
 
-        let off = launch(cards(["github_outage", "false"]))
+        let off = launch(cards(["github_outage": "false"]))
         XCTAssertTrue(off.staticTexts["cards.uncounted.title"].waitForExistence(timeout: 15))
         XCTAssertFalse(outage(in: off).exists)
     }
 
     @MainActor
     func testTheOutageBannerShowsTheConfigsText() {
-        let app = launch(cards(["github_outage", "true", "github_outage_text", #"{"en": "Pushes are running late."}"#]))
+        let app = launch(cards(["github_outage": "true", "github_outage_text": #"{"en": "Pushes are running late."}"#]))
         let text = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@", "Pushes are running late.")).firstMatch
         XCTAssertTrue(text.waitForExistence(timeout: 15))
@@ -56,9 +56,9 @@ final class CardsUITests: XCTestCase {
     @MainActor
     func testMalformedConfigShowsNothing() {
         let app = launch(cards([
-            "github_outage", "true",
-            "github_outage_text", "{\"en\": ",
-            "message", #"{"id": "x", "copy": {"en": {"title": "Hi"}}}"#,
+            "github_outage": "true",
+            "github_outage_text": "{\"en\": ",
+            "message": #"{"id": "x", "copy": {"en": {"title": "Hi"}}}"#,
         ]))
         XCTAssertTrue(app.staticTexts["cards.uncounted.title"].waitForExistence(timeout: 15))
         XCTAssertFalse(outage(in: app).exists)
@@ -70,7 +70,7 @@ final class CardsUITests: XCTestCase {
         let message = #"""
         {"id": "news-1", "link": "https://example.com", "copy": {"en": {"title": "Some news", "text": "Read it."}}}
         """#
-        let app = launch(cards(["message", message]))
+        let app = launch(cards(["message": message]))
         let dismiss = app.buttons["cards.message.dismiss"]
         XCTAssertTrue(dismiss.waitForExistence(timeout: 15))
         XCTAssertTrue(app.staticTexts["Some news"].exists)
@@ -82,14 +82,10 @@ final class CardsUITests: XCTestCase {
 
     // MARK: Helpers
 
-    /// The cards scene on the didn't-count fixture, with `pairs` as
-    /// Remote Config: key, value, key, value.
-    private func cards(_ pairs: [String]) -> [String] {
-        var arguments = ["-scene", "cards", "-fixture", "commitsDidntCount"]
-        for index in stride(from: 0, to: pairs.count - 1, by: 2) {
-            arguments += ["-remoteFlag", pairs[index], pairs[index + 1]]
-        }
-        return arguments
+    /// The cards scene on the didn't-count fixture, with `flags` as
+    /// Remote Config.
+    private func cards(_ flags: KeyValuePairs<String, String>) -> [String] {
+        ["-scene", "cards", "-fixture", "commitsDidntCount"] + flags.flatMap { ["-remoteFlag", $0.key, $0.value] }
     }
 
     @MainActor
