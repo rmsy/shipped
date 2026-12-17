@@ -11,10 +11,10 @@ struct TodayInput: Equatable {
     var count: Int?
     var isGoalMet: Bool?
     var goal: Int
-    var days: [DayRecord]
     var countingDays: CountingDays
-    /// The last day of a streak whose end the user has seen.
-    var endedSeen: DayKey?
+    /// The current, longest and just-ended streaks, as the model works them
+    /// out for every screen.
+    var streaks: StreakSummary?
 }
 
 extension TodayInput {
@@ -24,9 +24,8 @@ extension TodayInput {
             count: model.todayCount,
             isGoalMet: model.isGoalMet,
             goal: model.goal,
-            days: model.days,
             countingDays: model.settings.countingDays.value,
-            endedSeen: model.syncedMarkers.streakEndedSeen.value
+            streaks: model.streaks
         )
     }
 }
@@ -57,7 +56,8 @@ struct TodayState: Equatable {
         count = input.count ?? 0
         goal = input.goal
         isGoalMet = input.isGoalMet ?? false
-        guard let today = input.day else {
+        // The model has streaks exactly when it knows today's day.
+        guard let today = input.day, let summary = input.streaks else {
             // Without today's day nothing else can be worked out: show the
             // count as it stands.
             phase = .counting
@@ -70,8 +70,6 @@ struct TodayState: Equatable {
             ? .counting
             : .dayOff(back: Self.nextCountingDay(after: today, countingDays: input.countingDays))
 
-        let summary = Streaks.summary(days: input.days, today: today, todayMet: isGoalMet,
-                                      countingDays: input.countingDays, endedSeen: input.endedSeen)
         streak = summary.current?.length ?? 0
         ended = summary.ended.map { end in
             StreakEnd(
