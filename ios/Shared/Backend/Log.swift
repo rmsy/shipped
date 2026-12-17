@@ -27,43 +27,8 @@ extension WorkerClient {
     }
 }
 
-// Sending, shared by the calls #99 owns. #102 may move it beside
-// `WorkerClient` when it fills in the others.
 extension WorkerClient {
     /// How long the log and device state calls wait for an answer. A push
     /// gives the app about 30 seconds in all, and it may make both.
     static let ingestTimeout: TimeInterval = 10
-
-    /// Sends `request` with App Check and returns the body of a 2xx answer.
-    /// Any other answer throws `WorkerError.worker`, with the Worker's error
-    /// body (or `internal` when it sent none); no answer throws
-    /// `.unreachable`.
-    func send(_ request: URLRequest) async throws -> Data {
-        var request = request
-        await authorizer?(&request)
-        let data: Data
-        let response: URLResponse
-        do {
-            (data, response) = try await URLSession.shared.data(for: request)
-        } catch {
-            throw WorkerError.unreachable
-        }
-        return try Self.answer(data, response)
-    }
-
-    /// The body of a 2xx answer, or the error it carries.
-    static func answer(_ data: Data, _ response: URLResponse) throws -> Data {
-        guard let status = (response as? HTTPURLResponse)?.statusCode else { throw WorkerError.unreachable }
-        guard !(200..<300).contains(status) else { return data }
-        let body = (try? ContractCoding.decoder().decode(ErrorBody.self, from: data)) ?? ErrorBody(code: .internal)
-        throw WorkerError.worker(body, status: status)
-    }
-}
-
-extension URLRequest {
-    /// Puts the link keys in their header, separated by commas. They never
-    /// go in the URL.
-    mutating func setLinkKeys(_ keys: [LinkKey]) {
-        setValue(keys.map(\.rawValue).joined(separator: ","), forHTTPHeaderField: LogResponse.linkKeysHeader)
-    }
 }

@@ -1,0 +1,244 @@
+// DeviceRegistrationTests.swift
+import XCTest
+@testable import SharedKit
+
+/// Registering this device with the Worker: when it is due, what it sends,
+/// and how each answer is kept.
+final class DeviceRegistrationTests: IngestTestCase {
+    private var keys: FakeLinkKeys!
+    private var sent: Calls<RegisterRequest>!
+    private var unregistered: Calls<String>!
+    private var state = RegistrationState()
+    /// What the fake Worker answers next, or throws.
+    private var answer: Result<RegisterResponse, Error> = .success(RegisterResponse(results: []))
+    private var deviceID: UUID!
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        keys = FakeLinkKeys([Counting.isaac: try key("a")])
+        sent = Calls()
+        unregistered = Calls()
+        answer = .success(RegisterResponse(results: [.linked(isaacAccount)]))
+        deviceID = try store.update(.deviceSetup) { device in
+            device.pushToken = "aaaa"
+            return device.deviceID
+        }
+    }
+
+    private func registration() -> DeviceRegistration {
+        let answer = answer
+        return DeviceRegistration(register: { [sent] request in
+            sent?.record(request)
+            return try answer.get()
+        }, unregister: { [unregistered] token in
+            unregistered?.record(token)
+            if case .failure(let error) = answer { throw error }
+        }, keys: keys, store: store)
+    }
+
+    @discardableResult
+    private func run(_ trigger: DeviceRegistration.Trigger = .changed, at time: String,
+                     environment: PushEnvironment = .sandbox) async throws -> DeviceRegistration.Outcome {
+        await registration().run(trigger, environment: environment, state: &state, now: try Counting.time(time))
+    }
+
+    // MARK: Sending
+
+    func testRegistersThePushTokenEnvironmentAndKeys() async throws {
+        let outcome = try await run(at: "2026-12-16T12:00:00Z")
+
+        XCTAssertEqual(outcome, .registered)
+        XCTAssertEqual(sent.requests, [RegisterRequest(deviceId: deviceID, pushToken: "aaaa", environment: .sandbox,
+                                                       linkKeys: [try key("a")])])
+        let markers = try store.read(.deviceMarkers)
+        XCTAssertEqual(markers.lastRegisteredAt, try Counting.time("2026-12-16T12:00:00Z"))
+        XCTAssertNil(markers.registrationError)
+        XCTAssertEqual(try store.read(.deviceSetup).pushEnvironment, .sandbox)
+    }
+
+    func testWaitsForAPushToken() async throws {
+        try store.update(.deviceSetup) { $0.pushToken = nil }
+        let outcome = try await run(at: "2026-12-16T12:00:00Z")
+        XCTAssertEqual(outcome, .notReady)
+        XCTAssertTrue(sent.requests.isEmpty)
+    }
+
+    func testTheSameRegistrationIsNotSentTwice() async throws {
+        try await run(at: "2026-12-16T12:00:00Z")
+        let again = try await run(at: "2026-12-16T12:05:00Z")
+        XCTAssertEqual(again, .upToDate)
+        XCTAssertEqual(sent.requests.count, 1)
+    }
+
+    func testAChangedPushTokenRegistersAgain() async throws {
+        try await run(at: "2026-12-16T12:00:00Z")
+        try store.update(.deviceSetup) { $0.pushToken = "bbbb" }
+
+        let outcome = try await run(at: "2026-12-16T12:05:00Z")
+
+        XCTAssertEqual(outcome, .registered)
+        XCTAssertEqual(sent.requests.map(\.pushToken), ["aaaa", "bbbb"])
+    }
+
+    func testAChangedEnvironmentOrNewKeyRegistersAgain() async throws {
+        try await run(at: "2026-12-16T12:00:00Z")
+        try await run(at: "2026-12-16T12:01:00Z", environment: .production)
+        try keys.save(try key("b"), for: Counting.isaac)
+        try await run(at: "2026-12-16T12:02:00Z", environment: .production)
+
+        XCTAssertEqual(sent.requests.map(\.environment), [.sandbox, .production, .production])
+        XCTAssertEqual(sent.requests.last?.linkKeys, [try key("b")])
+    }
+
+    func testAppOpenRegistersAgainOnceADay() async throws {
+        try await run(.appOpen, at: "2026-12-16T12:00:00Z")
+        let outcome1 = try await run(.appOpen, at: "2026-12-17T11:00:00Z")
+        XCTAssertEqual(outcome1, .upToDate)
+        let outcome2 = try await run(.retry, at: "2026-12-17T13:00:00Z")
+        XCTAssertEqual(outcome2, .upToDate, "only app open renews")
+        let outcome3 = try await run(.appOpen, at: "2026-12-17T12:00:00Z")
+        XCTAssertEqual(outcome3, .registered)
+        XCTAssertEqual(sent.requests.count, 2)
+    }
+
+    func testOnlyLinkedAccountsKeysAreSent() async throws {
+        let removedAt = try Counting.time("2026-12-10T00:00:00Z")
+        let settings = try Lock.settings(accounts: [Counting.account(Counting.isaac), Counting.account(Counting.work, removedAt: removedAt)])
+        try store.update(.settings) { $0 = settings }
+        try keys.save(try key("w"), for: Counting.work)
+
+        try await run(at: "2026-12-16T12:00:00Z")
+
+        XCTAssertEqual(sent.requests.first?.linkKeys, [try key("a")])
+    }
+
+    // MARK: Answers
+
+    func testARefusedKeyMarksItsAccountOnThisDevice() async throws {
+        let work = WireAccount(id: Counting.work, login: "work", state: .active)
+        let settings = try Lock.settings(accounts: [Counting.account(Counting.isaac), Counting.account(Counting.work)])
+        try store.update(.settings) { $0 = settings }
+        try keys.save(try key("w"), for: Counting.work)
+        answer = .success(RegisterResponse(results: [.refused(.badLinkKey), .linked(work)]))
+
+        try await run(at: "2026-12-16T12:00:00Z")
+
+        XCTAssertEqual(state.refused, [Counting.isaac: .badLinkKey])
+        XCTAssertEqual(try account()?.state, .active, "an unknown key is this device's matter")
+        XCTAssertEqual(try account(Counting.work)?.login, "work", "the Worker's username is kept")
+        let now = try Counting.time("2026-12-16T12:00:00Z")
+        XCTAssertEqual(DeviceRegistration.needingReauthorization(try store.read(.settings), state: state, now: now),
+                       [Counting.isaac])
+    }
+
+    func testAKeyRefusedAsNeedingReconnectMarksTheAccount() async throws {
+        answer = .success(RegisterResponse(results: [.refused(.needsReconnect)]))
+
+        try await run(at: "2026-12-16T12:00:00Z")
+
+        XCTAssertEqual(try account()?.state, .needsReconnect)
+        XCTAssertEqual(state.refused, [Counting.isaac: .needsReconnect])
+        XCTAssertEqual(try DeviceRegistration.needingReauthorization(store.read(.settings), state: state,
+                                                                    now: Counting.time("2026-12-16T12:00:00Z")),
+                       [], "reconnecting, not reauthorizing, fixes it")
+    }
+
+    func testANetworkFailureIsTriedAgainWithBackoff() async throws {
+        answer = .failure(WorkerError.unreachable)
+
+        let failed = try await run(at: "2026-12-16T12:00:00Z")
+
+        XCTAssertEqual(failed, .failed(.unreachable))
+        XCTAssertEqual(state.failures, 1)
+        XCTAssertEqual(state.retryAt, try Counting.time("2026-12-16T12:00:30Z"))
+        let outcome4 = try await run(.retry, at: "2026-12-16T12:00:10Z")
+        XCTAssertEqual(outcome4, .waiting(until: try Counting.time("2026-12-16T12:00:30Z")))
+
+        let outcome5 = try await run(.retry, at: "2026-12-16T12:00:30Z")
+        XCTAssertEqual(outcome5, .failed(.unreachable))
+        XCTAssertEqual(state.failures, 2)
+        XCTAssertEqual(state.retryAt, try Counting.time("2026-12-16T12:01:30Z"), "doubled")
+
+        answer = .success(RegisterResponse(results: [.linked(isaacAccount)]))
+        let outcome6 = try await run(.retry, at: "2026-12-16T12:01:30Z")
+        XCTAssertEqual(outcome6, .registered)
+        XCTAssertEqual(state.failures, 0)
+        XCTAssertNil(state.failure)
+        XCTAssertNil(state.retryAt)
+        XCTAssertEqual(sent.requests.count, 3)
+    }
+
+    func testARefusalIsKeptInTheMarkersAndHonoursRetryAfter() async throws {
+        answer = .failure(WorkerError.worker(ErrorBody(code: .rateLimited, retryAfter: 600), status: 429))
+
+        try await run(at: "2026-12-16T12:00:00Z")
+
+        XCTAssertEqual(state.failure, .refused(.rateLimited))
+        XCTAssertEqual(state.retryAt, try Counting.time("2026-12-16T12:10:00Z"))
+        XCTAssertEqual(try store.read(.deviceMarkers).registrationError, .rateLimited)
+        // Even a change waits when the Worker asked to.
+        try store.update(.deviceSetup) { $0.pushToken = "bbbb" }
+        let outcome7 = try await run(.changed, at: "2026-12-16T12:01:00Z")
+        XCTAssertEqual(outcome7, .waiting(until: try Counting.time("2026-12-16T12:10:00Z")))
+    }
+
+    func testAChangeDuringAnOutageIsTriedAtOnce() async throws {
+        answer = .failure(WorkerError.unreachable)
+        try await run(at: "2026-12-16T12:00:00Z")
+        try store.update(.deviceSetup) { $0.pushToken = "bbbb" }
+
+        try await run(.changed, at: "2026-12-16T12:00:05Z")
+
+        XCTAssertEqual(sent.requests.map(\.pushToken), ["aaaa", "bbbb"])
+    }
+
+    func testBackoffDoublesUpToAnHour() {
+        XCTAssertEqual(DeviceRegistration.backoff(failures: 1, retryAfter: nil), 30)
+        XCTAssertEqual(DeviceRegistration.backoff(failures: 2, retryAfter: nil), 60)
+        XCTAssertEqual(DeviceRegistration.backoff(failures: 7, retryAfter: nil), 1_920)
+        XCTAssertEqual(DeviceRegistration.backoff(failures: 50, retryAfter: nil), 3_600)
+        XCTAssertEqual(DeviceRegistration.backoff(failures: 1, retryAfter: 7_200), 7_200)
+    }
+
+    // MARK: No keys
+
+    func testTheLastKeyGoneTakesTheDeviceOff() async throws {
+        try await run(at: "2026-12-16T12:00:00Z")
+        try keys.delete(for: Counting.isaac)
+
+        let outcome = try await run(at: "2026-12-16T12:05:00Z")
+
+        XCTAssertEqual(outcome, .unregistered)
+        XCTAssertEqual(unregistered.requests, ["aaaa"])
+        let outcome8 = try await run(at: "2026-12-16T12:06:00Z")
+        XCTAssertEqual(outcome8, .upToDate)
+        XCTAssertEqual(unregistered.requests.count, 1)
+    }
+
+    func testADeviceNeverRegisteredWithNoKeysSendsNothing() async throws {
+        try keys.delete(for: Counting.isaac)
+        let outcome9 = try await run(at: "2026-12-16T12:00:00Z")
+        XCTAssertEqual(outcome9, .upToDate)
+        XCTAssertTrue(sent.requests.isEmpty)
+        XCTAssertTrue(unregistered.requests.isEmpty)
+    }
+
+    func testAKeyThatHasNotArrivedIsOfferedForReauthorizingAfterAShortWait() async throws {
+        try keys.delete(for: Counting.isaac)
+
+        try await run(at: "2026-12-16T12:00:00Z")
+        let settings = try store.read(.settings)
+        XCTAssertEqual(state.keyMissingSince, [Counting.isaac: try Counting.time("2026-12-16T12:00:00Z")])
+        XCTAssertEqual(DeviceRegistration.needingReauthorization(settings, state: state,
+                                                                 now: try Counting.time("2026-12-16T12:04:59Z")), [])
+        XCTAssertEqual(DeviceRegistration.needingReauthorization(settings, state: state,
+                                                                 now: try Counting.time("2026-12-16T12:05:00Z")),
+                       [Counting.isaac])
+
+        // The key arrives through iCloud Keychain.
+        try keys.save(try key("a"), for: Counting.isaac)
+        try await run(at: "2026-12-16T12:06:00Z")
+        XCTAssertEqual(state.keyMissingSince, [:])
+        XCTAssertEqual(sent.requests.count, 1)
+    }
+}

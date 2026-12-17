@@ -52,8 +52,7 @@ private func startSentry() {
 }
 
 final class AppDelegate: NSObject, UIApplicationDelegate {
-    let appState = AppState(authorizer: appCheckAuthorizer)
-    private lazy var backend = BackendClient(authorizer: appCheckAuthorizer)
+    let appState = AppState()
     private var storeProblemsObserver: NSObjectProtocol?
 
     func application(_ application: UIApplication,
@@ -67,7 +66,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         startSentry()
 
         // Before anything that catches up from the Worker's log.
-        Ingest.client = WorkerClient(baseURL: BackendClient.baseURL, authorizer: appCheckAuthorizer)
+        let worker = WorkerClient(baseURL: BackendClient.baseURL, authorizer: appCheckAuthorizer)
+        Ingest.client = worker
+        // Registers this device for its accounts' commits, and keeps their
+        // tokens fresh. Not in tests or on fixture data, which have no
+        // accounts of their own.
+        if LaunchOptions.current == .normal, ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            PushRegistration.shared.start(client: worker)
+        }
 
         reportStoreProblems()
         CloudSync.shared.start()
@@ -116,15 +122,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     func application(_ application: UIApplication,
                      didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
-        let token = deviceToken.map { String(format: "%02x", $0) }.joined()
-        try? SharedStore.open().update(.deviceSetup) { $0.pushToken = token }
-        Task { @MainActor in
-            await Registrar.registerCurrentDevice(
-                apnsToken: token,
-                tokenManager: appState.tokenManager,
-                backend: backend
-            )
-        }
+        PushRegistration.shared.pushTokenReceived(deviceToken.map { String(format: "%02x", $0) }.joined())
     }
 
     func application(_ application: UIApplication,

@@ -1,0 +1,238 @@
+// DeviceRegistration.swift
+import Foundation
+import CryptoKit
+
+/// What this device last registered with the Worker and how it went. The
+/// app keeps it on this device; it never syncs.
+public struct RegistrationState: Codable, Equatable, Sendable {
+    /// A hash of the push token, environment and keys the Worker last
+    /// accepted, so the same registration isn't sent twice.
+    public var registered: String?
+    /// The accounts whose key the Worker refused at the last registration.
+    public var refused: [GitHubUserID: RefusedKeyCode] = [:]
+    /// Failed attempts in a row, the last failure, and when to try again.
+    public var failures = 0
+    public var failure: RegistrationFailure?
+    public var retryAt: Date?
+    /// Linked accounts with no key on this device, and since when.
+    public var keyMissingSince: [GitHubUserID: Date] = [:]
+
+    public init() {}
+}
+
+/// Why a registration failed.
+public enum RegistrationFailure: Codable, Equatable, Sendable {
+    /// No answer from the Worker.
+    case unreachable
+    /// The Worker refused the whole call.
+    case refused(ErrorCode)
+
+    init(_ error: Error) {
+        self = (error as? WorkerError)?.code.map(RegistrationFailure.refused) ?? .unreachable
+    }
+}
+
+/// Registers this device with the Worker for the accounts it holds keys
+/// for, so their commits reach it as pushes. It registers whenever the
+/// push token, the set of keys or the push environment changed, and at
+/// app open at most once a day. A failure is tried again with backoff.
+///
+/// Each run reads the store and the keychain, and changes `state`, which
+/// the caller keeps.
+public struct DeviceRegistration: Sendable {
+    /// What prompted a run.
+    public enum Trigger: Sendable {
+        /// The app opened or came back: also registers if the last one was
+        /// a day ago.
+        case appOpen
+        /// The push token, the keys or the accounts may have changed.
+        case changed
+        /// The time to try again after a failure came.
+        case retry
+    }
+
+    public enum Outcome: Equatable, Sendable {
+        case registered
+        /// No key left here: the device was taken off the Worker.
+        case unregistered
+        case upToDate
+        /// No push token yet, or no keychain to read (before the first
+        /// unlock).
+        case notReady
+        /// A failure is waiting for its time to try again.
+        case waiting(until: Date)
+        case failed(RegistrationFailure)
+    }
+
+    /// At app open, a registration older than this is sent again.
+    public static let dailyInterval: TimeInterval = 24 * 60 * 60
+    /// How long a linked account may lack a key here before this device
+    /// offers to reauthorize it: time for iCloud Keychain to bring it.
+    public static let keyWait: TimeInterval = 5 * 60
+
+    let register: @Sendable (RegisterRequest) async throws -> RegisterResponse
+    let unregister: @Sendable (String) async throws -> Void
+    let keys: LinkKeyStoring
+    let store: SharedStore
+
+    public init(client: WorkerClient, keys: LinkKeyStoring = LinkKeyStore(), store: SharedStore) {
+        self.init(register: { try await client.register($0) }, unregister: { try await client.unregister(pushToken: $0) },
+                  keys: keys, store: store)
+    }
+
+    init(register: @escaping @Sendable (RegisterRequest) async throws -> RegisterResponse,
+         unregister: @escaping @Sendable (String) async throws -> Void,
+         keys: LinkKeyStoring, store: SharedStore) {
+        self.register = register
+        self.unregister = unregister
+        self.keys = keys
+        self.store = store
+    }
+
+    /// Registers if it is due, with the push environment this build
+    /// really uses.
+    public func run(_ trigger: Trigger, environment: PushEnvironment, state: inout RegistrationState,
+                    now: Date) async -> Outcome {
+        guard let settings = try? store.read(.settings), let device = try? store.read(.deviceSetup),
+              let markers = try? store.read(.deviceMarkers), let pushToken = device.pushToken,
+              let held = try? keys.allKeys() else {
+            return .notReady
+        }
+        state.keyMissingSince = Self.keyMissingSince(settings, keys: held, before: state.keyMissingSince, now: now)
+        let presented = Ingest.presented(settings, keys: held)
+        let fingerprint = Self.fingerprint(pushToken: pushToken, environment: environment,
+                                           keys: presented.map(\.key))
+        guard Self.isDue(fingerprint, state: state, registeredAt: markers.lastRegisteredAt, trigger: trigger,
+                         now: now) else {
+            if let retryAt = state.retryAt, now < retryAt { return .waiting(until: retryAt) }
+            return .upToDate
+        }
+
+        if presented.isEmpty {
+            // Nothing to register for. A device registered before is taken
+            // off, so its last accounts stop pushing to it.
+            guard state.registered != nil else { return .upToDate }
+            do {
+                try await unregister(pushToken)
+            } catch WorkerError.worker(let body, _) where body.code == .notFound {
+                // Already gone.
+            } catch {
+                return failed(error, state: &state, now: now)
+            }
+            _ = try? store.write { try Self.markRegistered($0, now: now) }
+            succeeded(fingerprint, refused: [:], state: &state)
+            return .unregistered
+        }
+
+        let request = RegisterRequest(deviceId: device.deviceID, pushToken: pushToken, environment: environment,
+                                      linkKeys: presented.map(\.key))
+        let response: RegisterResponse
+        do {
+            response = try await register(request)
+        } catch {
+            return failed(error, state: &state, now: now)
+        }
+        var reported: [WireAccount] = []
+        var refused: [GitHubUserID: RefusedKeyCode] = [:]
+        for (pair, result) in zip(presented, response.results) {
+            switch result {
+            case .linked(let account): reported.append(account)
+            case .refused(let code): refused[pair.account] = code
+            }
+        }
+        // Usernames and states the Worker reported, and GitHub's "needs
+        // reconnecting", which is true on every device. A key refused as
+        // unknown is this device's own matter (`needingReauthorization`).
+        let needsReconnect = refused.filter { $0.value == .needsReconnect }.map(\.key)
+        _ = try? store.write { transaction in
+            try transaction.update(.settings) { settings in
+                _ = AccountChanges.apply(reported, refused: needsReconnect, to: &settings, at: now)
+            }
+            try transaction.update(.deviceSetup) { $0.pushEnvironment = environment }
+            try Self.markRegistered(transaction, now: now)
+        }
+        succeeded(fingerprint, refused: refused, state: &state)
+        return .registered
+    }
+
+    private static func markRegistered(_ transaction: StoreTransaction, now: Date) throws {
+        try transaction.update(.deviceMarkers) { markers in
+            markers.lastRegisteredAt = now
+            markers.registrationError = nil
+        }
+    }
+
+    private func succeeded(_ fingerprint: String, refused: [GitHubUserID: RefusedKeyCode],
+                           state: inout RegistrationState) {
+        state.registered = fingerprint
+        state.refused = refused
+        state.failures = 0
+        state.failure = nil
+        state.retryAt = nil
+    }
+
+    private func failed(_ error: Error, state: inout RegistrationState, now: Date) -> Outcome {
+        let failure = RegistrationFailure(error)
+        state.failures += 1
+        state.failure = failure
+        state.retryAt = now.addingTimeInterval(Self.backoff(failures: state.failures,
+                                                            retryAfter: (error as? WorkerError)?.retryAfter))
+        if case .refused(let code) = failure {
+            _ = try? store.update(.deviceMarkers) { $0.registrationError = code }
+        }
+        return .failed(failure)
+    }
+
+    // MARK: - Rules
+
+    /// Identifies what a registration sends, without keeping the keys.
+    static func fingerprint(pushToken: String, environment: PushEnvironment, keys: [LinkKey]) -> String {
+        let text = ([pushToken, environment.rawValue] + keys.map(\.rawValue).sorted()).joined(separator: "\n")
+        return SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Whether to register now. A change is sent at once, unless the
+    /// Worker asked to wait; a failure waits for its retry time; and app
+    /// open sends a registration a day old again.
+    static func isDue(_ fingerprint: String, state: RegistrationState, registeredAt: Date?, trigger: Trigger,
+                      now: Date) -> Bool {
+        if let retryAt = state.retryAt, now < retryAt {
+            return trigger == .changed && fingerprint != state.registered
+                && state.failure != .refused(.rateLimited)
+        }
+        if state.failure != nil || fingerprint != state.registered { return true }
+        guard trigger == .appOpen else { return false }
+        guard let registeredAt, registeredAt <= now else { return true }
+        return now.timeIntervalSince(registeredAt) >= dailyInterval
+    }
+
+    /// How long to wait after `failures` failures in a row: 30 seconds,
+    /// doubling to an hour, or longer if the Worker asked.
+    static func backoff(failures: Int, retryAfter: TimeInterval?) -> TimeInterval {
+        let doubled = 30 * pow(2, Double(min(max(failures, 1), 8) - 1))
+        return max(min(doubled, 60 * 60), retryAfter ?? 0)
+    }
+
+    /// Since when each linked account has had no key here. An account
+    /// whose key arrived, or that was removed, drops out.
+    static func keyMissingSince(_ settings: UserSettings, keys: [GitHubUserID: LinkKey],
+                                before: [GitHubUserID: Date], now: Date) -> [GitHubUserID: Date] {
+        var missing: [GitHubUserID: Date] = [:]
+        for account in LinkedAccounts.linked(settings) where keys[account.id] == nil {
+            missing[account.id] = before[account.id] ?? now
+        }
+        return missing
+    }
+
+    /// The linked accounts this device can reauthorize: its key was refused
+    /// as unknown, or it never arrived here after `keyWait`. Says nothing
+    /// about which device connected them.
+    public static func needingReauthorization(_ settings: UserSettings, state: RegistrationState,
+                                              now: Date) -> [GitHubUserID] {
+        LinkedAccounts.linked(settings).map(\.id).filter { id in
+            if state.refused[id] == .badLinkKey { return true }
+            guard let since = state.keyMissingSince[id] else { return false }
+            return now.timeIntervalSince(since) >= keyWait
+        }
+    }
+}

@@ -45,7 +45,8 @@ commit counts once whichever way it came, and neither can lower a count.
   the store through `Ingest.openStore()`, which installs the widget reload
   (#126).
 
-The calls themselves are in `Shared/Backend/Log.swift` and `DeviceState.swift`.
+The calls themselves are in `Shared/Backend/Log.swift` and `DeviceState.swift`,
+sent through `WorkerClient` (see [Accounts](../Accounts/README.md)).
 Background refresh is registered in `Shipped/Services/BackgroundRefresh.swift`,
 about hourly; foreground catch-ups come from `StoreSource.refresh`.
 
