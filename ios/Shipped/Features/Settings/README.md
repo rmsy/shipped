@@ -43,8 +43,10 @@ changed on another device shows at once.
 - **Locked apps** is Apple's `FamilyActivityPicker` with this device's
   picks. While nothing is picked, "Pick at least one app." stands in for
   Done (a dimmed button fails the contrast audit), since no picks would
-  lock nothing. The picker's own unlabelled elements are exempt from the
-  audit (#295).
+  lock nothing. The audit finds elements with no description inside
+  Apple's picker, which the app can't label, so they are exempt (#295).
+  The audit reports them with no element at all; every element of the
+  page's own has a label or an identifier.
 - **What counts** shows "All repos" or "Some repos" until the model carries
   the repo list, which "12 of 14 repos" needs. "Some repos" means some org,
   account or repo is switched off, even if every repo was switched back on

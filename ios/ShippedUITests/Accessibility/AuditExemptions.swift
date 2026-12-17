@@ -77,7 +77,7 @@ enum AuditExemptions {
         ),
         AuditExemption(
             scene: "settingsLockedApps", type: .sufficientElementDescription, element: "",
-            reason: "Elements with no identifier or label, almost certainly inside Apple's FamilyActivityPicker.",
+            reason: "Inside Apple's FamilyActivityPicker, which the app can't label. Ours are all labelled.",
             issue: 295
         ),
 
