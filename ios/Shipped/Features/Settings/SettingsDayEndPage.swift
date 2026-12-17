@@ -10,59 +10,29 @@ import SharedKit
 /// store's lock run registers the day-end schedule again.
 struct SettingsDayEndPage: View {
     @Environment(AppModel.self) private var model
-    @Environment(Router.self) private var router
+    @Environment(\.calendar) private var calendar
     /// Minutes after midnight being edited; `nil` until the page appears.
-    /// Whether the last Done failed to save.
-    @State private var saveFailed = false
     @State private var draft: Int?
 
     var body: some View {
         let minutes = draft ?? model.settings.dayEnd.value.minutesAfterMidnight
+        let dayEnd = DayEnd(minutesAfterMidnight: minutes) ?? model.settings.dayEnd.value
+        let text = SettingsText(calendar: calendar, timeZone: model.timeZone, now: model.now)
         SettingsPageLayout(
             headline: Text("When does your day end?", tableName: "Settings", comment: "Day ends page: the headline."),
             lede: Text("Commits before this time count for the day before. Night owls, set it late.",
                        tableName: "Settings", comment: "Day ends page: the line under the headline."),
-            locksAgain: locksAgain(minutes),
-            saveFailed: saveFailed,
+            locksAgain: model.settingLocksAgain(\.dayEnd, to: dayEnd),
             marker: "settings.page.dayEnd",
-            done: { save(minutes) }
+            done: { try model.setSetting(\.dayEnd, to: dayEnd) }
         ) {
             DayEndWheel(
                 minutes: Binding(get: { minutes }, set: { draft = $0 }),
                 options: DayEndOptions.all(including: model.settings.dayEnd.value.minutesAfterMidnight),
-                time: { label(for: $0) }
+                time: { DayEnd(minutesAfterMidnight: $0).map(text.time) ?? "" }
             )
         }
         .onAppear { draft = draft ?? model.settings.dayEnd.value.minutesAfterMidnight }
-    }
-
-    private func label(for minutes: Int) -> String {
-        guard let dayEnd = DayEnd(minutesAfterMidnight: minutes) else { return "" }
-        let date = SettingsSummary.time(of: dayEnd, near: model.now, timeZone: model.timeZone)
-        return date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: model.timeZone))
-    }
-
-    private func locksAgain(_ minutes: Int) -> Bool {
-        guard let dayEnd = DayEnd(minutesAfterMidnight: minutes), dayEnd != model.settings.dayEnd.value else {
-            return false
-        }
-        var changed = model.settings
-        changed.dayEnd.value = dayEnd
-        return SettingsLockCheck.locksAgain(from: model.settings, to: changed, snapshot: model.snapshot,
-                                            now: model.now, timeZone: model.timeZone)
-    }
-
-    private func save(_ minutes: Int) {
-        do {
-            if let dayEnd = DayEnd(minutesAfterMidnight: minutes), dayEnd != model.settings.dayEnd.value {
-                try model.changeSettings { settings, now in
-                    settings.dayEnd = Stamped(dayEnd, changedAt: now)
-                }
-            }
-            router.dismiss()
-        } catch {
-            saveFailed = true
-        }
     }
 }
 
@@ -120,6 +90,7 @@ private struct DayEndWheel: View {
                     // Dragging up moves to later times, as a wheel turns.
                     let steps = Int((-value.translation.height / dragStep).rounded(.towardZero))
                     let taken = drag?.origin == value.startLocation ? drag?.steps ?? 0 : 0
+                    guard steps != taken || drag?.origin != value.startLocation else { return }
                     move(by: steps - taken)
                     drag = (value.startLocation, steps)
                 }
@@ -142,7 +113,7 @@ private struct DayEndWheel: View {
     /// A time near the chosen one, faded; tapping it chooses it. Wraps
     /// around midnight.
     private func neighbour(_ index: Int, opacity: Double) -> some View {
-        let option = options[((index % options.count) + options.count) % options.count]
+        let option = options[wrapped(index)]
         return Button {
             minutes = option
         } label: {
@@ -161,8 +132,12 @@ private struct DayEndWheel: View {
 
     private func move(by steps: Int) {
         guard steps != 0, let index = options.firstIndex(of: minutes) else { return }
-        let next = ((index + steps) % options.count + options.count) % options.count
-        minutes = options[next]
+        minutes = options[wrapped(index + steps)]
+    }
+
+    /// An index into `options`, wrapped around midnight.
+    private func wrapped(_ index: Int) -> Int {
+        (index % options.count + options.count) % options.count
     }
 }
 

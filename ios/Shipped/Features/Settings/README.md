@@ -10,9 +10,11 @@ their routes. Each row shows a short current value (`SettingsSummary`,
 worded by `SettingsText`). The screen reads `AppModel`, so a setting
 changed on another device shows at once.
 
-- **Saving.** Each page edits a copy and saves it with Done; going back
-  leaves the setting as it was. Settings are saved with
-  `model.changeSettings`, which stamps each change with the source's clock
+- **Saving.** Each page edits a copy and saves it with Done
+  (`SettingsDoneButton`), which closes the page, or keeps it open with a
+  line saying it couldn't save; going back leaves the setting as it was.
+  A page saves one setting with `model.setSetting(\.goal, to:)`, which
+  goes through `model.changeSettings`; that stamps each change with the source's clock
   so the latest change wins across devices, and the picks with
   `model.changeDevice` (`SettingsEdit.swift`). If something else changed the
   settings since the model read them, the store refuses the stale copy;
@@ -23,8 +25,11 @@ changed on another device shows at once.
 - **The warning.** Before saving, a page asks `SettingsLockCheck` whether
   the change locks apps that are open now (the goal raised past today's
   count, today turned back on, a day end that moves "now" into a day whose
-  goal isn't met). It runs the lock's own `LockDecision` on the settings
-  before and after, and Done gets a line saying so.
+  goal isn't met, new picks on a phone whose old ones couldn't be read).
+  It runs the lock's own `LockDecision` on the state before and after
+  (`model.settingLocksAgain(\.goal, to:)`), and Done gets a line saying so.
+  It builds the lock's input itself, from the model, so it can differ from
+  what the store's run decides in rare cases (picks that read back empty).
 - **Days** keep at least one day on: the last one's button is disabled.
   The week follows the locale's first weekday, and so do the row's
   "Mon to Fri" and lists.
@@ -34,7 +39,9 @@ changed on another device shows at once.
   picks; Done waits until something is picked, since no picks would lock
   nothing.
 - **What counts** shows "All repos" or "Some repos" until the model carries
-  the repo list, which "12 of 14 repos" needs. **Subscription** shows how
+  the repo list, which "12 of 14 repos" needs. "Some repos" means some org,
+  account or repo is switched off, even if every repo was switched back on
+  one by one. **Subscription** shows how
   the subscription stands ("Active"), since `SubscriptionState` doesn't
   say which plan.
 - **The iCloud note** shows when the environment's `settingsICloudNote` is

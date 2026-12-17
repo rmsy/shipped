@@ -27,10 +27,15 @@ struct SettingsText {
     }
 
     func dayEnd(_ dayEnd: DayEnd) -> Text {
+        Text(verbatim: time(dayEnd))
+    }
+
+    /// A day end as a time in the locale: "4:00 AM", "04:00".
+    func time(_ dayEnd: DayEnd) -> String {
         let time = SettingsSummary.time(of: dayEnd, near: now, timeZone: timeZone)
         var style = Date.FormatStyle(date: .omitted, time: .shortened, timeZone: timeZone)
         style.locale = calendar.locale ?? .current
-        return Text(time, format: style)
+        return time.formatted(style)
     }
 
     func picks(_ picks: SettingsSummary.Picks?) -> Text {
@@ -109,8 +114,6 @@ struct SettingsText {
 
     /// The short weekday name ("Mon"), standalone, as the locale writes it.
     private func short(_ day: Weekday) -> String {
-        let symbols = calendar.shortStandaloneWeekdaySymbols
-        let index = SettingsSummary.symbolIndex(day)
-        return symbols.indices.contains(index) ? symbols[index] : ""
+        SettingsSummary.name(of: day, in: calendar.shortStandaloneWeekdaySymbols)
     }
 }

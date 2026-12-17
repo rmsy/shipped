@@ -42,19 +42,21 @@ final class SettingsSummaryTests: XCTestCase {
         XCTAssertEqual(SettingsSummary.days([.thursday], firstWeekday: monday), .list([.thursday]))
     }
 
-    func testSymbolIndexMatchesCalendarsSundayFirstArrays() {
-        let calendar = Calendar(identifier: .gregorian)
-        var english = calendar
+    func testNamesComeFromCalendarsSundayFirstArrays() {
+        var english = Calendar(identifier: .gregorian)
         english.locale = Locale(identifier: "en_US")
-        XCTAssertEqual(english.standaloneWeekdaySymbols[SettingsSummary.symbolIndex(.monday)], "Monday")
-        XCTAssertEqual(english.standaloneWeekdaySymbols[SettingsSummary.symbolIndex(.sunday)], "Sunday")
-        XCTAssertEqual(english.standaloneWeekdaySymbols[SettingsSummary.symbolIndex(.saturday)], "Saturday")
+        let symbols = english.standaloneWeekdaySymbols
+        XCTAssertEqual(SettingsSummary.name(of: .monday, in: symbols), "Monday")
+        XCTAssertEqual(SettingsSummary.name(of: .sunday, in: symbols), "Sunday")
+        XCTAssertEqual(SettingsSummary.name(of: .saturday, in: symbols), "Saturday")
+        XCTAssertEqual(SettingsSummary.name(of: .friday, in: english.shortStandaloneWeekdaySymbols), "Fri")
+        XCTAssertEqual(SettingsSummary.name(of: .monday, in: []), "", "No symbols, no name")
     }
 
     func testPicksReadBackOrNot() throws {
         XCTAssertNil(SettingsSummary.picks(nil))
         XCTAssertNil(SettingsSummary.picks(Data("not picks".utf8)), "Unreadable picks show as none")
-        let empty = try XCTUnwrap(SettingsSummary.encodeSelection(FamilyActivitySelection()))
+        let empty = try SettingsSummary.encodeSelection(FamilyActivitySelection())
         let picks = try XCTUnwrap(SettingsSummary.picks(empty))
         XCTAssertEqual(picks, SettingsSummary.Picks(apps: 0, categories: 0, websites: 0))
         XCTAssertTrue(picks.isEmpty)
