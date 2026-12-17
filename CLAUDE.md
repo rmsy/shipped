@@ -332,7 +332,9 @@ an open pull request doesn't block the next one. The primary checkout stays on
   simulator it adds with the profile in `ios/simslim.json`, which keeps Screen Time
   (`family`), push (`com.apple.apsd`) and StoreKit (`com.apple.storekitd`, for the
   paywall's UI tests) running. A pool simulator slimmed before StoreKit was kept
-  needs `simslim enable <udid> store`. CI's iOS jobs make and slim theirs
+  needs `simslim on <udid> --preserve-boot-state --profile ios/simslim.json` again
+  (or, while booted, `simslim enable <udid> com.apple.storekitd`). CI's iOS jobs
+  make and slim theirs
   the same way. If a test needs a service the profile turns off, `simslim enable
 <udid> <category>` turns it back on for that boot; add it to the profile only if
   every ticket needs it. If simslim still can't fit the simulators Isaac needs, the
