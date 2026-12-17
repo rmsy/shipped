@@ -145,6 +145,8 @@ struct NotificationSettingsScreen: View {
                     comment: "Notifications: the switch for whether this iPhone shows notifications.")
     }
 
+    /// The styles' names here. Settings' row has its own, shorter ones
+    /// (`SettingsText.notifications`): a new style needs both.
     private func choiceTitle(_ choice: NotificationChoice) -> Text {
         switch choice {
         case .everyCommit:

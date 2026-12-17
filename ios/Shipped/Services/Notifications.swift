@@ -52,9 +52,10 @@ enum NotificationRules {
 
 /// Changes the notification choice and this device's switch, asking iOS
 /// first when they call for it, and follows iOS when notifications are
-/// turned off there. Each change then tells the Worker this device's push
-/// mode. Screens make one from the model; nothing here is kept between
-/// calls.
+/// turned off there. The Worker hears this device's push mode after each
+/// change: a settings save reports it through `StoreSource`, and the switch
+/// and the trial reminder's ask report it here. Screens make one from the
+/// model; nothing here is kept between calls.
 @MainActor
 struct NotificationService {
     let model: AppModel
@@ -69,7 +70,9 @@ struct NotificationService {
 
     /// Reads what iOS allows now. If it turned notifications off on a device
     /// that notifies, the choice quietly becomes Never. Runs on each open
-    /// and return to the foreground, and when Notifications shows.
+    /// and return to the foreground, and when Notifications shows. Reports
+    /// nothing itself: the catch-up on foreground already does, and a
+    /// permission change matters to the push mode only through that save.
     @discardableResult
     func follow() async -> NotificationPermission {
         let permission = await system.permission()
@@ -78,7 +81,6 @@ struct NotificationService {
             // Quiet: tried again at the next open if it fails.
             try? model.setSetting(\.notifications, to: choice)
         }
-        await system.reportState()
         return permission
     }
 
@@ -87,14 +89,13 @@ struct NotificationService {
     /// saves Never. Returns the permission after.
     @discardableResult
     func choose(_ choice: NotificationChoice) async throws -> NotificationPermission {
-        var permission = await system.permission()
-        if NotificationRules.asks(for: choice, notifyOnThisDevice: notifiesHere, permission: permission) {
-            permission = await system.ask() ? .allowed : .denied
-        }
+        let permission = await currentPermission(askingIf: {
+            NotificationRules.asks(for: choice, notifyOnThisDevice: notifiesHere, permission: $0)
+        })
         let saved = NotificationRules.choiceAfterIOS(choice, notifyOnThisDevice: notifiesHere,
                                                      permission: permission) ?? choice
+        // The store reports a settings save to the Worker.
         try model.setSetting(\.notifications, to: saved)
-        await system.reportState()
         return permission
     }
 
@@ -104,11 +105,10 @@ struct NotificationService {
     /// off. Returns the permission after.
     @discardableResult
     func setNotifyOnThisDevice(_ on: Bool) async throws -> NotificationPermission {
-        var permission = await system.permission()
-        if on, NotificationRules.asks(for: model.settings.notifications.value, notifyOnThisDevice: true,
-                                      permission: permission) {
-            permission = await system.ask() ? .allowed : .denied
-        }
+        let permission = await currentPermission(askingIf: {
+            on && NotificationRules.asks(for: model.settings.notifications.value, notifyOnThisDevice: true,
+                                         permission: $0)
+        })
         let saved = on && permission != .denied
         if saved != notifiesHere {
             try model.changeDevice { $0.notifyOnThisDevice = saved }
@@ -121,14 +121,17 @@ struct NotificationService {
     /// never changes the choice, so a user on Never stays on Never and gets
     /// only that reminder. True if notifications are allowed.
     func askForTrialReminder() async -> Bool {
-        let allowed: Bool
-        switch await system.permission() {
-        case .allowed: allowed = true
-        case .denied: allowed = false
-        case .notAsked: allowed = await system.ask()
-        }
+        let permission = await currentPermission(askingIf: { $0 == .notAsked })
         await system.reportState()
-        return allowed
+        return permission == .allowed
+    }
+
+    /// What iOS allows, after showing Apple's prompt if `asks` says to for
+    /// the permission before it.
+    private func currentPermission(askingIf asks: (NotificationPermission) -> Bool) async -> NotificationPermission {
+        let permission = await system.permission()
+        guard asks(permission) else { return permission }
+        return await system.ask() ? .allowed : .denied
     }
 }
 
@@ -206,8 +209,6 @@ final class FakeNotificationSystem: NotificationSystem {
     private(set) var current: NotificationPermission
     /// Whether the demo prompt is up.
     private(set) var isAsking = false
-    /// How many times a state report was asked for, for tests.
-    private(set) var reports = 0
     @ObservationIgnored private var waiting: CheckedContinuation<Bool, Never>?
 
     init(_ permission: NotificationPermission) {
@@ -238,7 +239,7 @@ final class FakeNotificationSystem: NotificationSystem {
         return allowed
     }
 
-    func reportState() async { reports += 1 }
+    func reportState() async {}
 
     /// The user tapped one of the demo prompt's buttons.
     func answer(_ allowed: Bool) {
@@ -255,9 +256,14 @@ final class FakeNotificationSystem: NotificationSystem {
 extension View {
     /// Draws the fake system's prompt on fixture data; does nothing
     /// otherwise.
+    @ViewBuilder
     func notificationPrompts(_ system: NotificationSystem) -> some View {
         #if DEBUG
-        modifier(FakeNotificationPrompt(fake: system as? FakeNotificationSystem))
+        if let fake = system as? FakeNotificationSystem {
+            modifier(FakeNotificationPrompt(fake: fake))
+        } else {
+            self
+        }
         #else
         self
         #endif
@@ -268,23 +274,19 @@ extension View {
 /// The fake's prompt, as an alert worded like Apple's. Debug only, so the
 /// words aren't localised.
 private struct FakeNotificationPrompt: ViewModifier {
-    let fake: FakeNotificationSystem?
+    let fake: FakeNotificationSystem
 
     func body(content: Content) -> some View {
-        if let fake {
-            content
-                .alert(Text(verbatim: "“Shipped” Would Like to Send You Notifications"), isPresented: Binding(
-                    get: { fake.isAsking },
-                    set: { shown in if !shown { fake.answer(false) } }
-                )) {
-                    Button(role: .cancel) { fake.answer(false) } label: { Text(verbatim: "Don’t Allow") }
-                    Button { fake.answer(true) } label: { Text(verbatim: "Allow") }
-                } message: {
-                    Text(verbatim: "Demo: stands in for Apple’s prompt on fixture data.")
-                }
-        } else {
-            content
-        }
+        content
+            .alert(Text(verbatim: "“Shipped” Would Like to Send You Notifications"), isPresented: Binding(
+                get: { fake.isAsking },
+                set: { shown in if !shown { fake.answer(false) } }
+            )) {
+                Button(role: .cancel) { fake.answer(false) } label: { Text(verbatim: "Don’t Allow") }
+                Button { fake.answer(true) } label: { Text(verbatim: "Allow") }
+            } message: {
+                Text(verbatim: "Demo: stands in for Apple’s prompt on fixture data.")
+            }
     }
 }
 #endif

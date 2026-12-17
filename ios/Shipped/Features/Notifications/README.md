@@ -30,11 +30,13 @@ and call it; it never keeps anything between calls.
 - **`askForTrialReminder()`** is for the trial reminder (#52): it asks iOS
   if it hasn't asked yet and never changes the style, so a user on Never
   stays on Never and gets only that reminder.
-- **The Worker** hears this device's push mode after each of these, through
-  `Ingest.reportState`, which sends only when the state changed. The mode is
-  the style when the switch is on and iOS allows notifications, and `never`
-  (silent pushes) otherwise (`DeviceStateReport`, tested in
-  `SharedKitTests/Ingest/PushModeTests.swift`).
+- **The Worker** hears this device's push mode after each change, from
+  `Ingest.reportState`, which sends only when the state changed: a style
+  saved goes through the store, which reports every settings save; the
+  switch and the trial reminder's ask report here; and on foreground the
+  catch-up reports anyway. The mode is the style when the switch is on and
+  iOS allows notifications, and `never` (silent pushes) otherwise
+  (`DeviceStateReport`, tested in `SharedKitTests/Ingest/PushModeTests.swift`).
 
 ## The page
 
