@@ -23,8 +23,11 @@ and call it; it never keeps anything between calls.
   other devices keep notifying.
 - **`follow()`** reads what iOS allows. If notifications were turned off in
   iOS on a device whose switch is on, the style quietly becomes Never, with
-  no message. Turning them back on in iOS leaves Never as it is. A device
-  whose switch is off leaves the synced style alone. The root view runs it
+  no message. It does so once, when it first sees them off (the last
+  permission seen is kept on this device), so a style picked later on
+  another device stays. Turning them back on in iOS leaves Never as it is.
+  A device whose switch is off leaves the synced style alone. The root view
+  runs it
   on every open and return to the foreground
   (`.followsNotificationPermission()`), and the page runs it when it shows.
 - **`askForTrialReminder()`** is for the trial reminder (#52): it asks iOS
