@@ -1,21 +1,74 @@
 # Shipped Worker
 
-Near-stateless Cloudflare Worker that receives GitHub webhooks and fans them
-out to iOS devices as silent APNs pushes. The device applies each event
-atomically to local state and (un)shields apps. The Worker keeps **one** D1
-table: `devices(apns_token, installation_id, github_login, ...)`.
+Near-stateless Cloudflare Worker that receives GitHub webhooks and relays the
+commits that count to iOS devices as silent APNs pushes. The device decides the
+lock itself. The Worker keeps only what it needs to deliver unlocks (see
+"What the Worker keeps").
+
+v1 is being built in steps. #89 replaced 0.1's one `devices` table with the v1
+schema, so 0.1's device routes and its webhook fan-out are gone: device
+registration and the log come back in #90, counting and sending pushes in #91.
+Until then the webhook verifies and acks deliveries and sends nothing.
 
 ## Endpoints
 
-| Method | Path                  | Description                                                                                                                |
-| ------ | --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| POST   | `/device/register`    | Upsert `(token, installation_id)` rows for the installations the caller's GitHub user token can access; `403` if none are. |
-| DELETE | `/device/:apns_token` | Idempotent unregister. Returns 204.                                                                                        |
-| POST   | `/github/webhook`     | HMAC-verified webhook. Acks fast, fans out pushes via `waitUntil`.                                                         |
+Every route but the webhook needs App Check (`X-Firebase-AppCheck`). The
+`/accounts` routes validate with the contract's schemas and answer errors with
+the contract's error body (`contract/README.md`, "Errors").
 
-Handled events: `push`, `pull_request` (action=`closed`), `issues` (action=`closed`).
-Everything else is silently ignored. A push goes to the devices of its commit
-authors; a closed PR or issue goes only to the devices of whoever closed it.
+| Method | Path                    | Description                                                                                                                                                                                                                                             |
+| ------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/accounts/connect`     | Body `githubToken`, from Shipped's own sign-in. The Worker asks GitHub who it belongs to, which installations of the App it reaches and its verified emails, stores those and returns the account and a new link key. 422 if it reaches no installation |
+| POST   | `/accounts/:id/refresh` | Body `githubToken`, link key in `Shipped-Link-Keys`. Updates the username, installations and email hashes. The token must be the same account's                                                                                                         |
+| DELETE | `/accounts/:id`         | Link key in `Shipped-Link-Keys`. 204. Deletes every key, device link, installation, email hash and log row of the account at once                                                                                                                       |
+| POST   | `/oauth/exchange`       | Shipped's sign-in: PKCE code → tokens, with the client secret added. GitHub's answer is passed back as is                                                                                                                                               |
+| POST   | `/oauth/refresh`        | Shipped's sign-in: refresh token → new tokens                                                                                                                                                                                                           |
+| POST   | `/github/webhook`       | HMAC-verified webhook. Acked; nothing is sent until #91                                                                                                                                                                                                 |
+
+### Linked accounts and link keys
+
+An account is GitHub's numeric user ID, never its username, which can change.
+Connecting is the only way to link one, and it needs a fresh GitHub token that
+GitHub vouches for. The token is used for that one request and not stored.
+
+- **Link keys** are 256 random bits (base64url, 43 characters). The Worker
+  returns each once and keeps only its SHA-256. Every comparison with a stored
+  hash is constant-time.
+- **More than one key per account.** Connecting an account that is already
+  connected adds a key and keeps the others working, so a device whose iCloud
+  Keychain is off can connect by itself without cutting off the others.
+  Connecting also clears a "needs reconnecting" mark.
+- **Removing deletes every key**, so a user who suspects a problem can cut off
+  old devices. Connecting again after that issues a new key.
+- **Installations are fixed by GitHub.** An account's installations are the ones
+  GitHub lists for its token at connect or refresh. A link key can never add
+  one.
+- **The account routes check the key before asking GitHub**, so they can't be
+  used to test tokens, and an unknown account answers the same `badLinkKey` as a
+  wrong key, so they don't reveal which accounts are connected.
+- **Email hashes are keyed**: HMAC-SHA256 of the trimmed, lower-cased address,
+  with the `EMAIL_HASH_KEY` secret, which the database never holds. Only
+  verified addresses are kept. If GitHub won't list the emails (the App's Email
+  addresses permission wasn't granted), connect still succeeds and refresh keeps
+  the hashes it had.
+
+## What the Worker keeps
+
+The schema is `migrations/0002_v1.sql`. Times are Unix seconds. Nothing here is
+a GitHub token, a link key, an email address, a commit message, a filter or a
+goal.
+
+| Table                   | What it holds                                                                                                                   |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `accounts`              | GitHub user ID (the key), current username, state (`active` or `needsReconnect`). A removed account has no row                  |
+| `link_keys`             | SHA-256 of each of the account's link keys                                                                                      |
+| `account_emails`        | Keyed hashes of the account's verified emails, for matching co-authors                                                          |
+| `account_installations` | The App installations GitHub confirmed the account can reach                                                                    |
+| `devices`               | Device ID, push token, push environment, push mode, "goal met until", commits left                                              |
+| `device_accounts`       | Which devices hear which accounts' commits                                                                                      |
+| `commit_log`            | 7 days of counted commits, one row per commit and account: repo, branches, both arrival times, weight, squash, co-author or not |
+
+The 0.1 `devices` rows are dropped by the migration, not kept.
 
 ## The GitHub App
 
@@ -78,8 +131,14 @@ Only true secrets go through `wrangler secret put`:
 
 ```bash
 pnpm --filter worker exec wrangler secret put GITHUB_WEBHOOK_SECRET
+pnpm --filter worker exec wrangler secret put GITHUB_CLIENT_SECRET
 pnpm --filter worker exec wrangler secret put APNS_AUTH_KEY_P8   # paste the full .p8 PEM, BEGIN/END lines included
+pnpm --filter worker exec wrangler secret put EMAIL_HASH_KEY     # paste the output of: openssl rand -base64 32
 ```
+
+`EMAIL_HASH_KEY` must be at least 32 characters; without it, connect and refresh
+answer `internal`. Set it once per environment and keep it: changing it makes
+every stored email hash unmatchable until each account refreshes.
 
 For development against the sandbox APNs endpoint, change `APNS_HOST` in
 `wrangler.toml` to `https://api.sandbox.push.apple.com` (or add a `[env.dev]`
@@ -122,25 +181,5 @@ pnpm --filter worker exec wrangler tail
 
 ## Silent push payload
 
-```json
-{
-  "aps": { "content-available": 1 },
-  "ev": {
-    "id": "<X-GitHub-Delivery UUID>",
-    "kind": "push | pr_closed | issue_closed",
-    "org": "acme",
-    "repo": "acme/shipped",
-    "actor": "sender-login",
-    "author": "commit-or-pr-author-login",
-    "merged": true,
-    "delta": 1,
-    "at": "2026-04-17T18:42:00Z"
-  }
-}
-```
-
-Transport headers: `apns-push-type: background`, `apns-priority: 5`,
-`apns-topic: <APNS_BUNDLE_ID>`, `apns-collapse-id: <ev.id>`.
-
-On `410 Gone` or `"Unregistered"` / `"BadDeviceToken"` reasons the Worker
-deletes the device row.
+The contract's push payload (`contract/README.md`, "Push payload"). The Worker
+sends it from #91.

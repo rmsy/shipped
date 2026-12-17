@@ -1,0 +1,677 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { env } from "cloudflare:test";
+
+import app from "../src/index";
+import { _resetJwksCacheForTests } from "../src/app-check";
+import {
+  LINK_KEYS_HEADER,
+  connectResponseSchema,
+  errorBodySchema,
+  refreshResponseSchema,
+  type ErrorCode,
+} from "../src/contract";
+import { emailHash, emailHashes } from "../src/email-hash";
+import type { Env } from "../src/env";
+import { hashLinkKey, newLinkKey } from "../src/link-keys";
+import {
+  appCheckJwksHandler,
+  mockFetch,
+  resetDb,
+  withValidAppCheck,
+  type FetchMockHandle,
+} from "./helpers";
+
+const EMAIL_KEY = "test-email-hash-key-0123456789abcdef";
+const TOKEN = "ghu_connectTokenForTests";
+const workerEnv: Env = { ...env, EMAIL_HASH_KEY: EMAIL_KEY };
+
+let handle: FetchMockHandle | null = null;
+
+beforeEach(async () => {
+  await resetDb();
+  _resetJwksCacheForTests();
+});
+
+afterEach(() => {
+  handle?.restore();
+  handle = null;
+});
+
+// --- A fake GitHub ----------------------------------------------------------
+
+interface FakeGitHub {
+  user?: { id: number; login: string };
+  installations?: number[];
+  emails?: { email: string; verified: boolean }[];
+  /** A status to answer every call with, or one path's calls. */
+  status?: number;
+  emailsStatus?: number;
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+function fakeGitHub(fake: FakeGitHub): FetchMockHandle {
+  handle?.restore();
+  handle = mockFetch(
+    appCheckJwksHandler((req) => {
+      const url = new URL(req.url);
+      if (url.hostname !== "api.github.com") {
+        return new Response("unexpected", { status: 500 });
+      }
+      if (fake.status !== undefined) {
+        return json({ message: "nope" }, fake.status);
+      }
+      switch (url.pathname) {
+        case "/user":
+          return json(fake.user ?? { id: 5550001, login: "octo-shipper" });
+        case "/user/installations": {
+          const ids = fake.installations ?? [70000002, 70000011];
+          return json({
+            total_count: ids.length,
+            installations: ids.map((id) => ({ id })),
+          });
+        }
+        case "/user/emails":
+          if (fake.emailsStatus !== undefined) {
+            return json({ message: "nope" }, fake.emailsStatus);
+          }
+          return json(
+            fake.emails ?? [
+              { email: "Octo@Example.com", verified: true, primary: true },
+              { email: "octo@work.example", verified: true, primary: false },
+              { email: "unverified@example.com", verified: false },
+            ],
+          );
+        default:
+          return new Response("unexpected", { status: 500 });
+      }
+    }),
+  );
+  return handle;
+}
+
+function githubCalls(): number {
+  return (handle?.calls ?? []).filter((c) => c.url.includes("api.github.com"))
+    .length;
+}
+
+// --- Requests ---------------------------------------------------------------
+
+async function call(
+  method: string,
+  path: string,
+  opts: {
+    body?: unknown;
+    keys?: string;
+    appCheck?: boolean;
+    rawBody?: string;
+  } = {},
+): Promise<Response> {
+  const headers: Record<string, string> = {};
+  if (opts.body !== undefined || opts.rawBody !== undefined) {
+    headers["content-type"] = "application/json";
+  }
+  if (opts.keys !== undefined) headers[LINK_KEYS_HEADER] = opts.keys;
+  const body =
+    opts.rawBody ??
+    (opts.body === undefined ? null : JSON.stringify(opts.body));
+  const init: RequestInit = { method, headers, body };
+  return app.request(
+    `http://worker.test${path}`,
+    opts.appCheck === false ? init : await withValidAppCheck(init),
+    workerEnv,
+  );
+}
+
+function connect(token = TOKEN): Promise<Response> {
+  return call("POST", "/accounts/connect", { body: { githubToken: token } });
+}
+
+function refresh(id: number, key: string, token = TOKEN): Promise<Response> {
+  return call("POST", `/accounts/${id}/refresh`, {
+    body: { githubToken: token },
+    keys: key,
+  });
+}
+
+function remove(id: number, key: string): Promise<Response> {
+  return call("DELETE", `/accounts/${id}`, { keys: key });
+}
+
+async function expectError(res: Response, status: number, code: ErrorCode) {
+  expect(res.status).toBe(status);
+  const body = errorBodySchema.parse(await res.json());
+  expect(body.code).toBe(code);
+}
+
+async function connected(fake: FakeGitHub = {}) {
+  fakeGitHub(fake);
+  const res = await connect();
+  expect(res.status).toBe(200);
+  return connectResponseSchema.parse(await res.json());
+}
+
+// --- Reading the database -----------------------------------------------------
+
+async function rows<T>(sql: string, ...binds: unknown[]): Promise<T[]> {
+  return (
+    await env.DB.prepare(sql)
+      .bind(...binds)
+      .all<T>()
+  ).results;
+}
+
+async function count(table: string, accountId: number): Promise<number> {
+  const [row] = await rows<{ n: number }>(
+    `SELECT count(*) AS n FROM ${table} WHERE account_id = ?1`,
+    accountId,
+  );
+  return row?.n ?? 0;
+}
+
+async function installationsOf(id: number): Promise<number[]> {
+  return (
+    await rows<{ installation_id: number }>(
+      "SELECT installation_id FROM account_installations WHERE account_id = ?1 ORDER BY installation_id",
+      id,
+    )
+  ).map((r) => r.installation_id);
+}
+
+async function emailHashesOf(id: number): Promise<string[]> {
+  return (
+    await rows<{ email_hash: string }>(
+      "SELECT email_hash FROM account_emails WHERE account_id = ?1 ORDER BY email_hash",
+      id,
+    )
+  ).map((r) => r.email_hash);
+}
+
+/** Every text value in every table, to show what was never stored. */
+async function everythingStored(): Promise<string> {
+  const tables = await rows<{ name: string }>(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations'",
+  );
+  const all = await Promise.all(
+    tables.map((t) => rows<Record<string, unknown>>(`SELECT * FROM ${t.name}`)),
+  );
+  return JSON.stringify(all);
+}
+
+// --- Connect ------------------------------------------------------------------
+
+describe("POST /accounts/connect", () => {
+  it("stores the account, its installations and keyed email hashes, and returns a link key", async () => {
+    fakeGitHub({});
+    const res = await connect();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const body = connectResponseSchema.parse(await res.json());
+    expect(body.account).toEqual({
+      id: 5550001,
+      login: "octo-shipper",
+      state: "active",
+    });
+
+    const [account] = await rows<{ login: string; state: string }>(
+      "SELECT login, state FROM accounts WHERE id = 5550001",
+    );
+    expect(account).toEqual({ login: "octo-shipper", state: "active" });
+    expect(await installationsOf(5550001)).toEqual([70000002, 70000011]);
+
+    // Only verified addresses, normalized, keyed.
+    const expected = await emailHashes(EMAIL_KEY, [
+      "octo@example.com",
+      "octo@work.example",
+    ]);
+    expect(await emailHashesOf(5550001)).toEqual([...expected].sort());
+
+    const [key] = await rows<{ key_hash: string }>(
+      "SELECT key_hash FROM link_keys WHERE account_id = 5550001",
+    );
+    expect(key?.key_hash).toBe(await hashLinkKey(body.linkKey));
+  });
+
+  it("stores neither the token, the key nor any email address", async () => {
+    const { linkKey } = await connected();
+    const stored = (await everythingStored()).toLowerCase();
+    expect(stored).not.toContain(TOKEN.toLowerCase());
+    expect(stored).not.toContain(linkKey.toLowerCase());
+    expect(stored).not.toContain("octo@example.com");
+    expect(stored).not.toContain("octo@work.example");
+    expect(stored).not.toContain("unverified");
+  });
+
+  it("asks GitHub with the caller's token", async () => {
+    await connected();
+    const calls = (handle?.calls ?? []).filter((c) =>
+      c.url.includes("api.github.com"),
+    );
+    expect(calls.map((c) => new URL(c.url).pathname).sort()).toEqual([
+      "/user",
+      "/user/emails",
+      "/user/installations",
+    ]);
+    for (const c of calls) {
+      expect(c.headers.authorization).toBe(`Bearer ${TOKEN}`);
+    }
+  });
+
+  it("refuses a token GitHub rejects, and stores nothing", async () => {
+    fakeGitHub({ status: 401 });
+    await expectError(await connect(), 401, "githubTokenInvalid");
+    expect(await everythingStored()).toBe("[[],[],[],[],[],[],[]]");
+  });
+
+  it("answers githubUnreachable when GitHub errors", async () => {
+    fakeGitHub({ status: 503 });
+    await expectError(await connect(), 502, "githubUnreachable");
+  });
+
+  it("refuses a token whose user reaches no installation, and stores nothing", async () => {
+    fakeGitHub({ installations: [] });
+    await expectError(await connect(), 422, "appNotInstalled");
+    expect(await count("link_keys", 5550001)).toBe(0);
+    expect(await rows("SELECT * FROM accounts")).toHaveLength(0);
+  });
+
+  it("adds a key on a second connect and keeps the first one working", async () => {
+    const first = await connected();
+    const second = await connected();
+    expect(second.linkKey).not.toBe(first.linkKey);
+    expect(await count("link_keys", 5550001)).toBe(2);
+
+    fakeGitHub({});
+    expect((await refresh(5550001, first.linkKey)).status).toBe(200);
+    expect((await refresh(5550001, second.linkKey)).status).toBe(200);
+  });
+
+  it("clears a needs-reconnecting mark", async () => {
+    await connected();
+    await env.DB.prepare(
+      "UPDATE accounts SET state = 'needsReconnect' WHERE id = 5550001",
+    ).run();
+    const again = await connected();
+    expect(again.account.state).toBe("active");
+    const [account] = await rows<{ state: string }>(
+      "SELECT state FROM accounts WHERE id = 5550001",
+    );
+    expect(account?.state).toBe("active");
+  });
+
+  it("connects without emails when GitHub won't list them", async () => {
+    await connected({ emailsStatus: 403 });
+    expect(await emailHashesOf(5550001)).toEqual([]);
+  });
+
+  it("refuses to run without a usable EMAIL_HASH_KEY", async () => {
+    fakeGitHub({});
+    const res = await app.request(
+      "http://worker.test/accounts/connect",
+      await withValidAppCheck({
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ githubToken: TOKEN }),
+      }),
+      { ...workerEnv, EMAIL_HASH_KEY: "short" },
+    );
+    await expectError(res, 500, "internal");
+    expect(await rows("SELECT * FROM accounts")).toHaveLength(0);
+  });
+
+  it("requires App Check", async () => {
+    fakeGitHub({});
+    const res = await call("POST", "/accounts/connect", {
+      body: { githubToken: TOKEN },
+      appCheck: false,
+    });
+    await expectError(res, 401, "appCheckFailed");
+    expect(githubCalls()).toBe(0);
+  });
+
+  it("refuses an invalid App Check token", async () => {
+    fakeGitHub({});
+    const res = await app.request(
+      "http://worker.test/accounts/connect",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-Firebase-AppCheck": "not-a-jwt",
+        },
+        body: JSON.stringify({ githubToken: TOKEN }),
+      },
+      workerEnv,
+    );
+    await expectError(res, 401, "appCheckFailed");
+  });
+
+  it("refuses a body that fails validation", async () => {
+    fakeGitHub({});
+    await expectError(
+      await call("POST", "/accounts/connect", { body: { githubToken: "" } }),
+      400,
+      "invalidRequest",
+    );
+    await expectError(
+      await call("POST", "/accounts/connect", { body: { token: TOKEN } }),
+      400,
+      "invalidRequest",
+    );
+    await expectError(
+      await call("POST", "/accounts/connect", { rawBody: "{not json" }),
+      400,
+      "invalidRequest",
+    );
+    expect(githubCalls()).toBe(0);
+  });
+});
+
+// --- Refresh ----------------------------------------------------------------
+
+describe("POST /accounts/:id/refresh", () => {
+  it("follows a rename, keeping the ID and the key", async () => {
+    const { linkKey } = await connected();
+    fakeGitHub({
+      user: { id: 5550001, login: "octo-renamed" },
+      installations: [70000002, 70000010],
+      emails: [{ email: "new@example.com", verified: true }],
+    });
+
+    const res = await refresh(5550001, linkKey);
+    expect(res.status).toBe(200);
+    const body = refreshResponseSchema.parse(await res.json());
+    expect(body.account).toEqual({
+      id: 5550001,
+      login: "octo-renamed",
+      state: "active",
+    });
+
+    const [account] = await rows<{ login: string }>(
+      "SELECT login FROM accounts WHERE id = 5550001",
+    );
+    expect(account?.login).toBe("octo-renamed");
+    expect(await installationsOf(5550001)).toEqual([70000002, 70000010]);
+    expect(await emailHashesOf(5550001)).toEqual(
+      await emailHashes(EMAIL_KEY, ["new@example.com"]),
+    );
+
+    // Still the same key.
+    fakeGitHub({ user: { id: 5550001, login: "octo-renamed" } });
+    expect((await refresh(5550001, linkKey)).status).toBe(200);
+  });
+
+  it("keeps the stored email hashes when GitHub won't list emails", async () => {
+    const { linkKey } = await connected();
+    const before = await emailHashesOf(5550001);
+    fakeGitHub({ emailsStatus: 404 });
+    expect((await refresh(5550001, linkKey)).status).toBe(200);
+    expect(await emailHashesOf(5550001)).toEqual(before);
+    expect(before).toHaveLength(2);
+  });
+
+  it("refuses a key that isn't the account's, before asking GitHub", async () => {
+    await connected();
+    fakeGitHub({});
+    await expectError(await refresh(5550001, newLinkKey()), 401, "badLinkKey");
+    await expectError(await refresh(42, newLinkKey()), 401, "badLinkKey");
+    expect(githubCalls()).toBe(0);
+  });
+
+  it("refuses another account's key", async () => {
+    const mine = await connected();
+    const theirs = await connected({
+      user: { id: 5550002, login: "repo-owner" },
+    });
+    fakeGitHub({ user: { id: 5550002, login: "repo-owner" } });
+    await expectError(
+      await refresh(mine.account.id, theirs.linkKey),
+      401,
+      "badLinkKey",
+    );
+  });
+
+  it("refuses a token that belongs to another account, changing nothing", async () => {
+    const { linkKey } = await connected();
+    fakeGitHub({
+      user: { id: 5550002, login: "repo-owner" },
+      installations: [70000010],
+    });
+    await expectError(
+      await refresh(5550001, linkKey),
+      401,
+      "githubTokenInvalid",
+    );
+    expect(await installationsOf(5550001)).toEqual([70000002, 70000011]);
+  });
+
+  it("refuses a token GitHub rejects", async () => {
+    const { linkKey } = await connected();
+    fakeGitHub({ status: 401 });
+    await expectError(
+      await refresh(5550001, linkKey),
+      401,
+      "githubTokenInvalid",
+    );
+  });
+
+  it("refuses a token that reaches no installation, changing nothing", async () => {
+    const { linkKey } = await connected();
+    fakeGitHub({ installations: [] });
+    await expectError(await refresh(5550001, linkKey), 422, "appNotInstalled");
+    expect(await installationsOf(5550001)).toEqual([70000002, 70000011]);
+  });
+
+  it("requires App Check", async () => {
+    const { linkKey } = await connected();
+    const res = await call("POST", "/accounts/5550001/refresh", {
+      body: { githubToken: TOKEN },
+      keys: linkKey,
+      appCheck: false,
+    });
+    await expectError(res, 401, "appCheckFailed");
+  });
+
+  it("refuses a request that fails validation", async () => {
+    const { linkKey } = await connected();
+    fakeGitHub({});
+    await expectError(
+      await call("POST", "/accounts/5550001/refresh", {
+        body: {},
+        keys: linkKey,
+      }),
+      400,
+      "invalidRequest",
+    );
+    await expectError(
+      await call("POST", "/accounts/5550001/refresh", {
+        body: { githubToken: TOKEN },
+      }),
+      400,
+      "invalidRequest",
+    );
+    await expectError(
+      await call("POST", "/accounts/5550001/refresh", {
+        body: { githubToken: TOKEN },
+        keys: "not-a-key",
+      }),
+      400,
+      "invalidRequest",
+    );
+    await expectError(
+      await call("POST", "/accounts/octo/refresh", {
+        body: { githubToken: TOKEN },
+        keys: linkKey,
+      }),
+      400,
+      "invalidRequest",
+    );
+    expect(githubCalls()).toBe(0);
+  });
+});
+
+// --- Remove -------------------------------------------------------------------
+
+describe("DELETE /accounts/:id", () => {
+  async function seedDeviceAndLog(accountId: number, deviceId: string) {
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO devices (device_id, push_token, environment, created_at, updated_at)
+         VALUES (?1, ?2, 'production', 0, 0)`,
+      ).bind(deviceId, deviceId.replace(/-/g, "").padEnd(64, "a")),
+      env.DB.prepare(
+        "INSERT INTO device_accounts (device_id, account_id) VALUES (?1, ?2)",
+      ).bind(deviceId, accountId),
+      env.DB.prepare(
+        `INSERT INTO commit_log (account_id, commit_id, repo, branch, default_branch, received_at, written_at)
+         VALUES (?1, 'abcdef012345', 'octo-shipper/hello-world', 'main', 'main', 0, 0)`,
+      ).bind(accountId),
+    ]);
+  }
+
+  it("deletes every key, link, installation, email hash and log row, and the key stops working", async () => {
+    const first = await connected();
+    const second = await connected();
+    const other = await connected({
+      user: { id: 5550002, login: "repo-owner" },
+    });
+    const deviceA = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const deviceB = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+    await seedDeviceAndLog(5550001, deviceA);
+    await seedDeviceAndLog(5550002, deviceB);
+
+    const res = await remove(5550001, first.linkKey);
+    expect(res.status).toBe(204);
+    expect(await res.text()).toBe("");
+
+    for (const table of [
+      "link_keys",
+      "device_accounts",
+      "account_installations",
+      "account_emails",
+      "commit_log",
+    ]) {
+      expect(await count(table, 5550001)).toBe(0);
+    }
+    expect(
+      await rows("SELECT * FROM accounts WHERE id = 5550001"),
+    ).toHaveLength(0);
+
+    // Neither of its keys works any more.
+    fakeGitHub({});
+    await expectError(await refresh(5550001, first.linkKey), 401, "badLinkKey");
+    await expectError(
+      await refresh(5550001, second.linkKey),
+      401,
+      "badLinkKey",
+    );
+    await expectError(await remove(5550001, second.linkKey), 401, "badLinkKey");
+
+    // The other account, and the device itself, are untouched.
+    expect(await count("link_keys", 5550002)).toBe(1);
+    expect(await count("device_accounts", 5550002)).toBe(1);
+    expect(await count("commit_log", 5550002)).toBe(1);
+    expect(await rows("SELECT * FROM devices")).toHaveLength(2);
+    fakeGitHub({ user: { id: 5550002, login: "repo-owner" } });
+    expect((await refresh(5550002, other.linkKey)).status).toBe(200);
+  });
+
+  it("issues a fresh key when the account connects again", async () => {
+    const before = await connected();
+    expect((await remove(5550001, before.linkKey)).status).toBe(204);
+    const after = await connected();
+    expect(after.linkKey).not.toBe(before.linkKey);
+    expect(await count("link_keys", 5550001)).toBe(1);
+  });
+
+  it("refuses a wrong key and deletes nothing", async () => {
+    await connected();
+    await expectError(await remove(5550001, newLinkKey()), 401, "badLinkKey");
+    expect(await count("link_keys", 5550001)).toBe(1);
+    expect(await count("account_installations", 5550001)).toBe(2);
+  });
+
+  it("requires App Check", async () => {
+    const { linkKey } = await connected();
+    const res = await call("DELETE", "/accounts/5550001", {
+      keys: linkKey,
+      appCheck: false,
+    });
+    await expectError(res, 401, "appCheckFailed");
+    expect(await count("link_keys", 5550001)).toBe(1);
+  });
+
+  it("refuses a request without a valid link key header", async () => {
+    await connected();
+    await expectError(
+      await call("DELETE", "/accounts/5550001"),
+      400,
+      "invalidRequest",
+    );
+    await expectError(
+      await call("DELETE", "/accounts/5550001", { keys: "" }),
+      400,
+      "invalidRequest",
+    );
+  });
+});
+
+// --- Keyed email hashes -----------------------------------------------------
+
+describe("emailHash", () => {
+  it("can't be matched without the secret", async () => {
+    const email = "octo@example.com";
+    const stored = await emailHash(EMAIL_KEY, email);
+
+    // Someone with only the database tries the obvious hashes of a guess.
+    const plain = new Uint8Array(
+      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(email)),
+    );
+    const plainHex = [...plain]
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+    expect(stored).not.toBe(plainHex);
+    expect(
+      await emailHash("another-secret-of-at-least-32-chars!!", email),
+    ).not.toBe(stored);
+
+    // With the secret, the same address always matches.
+    expect(await emailHash(EMAIL_KEY, email)).toBe(stored);
+  });
+
+  it("is an HMAC-SHA256 of the trimmed, lower-cased address", async () => {
+    const key = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(EMAIL_KEY),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+    const mac = new Uint8Array(
+      await crypto.subtle.sign(
+        "HMAC",
+        key,
+        new TextEncoder().encode("octo@example.com"),
+      ),
+    );
+    const expected = [...mac]
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+    expect(await emailHash(EMAIL_KEY, "  Octo@Example.COM ")).toBe(expected);
+  });
+
+  it("refuses a missing or short secret", async () => {
+    await expect(emailHash("", "a@b.c")).rejects.toThrow();
+    await expect(emailHash("x".repeat(31), "a@b.c")).rejects.toThrow();
+  });
+
+  it("drops repeats", async () => {
+    const hashes = await emailHashes(EMAIL_KEY, ["a@b.c", "A@B.C", "d@e.f"]);
+    expect(hashes).toHaveLength(2);
+  });
+});
