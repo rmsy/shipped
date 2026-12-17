@@ -109,14 +109,18 @@ enum SettingsSummary {
         case ended
     }
 
-    static func subscription(_ state: SubscriptionState?) -> Subscription? {
+    /// Ended follows the lock's rule (`SubscriptionLapse`), so the row
+    /// and the lock always agree: a failed renewal is a payment problem
+    /// through Apple's grace period, and has ended once it passes or the
+    /// subscription is in billing retry.
+    static func subscription(_ state: SubscriptionState?, now: Date) -> Subscription? {
         switch state?.status {
-        case .trial: return .trial
-        case .active: return .active
-        case .gracePeriod, .billingRetry: return .paymentProblem
-        case .expired: return .ended
         // Never subscribed (`Status.none`), or not read yet.
         case .some(.none), nil: return nil
+        case .trial: return .trial
+        case .active: return .active
+        case .gracePeriod, .billingRetry, .expired:
+            return SubscriptionLapse.hasEnded(state, at: now) ? .ended : .paymentProblem
         }
     }
 
