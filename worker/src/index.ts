@@ -10,12 +10,12 @@
  *   GET    /log                   — the accounts' last 7 days of commits
  *   POST   /oauth/exchange        — GitHub OAuth code → tokens (adds the secret)
  *   POST   /oauth/refresh         — GitHub OAuth token refresh
- *   POST   /github/webhook        — HMAC-verified; acked, nothing sent yet
+ *   POST   /github/webhook        — HMAC-verified; counts pushes, writes the
+ *                                    7-day log and pushes to devices
  *
  * Every route but the webhook requires a Firebase App Check token.
  *
- * v1's schema (#89) replaced 0.1's `devices` table, so 0.1's webhook fan-out
- * is gone: counting and sending pushes come back in #91.
+ * A daily cron (wrangler.toml) prunes the 7-day log.
  */
 
 import { Hono } from "hono";
@@ -23,10 +23,11 @@ import { Hono } from "hono";
 import { accounts } from "./accounts";
 import { devices } from "./devices";
 import type { Env } from "./env";
-import { verifyWebhookSignature } from "./github";
-import { log } from "./log";
+import { github } from "./github";
+import { log, pruneLog } from "./log";
 import { handleExchange, handleRefresh } from "./oauth";
 import { requireAppCheck } from "./app-check";
+import { unixNow } from "./devices";
 
 interface HonoEnv {
   Bindings: Env;
@@ -66,31 +67,18 @@ app.post("/oauth/refresh", handleRefresh);
 
 // POST /github/webhook ------------------------------------------------------
 
-app.post("/github/webhook", async (c) => {
-  const raw = await c.req.text();
-  const sig = c.req.header("x-hub-signature-256");
-  const valid = await verifyWebhookSignature(
-    raw,
-    sig ?? null,
-    c.env.GITHUB_WEBHOOK_SECRET,
-  );
-  if (!valid) {
-    return c.json({ error: "bad_signature" }, 401);
-  }
+app.route("/github", github);
 
-  const eventName = c.req.header("x-github-event");
-  const deliveryId = c.req.header("x-github-delivery");
-  if (!eventName || !deliveryId) {
-    return c.json({ error: "missing_headers" }, 400);
-  }
+// The daily cron ------------------------------------------------------------
 
-  // GitHub sends `ping` on initial install — ack it but do nothing.
-  if (eventName === "ping") {
-    return c.json({ ok: true, ping: true });
-  }
+/** Deletes the log rows that fell out of the 7-day window. */
+async function scheduled(
+  _controller: ScheduledController,
+  env: Env,
+): Promise<void> {
+  const deleted = await pruneLog(env.DB, unixNow());
+  console.log(`log: pruned ${deleted} rows`);
+}
 
-  // Counting the event and sending pushes comes back in #91.
-  return c.json({ ok: true });
-});
-
-export default app;
+// The Hono app, with the cron's handler beside its fetch handler.
+export default Object.assign(app, { scheduled });

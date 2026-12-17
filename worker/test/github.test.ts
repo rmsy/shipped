@@ -2,39 +2,16 @@ import { describe, it, expect } from "vitest";
 
 import {
   computeHmacHex,
-  extractInstallationId,
-  issuesEventSchema,
-  packDescriptorsForDevices,
-  pullRequestEventSchema,
+  pullRequestClosedSchema,
   pushEventSchema,
   verifyWebhookSignature,
 } from "../src/github";
-import type { DeviceRow } from "../src/devices";
-import pushPayload from "./fixtures/push.json";
-import prMergedPayload from "./fixtures/pull_request_closed_merged.json";
-import prOpenedPayload from "./fixtures/pull_request_opened.json";
-import issuesClosedPayload from "./fixtures/issues_closed.json";
+import squashPush from "../../contract/fixtures/github/push/squash-merged-to-main.json";
+import branchDeleted from "../../contract/fixtures/github/push/branch-deleted.json";
+import squashPr from "../../contract/fixtures/github/pull_request/closed-squash-merged.json";
 
-// The HMAC tests below sign `pushRaw` with a test secret and verify the result.
-// Whatever string we pass to signWebhook/computeHmacHex must be byte-identical
-// to what we pass to verifyWebhookSignature — the source file's whitespace is
-// irrelevant because the Worker in prod signs whatever GitHub sent it. Using
-// JSON.stringify on the imported object yields a stable string for both sides.
-const pushRaw = JSON.stringify(pushPayload);
-const prMergedRaw = JSON.stringify(prMergedPayload);
-const prOpenedRaw = JSON.stringify(prOpenedPayload);
-const issuesClosedRaw = JSON.stringify(issuesClosedPayload);
-
-const device = (over: Partial<DeviceRow> = {}): DeviceRow => ({
-  apns_token: "deadbeef".repeat(8),
-  github_login: "alice",
-  installation_id: 42,
-  bundle_id: "me.isaacmoore.shipped",
-  env: "prod",
-  created_at: "2026-04-17T00:00:00Z",
-  last_seen: "2026-04-17T00:00:00Z",
-  ...over,
-});
+// Signed as GitHub would sign it: the bytes verified are the bytes signed.
+const pushRaw = JSON.stringify(squashPush);
 
 describe("verifyWebhookSignature", () => {
   const secret = "super-secret";
@@ -54,7 +31,7 @@ describe("verifyWebhookSignature", () => {
   it("rejects when the body was tampered", async () => {
     const mac = await computeHmacHex(pushRaw, secret);
     const ok = await verifyWebhookSignature(
-      pushRaw.replace("acme", "evil"),
+      pushRaw.replace("octo-shipper", "evil-shipper"),
       `sha256=${mac}`,
       secret,
     );
@@ -87,192 +64,56 @@ describe("verifyWebhookSignature", () => {
   });
 });
 
-describe("Zod schemas", () => {
-  it("parses a realistic push payload", () => {
-    const parsed = pushEventSchema.safeParse(JSON.parse(pushRaw));
-    expect(parsed.success).toBe(true);
-  });
-
-  it("parses a pull_request closed+merged payload", () => {
-    const parsed = pullRequestEventSchema.safeParse(JSON.parse(prMergedRaw));
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.pull_request.merged).toBe(true);
-    }
-  });
-
-  it("parses an issues closed payload", () => {
-    const parsed = issuesEventSchema.safeParse(JSON.parse(issuesClosedRaw));
-    expect(parsed.success).toBe(true);
-  });
-
-  it("tolerates extra/unknown fields via passthrough", () => {
-    const raw = JSON.parse(pushRaw);
-    raw.commits[0].extra_future_field = { nested: "ok" };
-    const parsed = pushEventSchema.safeParse(raw);
-    expect(parsed.success).toBe(true);
-  });
-
-  it("fails when required fields are missing", () => {
-    const raw = JSON.parse(pushRaw);
-    delete raw.repository;
-    const parsed = pushEventSchema.safeParse(raw);
-    expect(parsed.success).toBe(false);
-  });
-});
-
-describe("packDescriptorsForDevices", () => {
-  it("emits delta=2 for push with two commits by target login", () => {
-    const out = packDescriptorsForDevices({
-      eventName: "push",
-      deliveryId: "delivery-1",
-      rawEvent: JSON.parse(pushRaw),
-      devices: [device({ github_login: "alice" })],
-      now: "2026-04-17T18:42:00Z",
+describe("Zod schemas, on GitHub's recorded deliveries", () => {
+  it("reads the squash merge's push", () => {
+    const parsed = pushEventSchema.parse(squashPush);
+    expect(parsed).toMatchObject({
+      ref: "refs/heads/main",
+      deleted: false,
+      installation: { id: 70000002 },
+      repository: {
+        full_name: "octo-shipper/hello-world",
+        default_branch: "main",
+      },
+      sender: { id: 5550001, login: "octo-shipper", type: "User" },
     });
-    expect(out).toHaveLength(1);
-    expect(out[0]?.descriptor.delta).toBe(2);
-    expect(out[0]?.descriptor.kind).toBe("push");
-    expect(out[0]?.descriptor.repo).toBe("acme/shipped");
-    expect(out[0]?.descriptor.author).toBe("alice");
-    expect(out[0]?.descriptor.at).toBe("2026-04-17T18:42:00Z");
-  });
-
-  it("skips devices whose login authored zero commits", () => {
-    const out = packDescriptorsForDevices({
-      eventName: "push",
-      deliveryId: "delivery-2",
-      rawEvent: JSON.parse(pushRaw),
-      devices: [device({ github_login: "zoe" })],
+    expect(parsed.commits).toHaveLength(1);
+    expect(parsed.commits[0]).toMatchObject({
+      id: "f77695ae7ad3ec2fa6e918b510913320e4ad7ea5",
+      distinct: true,
+      author: { email: "octo-shipper@example.com", username: "octo-shipper" },
     });
-    expect(out).toHaveLength(0);
   });
 
-  it("emits one descriptor per matching device for multi-device push", () => {
-    const out = packDescriptorsForDevices({
-      eventName: "push",
-      deliveryId: "d",
-      rawEvent: JSON.parse(pushRaw),
-      devices: [
-        device({ github_login: "alice", apns_token: "a".repeat(64) }),
-        device({ github_login: "bob", apns_token: "b".repeat(64) }),
-        device({ github_login: "zoe", apns_token: "c".repeat(64) }),
-      ],
+  it("reads the push that deleted a branch", () => {
+    expect(pushEventSchema.parse(branchDeleted)).toMatchObject({
+      deleted: true,
+      commits: [],
     });
-    expect(out.map((p) => p.device.github_login)).toEqual(["alice", "bob"]);
-    expect(
-      out.find((p) => p.device.github_login === "alice")?.descriptor.delta,
-    ).toBe(2);
-    expect(
-      out.find((p) => p.device.github_login === "bob")?.descriptor.delta,
-    ).toBe(1);
   });
 
-  it("ignores pull_request actions other than closed", () => {
-    const out = packDescriptorsForDevices({
-      eventName: "pull_request",
-      deliveryId: "d",
-      rawEvent: JSON.parse(prOpenedRaw),
-      devices: [device()],
+  it("reads the merged pull request", () => {
+    expect(pullRequestClosedSchema.parse(squashPr).pull_request).toMatchObject({
+      merged: true,
+      merge_commit_sha: "f77695ae7ad3ec2fa6e918b510913320e4ad7ea5",
+      commits: 5,
+      user: { id: 5550001, login: "octo-shipper" },
+      base: { ref: "main" },
     });
-    expect(out).toHaveLength(0);
   });
 
-  it("packs pull_request.closed with merged flag and delta=1", () => {
-    const out = packDescriptorsForDevices({
-      eventName: "pull_request",
-      deliveryId: "d",
-      rawEvent: JSON.parse(prMergedRaw),
-      devices: [device({ github_login: "carol" })],
-    });
-    expect(out).toHaveLength(1);
-    expect(out[0]?.descriptor.kind).toBe("pr_closed");
-    expect(out[0]?.descriptor.merged).toBe(true);
-    expect(out[0]?.descriptor.delta).toBe(1);
-    expect(out[0]?.descriptor.actor).toBe("carol");
-    expect(out[0]?.descriptor.author).toBe("alice");
-  });
-
-  it("packs issues.closed with delta=1", () => {
-    const out = packDescriptorsForDevices({
-      eventName: "issues",
-      deliveryId: "d",
-      rawEvent: JSON.parse(issuesClosedRaw),
-      devices: [device({ github_login: "alice" })],
-    });
-    expect(out).toHaveLength(1);
-    expect(out[0]?.descriptor.kind).toBe("issue_closed");
-    expect(out[0]?.descriptor.author).toBe("dave");
-    expect(out[0]?.descriptor.actor).toBe("alice");
-  });
-
-  // The PR fixture is authored by alice and closed by carol; the issue
-  // fixture is authored by dave and closed by alice.
-  it.each([
-    ["pull_request", prMergedRaw, "Carol", "alice"],
-    ["issues", issuesClosedRaw, "ALICE", "dave"],
-  ])(
-    "sends %s.closed only to the devices of whoever closed it",
-    (eventName, raw, closer, author) => {
-      const closerPhone = device({ github_login: closer, apns_token: "aa" });
-      const closerTablet = device({ github_login: closer, apns_token: "bb" });
-      const out = packDescriptorsForDevices({
-        eventName,
-        deliveryId: "d",
-        rawEvent: JSON.parse(raw),
-        devices: [
-          closerPhone,
-          device({ github_login: author, apns_token: "cc" }),
-          device({ github_login: "bystander", apns_token: "dd" }),
-          closerTablet,
-        ],
-      });
-      expect(out.map((p) => p.device)).toEqual([closerPhone, closerTablet]);
-    },
-  );
-
-  it.each([
-    ["pull_request", prMergedRaw],
-    ["issues", issuesClosedRaw],
-  ])(
-    "sends %s.closed to nobody when the closer has no device",
-    (eventName, raw) => {
-      const out = packDescriptorsForDevices({
-        eventName,
-        deliveryId: "d",
-        rawEvent: JSON.parse(raw),
-        devices: [device({ github_login: "bystander" })],
-      });
-      expect(out).toHaveLength(0);
-    },
-  );
-
-  it("ignores unknown event names", () => {
-    const out = packDescriptorsForDevices({
-      eventName: "star",
-      deliveryId: "d",
-      rawEvent: JSON.parse(pushRaw),
-      devices: [device()],
-    });
-    expect(out).toHaveLength(0);
-  });
-
-  it("ignores malformed payloads for known events", () => {
-    const out = packDescriptorsForDevices({
-      eventName: "push",
-      deliveryId: "d",
-      rawEvent: { not: "a push" },
-      devices: [device()],
-    });
-    expect(out).toHaveLength(0);
-  });
-});
-
-describe("extractInstallationId", () => {
-  it("pulls installation.id out", () => {
-    expect(extractInstallationId(JSON.parse(pushRaw))).toBe(42);
-  });
-  it("returns null when missing", () => {
-    expect(extractInstallationId({ foo: 1 })).toBe(null);
+  it("refuses a push missing what counting reads", () => {
+    const { commits: _commits, ...noCommits } = squashPush;
+    expect(pushEventSchema.safeParse(noCommits).success).toBe(false);
+    const badSha = {
+      ...squashPush,
+      commits: [{ ...squashPush.commits[0], id: "f77695ae" }],
+    };
+    expect(pushEventSchema.safeParse(badSha).success).toBe(false);
+    const badRepo = {
+      ...squashPush,
+      repository: { ...squashPush.repository, full_name: "no-slash" },
+    };
+    expect(pushEventSchema.safeParse(badRepo).success).toBe(false);
   });
 });

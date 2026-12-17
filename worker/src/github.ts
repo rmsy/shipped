@@ -1,15 +1,46 @@
 /**
- * GitHub webhook plumbing:
+ * The GitHub webhook (#91): `POST /github/webhook`.
  *
- *  - Constant-time HMAC-SHA256 verification of the raw request body.
- *  - Zod schemas for the only three events we subscribe to.
- *  - Pure event-packer that converts a parsed event + list of target devices
- *    into per-device silent-push descriptors (or drops the device if the
- *    event contributes nothing to its counts).
+ * 1. The signature is checked first, in constant time, over the raw body;
+ *    anything unsigned or wrongly signed is dropped with 401.
+ * 2. The time it arrived is stamped once: it is every counted commit's
+ *    `receivedAt`, in the log and in every device's push.
+ * 3. The body is validated with Zod and dispatched by `X-GitHub-Event`:
+ *    - `push`: counted (counting.ts), written to the 7-day log (log.ts) and
+ *      sent to every device linked to the accounts it counts for;
+ *    - `pull_request`, closed and merged: a possible squash merge's weight
+ *      and credit (log.ts, `notePullRequest`);
+ *    - anything else is acknowledged and ignored (#92 handles lost access).
+ * 4. The log is written before the answer, so a failure is a 500 GitHub
+ *    shows on the delivery. The pushes go out after it, in `waitUntil`.
+ *
+ * Neither a body, a commit message nor an email address is ever logged.
  */
 
+import { Hono } from "hono";
 import { z } from "zod";
-import type { DeviceRow } from "./devices";
+
+import { buildSilentPushPayload, pushToDevice } from "./apns";
+import {
+  branchOf,
+  countPush,
+  isBotPush,
+  pushEmails,
+  type Candidate,
+  type CountedCommit,
+  type PushInput,
+} from "./counting";
+import { toCommitId, type Commit, type UncountedNotice } from "./contract";
+import { devicesForAccounts, unixNow, type LinkedDevice } from "./devices";
+import { emailHash } from "./email-hash";
+import type { Env } from "./env";
+import {
+  notePullRequest,
+  writeCounted,
+  type LogCommit,
+  type LogWrite,
+} from "./log";
+import { buildPushPayload, commitsForDevice } from "./payload";
 
 /** Hex-encode a byte array (lower-case, no separator). */
 function bytesToHex(bytes: Uint8Array): string {
@@ -104,231 +135,381 @@ export async function computeHmacHex(
 }
 
 // ---------------------------------------------------------------------------
-// Zod schemas
+// Bodies
 // ---------------------------------------------------------------------------
 
-const installationRef = z
-  .object({ id: z.number().int().nonnegative() })
-  .passthrough();
+const installation = z.object({ id: z.number().int().positive() });
 
-const userRef = z.object({ login: z.string().min(1) }).passthrough();
+const user = z.object({
+  id: z.number().int().positive(),
+  login: z.string().min(1),
+  type: z.string().optional(),
+});
 
-const repositoryRef = z
-  .object({
-    name: z.string().min(1),
-    full_name: z.string().min(1),
-    owner: userRef,
-  })
-  .passthrough();
+const repository = z.object({
+  full_name: z.string().regex(/^[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/),
+  default_branch: z.string().min(1),
+});
 
-const commitAuthor = z
-  .object({
-    name: z.string().optional(),
-    email: z.string().optional(),
-    username: z.string().optional(),
-  })
-  .passthrough();
+/** A full commit SHA: 40 hex characters, or 64 in a SHA-256 repo. */
+const sha = z.string().regex(/^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/);
 
-const commit = z
-  .object({
-    id: z.string().min(1),
-    message: z.string(),
-    author: commitAuthor,
-  })
-  .passthrough();
+/** A `push` delivery: only what counting reads. Unknown keys are ignored. */
+export const pushEventSchema = z.object({
+  ref: z.string().min(1),
+  deleted: z.boolean().default(false),
+  installation,
+  repository,
+  sender: user,
+  commits: z.array(
+    z.object({
+      id: sha,
+      distinct: z.boolean(),
+      message: z.string(),
+      author: z.object({
+        email: z.string().optional(),
+        username: z.string().optional(),
+      }),
+    }),
+  ),
+});
 
-export const pushEventSchema = z
-  .object({
-    installation: installationRef,
-    repository: repositoryRef,
-    sender: userRef,
-    commits: z.array(commit),
-  })
-  .passthrough();
+/** Any `pull_request` delivery: its action decides whether to read more. */
+const pullRequestActionSchema = z.object({ action: z.string() });
 
-export const pullRequestEventSchema = z
-  .object({
-    action: z.string(),
-    installation: installationRef,
-    repository: repositoryRef,
-    sender: userRef,
-    pull_request: z
-      .object({
-        number: z.number().int(),
-        merged: z.boolean(),
-        user: userRef,
-      })
-      .passthrough(),
-  })
-  .passthrough();
-
-export const issuesEventSchema = z
-  .object({
-    action: z.string(),
-    installation: installationRef,
-    repository: repositoryRef,
-    sender: userRef,
-    issue: z
-      .object({
-        number: z.number().int(),
-        user: userRef,
-      })
-      .passthrough(),
-  })
-  .passthrough();
+/** A closed `pull_request` delivery: only what a squash merge needs. */
+export const pullRequestClosedSchema = z.object({
+  action: z.literal("closed"),
+  installation,
+  repository,
+  pull_request: z.object({
+    merged: z.boolean().nullish(),
+    merge_commit_sha: sha.nullish(),
+    commits: z.number().int().nonnegative(),
+    user,
+    base: z.object({ ref: z.string().min(1) }),
+  }),
+});
 
 export type PushEvent = z.infer<typeof pushEventSchema>;
-export type PullRequestEvent = z.infer<typeof pullRequestEventSchema>;
-export type IssuesEvent = z.infer<typeof issuesEventSchema>;
+export type PullRequestClosedEvent = z.infer<typeof pullRequestClosedSchema>;
 
 // ---------------------------------------------------------------------------
-// Event packer
+// The route
 // ---------------------------------------------------------------------------
 
-export type EventKind = "push" | "pr_closed" | "issue_closed";
-
-export interface EventDescriptor {
-  readonly id: string;
-  readonly kind: EventKind;
-  readonly org: string;
-  readonly repo: string;
-  readonly actor: string;
-  readonly author: string;
-  readonly merged?: boolean;
-  readonly delta: number;
-  readonly at: string;
+interface GitHubEnv {
+  Bindings: Env;
 }
 
-/** Target of a packed push: which device gets which descriptor. */
-export interface PackedPush {
-  readonly device: DeviceRow;
-  readonly descriptor: EventDescriptor;
+export const github = new Hono<GitHubEnv>();
+
+/** What one delivery sends: commits for devices, and the notice. */
+export interface Outgoing {
+  readonly commits: readonly Commit[];
+  readonly uncounted?: UncountedNotice | undefined;
 }
 
-interface PackArgs {
-  readonly eventName: string;
-  readonly deliveryId: string;
-  readonly rawEvent: unknown;
-  readonly devices: readonly DeviceRow[];
-  /** ISO8601 timestamp to stamp into the descriptor. Defaults to now. */
-  readonly now?: string;
-}
+github.post("/webhook", async (c) => {
+  // Stamped before anything else: the time GitHub's push reached us.
+  const receivedAt = unixNow();
+  const raw = await c.req.text();
+  const valid = await verifyWebhookSignature(
+    raw,
+    c.req.header("x-hub-signature-256") ?? null,
+    c.env.GITHUB_WEBHOOK_SECRET,
+  );
+  if (!valid) return c.json({ error: "bad_signature" }, 401);
 
-/**
- * Turn a validated GitHub event + a list of candidate devices into one
- * descriptor per *affected* device. A device is not affected (and is
- * therefore filtered out) when:
- *   - a push carries no commits authored by that device's github_login,
- *   - a closed PR/issue was closed by someone else (see `pushesForActor`), or
- *   - the event is a `push`/`pull_request`/`issues` action we don't handle.
- */
-export function packDescriptorsForDevices(
-  args: PackArgs,
-): readonly PackedPush[] {
-  const { eventName, deliveryId, rawEvent, devices } = args;
-  const at = args.now ?? new Date().toISOString();
+  const eventName = c.req.header("x-github-event");
+  const deliveryId = c.req.header("x-github-delivery");
+  if (!eventName || !deliveryId) {
+    return c.json({ error: "missing_headers" }, 400);
+  }
+  if (eventName !== "push" && eventName !== "pull_request") {
+    // `ping` on install, and the access events #92 handles.
+    return c.json({ ok: true });
+  }
 
+  let body: unknown;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return c.json({ error: "invalid_body" }, 400);
+  }
+
+  let outgoing: Outgoing | null;
   if (eventName === "push") {
-    const parsed = pushEventSchema.safeParse(rawEvent);
-    if (!parsed.success) return [];
-    const ev = parsed.data;
-    const out: PackedPush[] = [];
-    for (const device of devices) {
-      const delta = countCommitsByLogin(ev, device.github_login);
-      if (delta === 0) continue;
-      out.push({
-        device,
-        descriptor: {
-          id: deliveryId,
-          kind: "push",
-          org: ev.repository.owner.login,
-          repo: ev.repository.full_name,
-          actor: ev.sender.login,
-          author: device.github_login,
-          delta,
-          at,
-        },
-      });
-    }
-    return out;
+    const push = pushEventSchema.safeParse(body);
+    if (!push.success) return c.json({ error: "invalid_body" }, 400);
+    outgoing = await handlePush(
+      c.env.DB,
+      c.env.EMAIL_HASH_KEY,
+      push.data,
+      receivedAt,
+    );
+  } else {
+    const action = pullRequestActionSchema.safeParse(body);
+    if (!action.success) return c.json({ error: "invalid_body" }, 400);
+    if (action.data.action !== "closed") return c.json({ ok: true });
+    const pr = pullRequestClosedSchema.safeParse(body);
+    if (!pr.success) return c.json({ error: "invalid_body" }, 400);
+    outgoing = await handlePullRequest(c.env.DB, pr.data);
   }
 
-  if (eventName === "pull_request") {
-    const parsed = pullRequestEventSchema.safeParse(rawEvent);
-    if (!parsed.success) return [];
-    const ev = parsed.data;
-    if (ev.action !== "closed") return [];
-    const descriptor: EventDescriptor = {
-      id: deliveryId,
-      kind: "pr_closed",
-      org: ev.repository.owner.login,
-      repo: ev.repository.full_name,
-      actor: ev.sender.login,
-      author: ev.pull_request.user.login,
-      merged: ev.pull_request.merged,
-      delta: 1,
-      at,
-    };
-    return pushesForActor(devices, descriptor);
+  if (outgoing !== null) {
+    c.executionCtx.waitUntil(deliver(c.env, deliveryId, outgoing));
+  }
+  return c.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------
+// push
+// ---------------------------------------------------------------------------
+
+/**
+ * Counts a push and writes it to the log. Answers what to send, or null
+ * when nothing counted and nothing is to be said.
+ */
+export async function handlePush(
+  db: D1Database,
+  emailHashKey: string,
+  event: PushEvent,
+  receivedAt: number,
+): Promise<Outgoing | null> {
+  const push: PushInput = {
+    ref: event.ref,
+    deleted: event.deleted,
+    repo: event.repository.full_name,
+    defaultBranch: event.repository.default_branch,
+    sender: event.sender,
+    commits: event.commits,
+  };
+  if (
+    branchOf(push.ref) === null ||
+    push.deleted ||
+    isBotPush(push) ||
+    push.commits.length === 0
+  ) {
+    return null;
   }
 
-  if (eventName === "issues") {
-    const parsed = issuesEventSchema.safeParse(rawEvent);
-    if (!parsed.success) return [];
-    const ev = parsed.data;
-    if (ev.action !== "closed") return [];
-    const descriptor: EventDescriptor = {
-      id: deliveryId,
-      kind: "issue_closed",
-      org: ev.repository.owner.login,
-      repo: ev.repository.full_name,
-      actor: ev.sender.login,
-      author: ev.issue.user.login,
-      delta: 1,
-      at,
-    };
-    return pushesForActor(devices, descriptor);
+  const installationId = event.installation.id;
+  const { results: candidates } = await db
+    .prepare(
+      `SELECT a.id, a.login
+         FROM accounts a
+         JOIN account_installations i ON i.account_id = a.id
+        WHERE i.installation_id = ?1`,
+    )
+    .bind(installationId)
+    .all<Candidate>();
+  if (candidates.length === 0) return null;
+
+  const emailAccounts = await accountsByEmail(
+    db,
+    emailHashKey,
+    installationId,
+    pushEmails(push),
+  );
+  const count = countPush(push, { candidates, emailAccounts }, receivedAt);
+  if (
+    count.commits.length === 0 &&
+    count.squashCandidate === undefined &&
+    count.uncounted === undefined
+  ) {
+    return null;
   }
 
-  return [];
+  const writes = count.commits.flatMap((commit) => logWrites(commit));
+  const logged =
+    writes.length > 0 || count.squashCandidate !== undefined
+      ? await writeCounted(
+          db,
+          writes,
+          count.squashCandidate !== undefined
+            ? {
+                id: count.squashCandidate,
+                repo: push.repo,
+                branch: push.defaultBranch,
+                receivedAt,
+              }
+            : undefined,
+        )
+      : [];
+
+  return {
+    commits: inPushOrder(logged, count.commits),
+    ...(count.uncounted !== undefined ? { uncounted: count.uncounted } : {}),
+  };
 }
 
 /**
- * One push per device signed in as the event's actor. A closed PR/issue counts
- * only for the person who closed it — the app drops `pr_closed`/`issue_closed`
- * unless `actor` is its own user — so nobody else's device is sent the payload.
+ * Candidates by address, for the push's normalized non-no-reply addresses
+ * (`pushEmails`): each is hashed with the key and compared with the stored
+ * hashes of the installation's accounts.
  */
-function pushesForActor(
-  devices: readonly DeviceRow[],
-  descriptor: EventDescriptor,
-): readonly PackedPush[] {
-  const actor = descriptor.actor.toLowerCase();
-  return devices
-    .filter((device) => device.github_login.toLowerCase() === actor)
-    .map((device) => ({ device, descriptor }));
+async function accountsByEmail(
+  db: D1Database,
+  key: string,
+  installationId: number,
+  emails: readonly string[],
+): Promise<Map<string, number[]>> {
+  const out = new Map<string, number[]>();
+  if (emails.length === 0) return out;
+  const byHash = new Map(
+    await Promise.all(
+      emails.map(
+        async (email) => [await emailHash(key, email), email] as const,
+      ),
+    ),
+  );
+  const { results } = await db
+    .prepare(
+      `SELECT e.account_id, e.email_hash
+         FROM account_emails e
+         JOIN account_installations i ON i.account_id = e.account_id
+        WHERE i.installation_id = ?1
+          AND e.email_hash IN (SELECT value FROM json_each(?2))`,
+    )
+    .bind(installationId, JSON.stringify([...byHash.keys()]))
+    .all<{ account_id: number; email_hash: string }>();
+  for (const r of results) {
+    const email = byHash.get(r.email_hash);
+    if (email === undefined) continue;
+    out.set(email, [...(out.get(email) ?? []), r.account_id]);
+  }
+  return out;
 }
 
-function countCommitsByLogin(ev: PushEvent, login: string): number {
-  let n = 0;
-  const target = login.toLowerCase();
-  for (const c of ev.commits) {
-    const username = c.author.username?.toLowerCase();
-    if (username && username === target) {
-      n += 1;
-    }
-  }
-  return n;
+/** The log rows for a counted commit: one per account. */
+function logWrites(commit: CountedCommit): LogWrite[] {
+  const coAuthors = new Set(commit.coAuthors);
+  return commit.accounts.map((account) => ({
+    account,
+    id: commit.id,
+    repo: commit.repo,
+    branch: commit.branch,
+    defaultBranch: commit.defaultBranch,
+    receivedAt: commit.receivedAt,
+    landedAt: commit.landedAt,
+    weight: 1,
+    squash: false,
+    coAuthor: coAuthors.has(account),
+  }));
 }
 
 /**
- * Extract `installation.id` from an arbitrary JSON object (the webhook body).
- * Returns null if missing or malformed; callers should reject as 400.
+ * The commits as the log now holds them, in the push's order, each with its
+ * message line from the push. A squash merge the push completed and that
+ * counted for no one else is last.
  */
-export function extractInstallationId(raw: unknown): number | null {
-  const schema = z
-    .object({ installation: z.object({ id: z.number().int() }).passthrough() })
-    .passthrough();
-  const parsed = schema.safeParse(raw);
-  if (!parsed.success) return null;
-  return parsed.data.installation.id;
+function inPushOrder(
+  logged: readonly LogCommit[],
+  counted: readonly CountedCommit[],
+): Commit[] {
+  const position = new Map(counted.map((c, i) => [c.id, i]));
+  const messages = new Map(counted.map((c) => [c.id, c.message]));
+  return [...logged]
+    .sort(
+      (a, b) =>
+        (position.get(a.id) ?? counted.length) -
+        (position.get(b.id) ?? counted.length),
+    )
+    .map((c) => {
+      const message = messages.get(c.id);
+      return message !== undefined ? { ...c, message } : c;
+    });
+}
+
+// ---------------------------------------------------------------------------
+// pull_request
+// ---------------------------------------------------------------------------
+
+/**
+ * A merged pull request of more than one commit into the default branch,
+ * opened by a linked account that can hear the repo: a possible squash
+ * merge (see `notePullRequest`). Answers the raised commit to send again
+ * when its push came first and brought it alone.
+ */
+export async function handlePullRequest(
+  db: D1Database,
+  event: PullRequestClosedEvent,
+): Promise<Outgoing | null> {
+  const pr = event.pull_request;
+  if (
+    pr.merged !== true ||
+    !pr.merge_commit_sha ||
+    pr.commits < 2 ||
+    pr.base.ref !== event.repository.default_branch
+  ) {
+    return null;
+  }
+  const linked = await db
+    .prepare(
+      `SELECT 1 FROM account_installations
+        WHERE account_id = ?1 AND installation_id = ?2`,
+    )
+    .bind(pr.user.id, event.installation.id)
+    .first();
+  if (linked === null) return null;
+
+  const raised = await notePullRequest(db, {
+    id: toCommitId(pr.merge_commit_sha),
+    repo: event.repository.full_name,
+    defaultBranch: event.repository.default_branch,
+    author: pr.user.id,
+    commits: pr.commits,
+  });
+  return raised !== null ? { commits: [raised] } : null;
+}
+
+// ---------------------------------------------------------------------------
+// Sending
+// ---------------------------------------------------------------------------
+
+/**
+ * One silent push per device linked to any account the delivery counted
+ * for, or to the pusher when there is a notice. Failures are left to the
+ * device's catch-up from the log.
+ */
+export async function deliver(
+  env: Env,
+  deliveryId: string,
+  outgoing: Outgoing,
+): Promise<void> {
+  const accountIds = new Set(outgoing.commits.flatMap((c) => c.accounts));
+  if (outgoing.uncounted !== undefined) {
+    accountIds.add(outgoing.uncounted.account);
+  }
+  const devices = await devicesForAccounts(env.DB, [...accountIds]);
+  const sends = devices.flatMap((device) => {
+    const payload = payloadFor(device, outgoing);
+    return payload === null
+      ? []
+      : [pushToDevice(env, device, buildSilentPushPayload(payload))];
+  });
+  const outcomes = await Promise.allSettled(sends);
+  for (const o of outcomes) {
+    if (o.status === "rejected")
+      console.error("webhook: push failed", o.reason);
+  }
+  const sent = outcomes.filter(
+    (o) => o.status === "fulfilled" && o.value.kind === "sent",
+  ).length;
+  console.log(
+    `webhook ${deliveryId}: ${outgoing.commits.length} commits, ` +
+      `pushed ${sent} of ${sends.length} devices`,
+  );
+}
+
+function payloadFor(device: LinkedDevice, outgoing: Outgoing) {
+  const commits = commitsForDevice(outgoing.commits, device.accountIds);
+  const uncounted =
+    outgoing.uncounted !== undefined &&
+    device.accountIds.includes(outgoing.uncounted.account)
+      ? outgoing.uncounted
+      : undefined;
+  if (commits.length === 0 && uncounted === undefined) return null;
+  return buildPushPayload(commits, uncounted);
 }
