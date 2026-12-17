@@ -112,6 +112,15 @@ struct SettingsText {
         }
     }
 
+    /// A number or time in a tracked numeral style, with no tracking after
+    /// its last glyph: negative tracking there makes the text narrower than
+    /// its ink, and at large sizes the last glyph is cut off (as You does,
+    /// until #241 moves this into the design system).
+    static func numeral(_ string: String) -> Text {
+        guard let last = string.last else { return Text(verbatim: string) }
+        return Text(verbatim: String(string.dropLast())) + Text(verbatim: String(last)).tracking(0)
+    }
+
     /// The short weekday name ("Mon"), standalone, as the locale writes it.
     private func short(_ day: Weekday) -> String {
         SettingsSummary.name(of: day, in: calendar.shortStandaloneWeekdaySymbols)

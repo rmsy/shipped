@@ -71,7 +71,7 @@ private struct DayEndWheel: View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
             neighbour(index - 2, opacity: 0.15)
             neighbour(index - 1, opacity: 0.3)
-            Text(verbatim: time(minutes))
+            SettingsText.numeral(time(minutes))
                 .shippedFont(.numeral)
                 .foregroundStyle(.brandText)
                 .lineLimit(1)

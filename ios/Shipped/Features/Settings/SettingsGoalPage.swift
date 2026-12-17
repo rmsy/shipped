@@ -37,7 +37,7 @@ private struct GoalStepper: View {
         HStack(spacing: Spacing.m) {
             step(by: -1, systemImage: "minus", identifier: "settings.goal.fewer")
             VStack(spacing: Spacing.xxs) {
-                Text(goal, format: .number)
+                SettingsText.numeral(goal.formatted(.number))
                     .shippedFont(.numeral)
                     .foregroundStyle(.brandText)
                     .monospacedDigit()
