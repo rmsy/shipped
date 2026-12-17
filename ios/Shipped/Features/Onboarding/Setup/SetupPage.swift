@@ -36,6 +36,9 @@ struct SetupScaffold<Content: View, Buttons: View>: View {
                 .padding(.horizontal, Spacing.screen)
                 .padding(.top, Spacing.s)
                 .padding(.bottom, Spacing.m)
+                // On the page's own colour, so text scrolled under the
+                // buttons at large sizes doesn't show around them.
+                .background(surface.background)
         }
     }
 }
