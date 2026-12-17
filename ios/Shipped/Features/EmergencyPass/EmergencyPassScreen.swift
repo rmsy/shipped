@@ -27,8 +27,10 @@ struct EmergencyPassScreen: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(.canvas)
+        // The board's small title at the top is the bar's, so Settings'
+        // back button and swipe stay.
         .navigationTitle(PassCopy.title)
-        .toolbar(.hidden, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
         .haptic(.passStarted, trigger: started)
         .task(id: model.now) {
             guard model.isLive else { return }
@@ -52,6 +54,9 @@ struct EmergencyPassScreen: View {
     /// pass's end and starts its Live Activity. Returns whether it started.
     private func usePass() -> Bool {
         model.reload()
+        // A failed read leaves the last clock and uses: a pass started
+        // from them could start in the past and end early.
+        guard model.loadError == nil else { return false }
         let now = model.now
         do {
             guard let use = try PassRules.use(at: now, uses: model.passUses, dayEnd: model.settings.dayEnd.value,
@@ -83,10 +88,6 @@ private struct PassPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PassCopy.title
-                .shippedFont(.eyebrow)
-                .foregroundStyle(.textSecondary)
-                .accessibilityAddTraits(.isHeader)
             switch pass {
             case .available:
                 available

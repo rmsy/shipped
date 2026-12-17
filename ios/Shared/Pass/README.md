@@ -17,7 +17,8 @@ extensions share about it (#101). The screen is in
 - **Two devices.** A use is a `PassUse` in the synced store
   (`StoreKey.passUses`). Two uses in the same week (two devices offline)
   are one: the one that started first, whole (`PassRules.merged`), so the
-  user gets one hour, not two. iCloud sync merges them the same way.
+  user gets one hour, not two. iCloud sync and the lock decision should
+  read them by this same rule (#280).
   Uses in different weeks are kept, even if they overlap either side of
   Monday's reset; then the one ending last is running, as the lock
   decision reads it.
@@ -30,11 +31,12 @@ extensions share about it (#101). The screen is in
   `LockEnforcer.run(.passEnd)` for any activity that isn't the day end's. If
   that callback is missed, the next entry point locks, because the end has
   passed. Only the device that used the pass registers it; another device
-  locks again at its next entry point (#258).
+  locks again at its next entry point (#281).
 - **The Live Activity**'s attributes (`PassActivityAttributes`) are here so
   the app can start it and the `Widgets` extension can draw it. Its state
   is the start and end, which is all it needs: the countdown and bar are
-  timers the system draws, and it goes stale at the end.
+  timers the system draws, and it goes stale at the end. Ending it once
+  the pass is over, wherever the app is, is #281.
 
 Tests are in `SharedKitTests/Pass/`, with a fake scheduler. Real shielding
 and the Screen Time callback work only on a device (#134).

@@ -19,13 +19,19 @@ offers it. The rules are in [Shared/Pass/](../../../Shared/Pass/README.md).
   pass's end with Screen Time and starts the Live Activity; under a
   fixture neither happens. The haptic is `Haptic.passStarted`.
 - **The countdown** moves every second while the pass runs, between the
-  model's quarter-hour ticks: it counts on from `model.now` by the real time
-  since it was read, so under a fixture it starts at the fixture's time.
+  model's quarter-hour ticks: only the ring redraws, counting on from
+  `model.now` by the real time since it was read, so under a fixture it
+  starts at the fixture's time. At the pass's end it calls
+  `AppModel.refresh()`, which decides the lock again in case Screen Time's
+  callback is late, and shows the used state.
 - **VoiceOver, Switch Control and Voice Control** can't press and hold:
   activating the ring asks to confirm ("Use your pass now?") instead.
 - **The Live Activity** is drawn by `Extensions/Widgets/PassLiveActivity.swift`
   on the Lock Screen and in the Dynamic Island. It goes stale at the pass's
-  end and says so; the screen ends finished ones when it appears.
+  end and says so. This screen ends finished ones when it appears; ending
+  them from the app's foreground path and at the pass's end is #281.
+- **The title** is the navigation bar's, inline, so Settings' back button
+  and swipe stay.
 
 Fixtures: `threeOfFive` (available), `passRunning`, `passUsed`. UI tests are
 in `ShippedUITests/EmergencyPass/`.

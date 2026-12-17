@@ -17,7 +17,8 @@ enum PassActivityController {
 
     /// Ends the Live Activities of passes that ended by `now`. A pass's
     /// activity turns stale at its end by itself, saying the pass ended;
-    /// this takes it off the Lock Screen the next time the app runs.
+    /// this takes it off the Lock Screen. The Emergency pass screen calls
+    /// it; the app's foreground path will too (#281).
     static func endFinished(at now: Date) async {
         for activity in Activity<PassActivityAttributes>.activities where activity.content.state.endsAt <= now {
             await activity.end(nil, dismissalPolicy: .immediate)
