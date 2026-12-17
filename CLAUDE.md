@@ -153,6 +153,12 @@ bundle exec fastlane beta   # TestFlight
   Records and merge rules live in `ios/Shared/Sync/` and are pure: a merge never
   drops a commit or lowers a count, each setting takes its latest change.
   Extensions never touch CloudKit. See `ios/Shared/Sync/README.md`.
+- **The emergency pass** (`ios/Shared/Pass/`, #101): one a week from Monday
+  at the day end, one hour from use, stored as a synced `PassUse`; two uses
+  in a week merge to the earlier. It never touches a day's record. Using it
+  registers a one-off `DeviceActivity` (`shipped.pass`) whose end re-runs
+  `LockEnforcer`, and starts the Live Activity on that device. See
+  `ios/Shared/Pass/README.md`.
 - **Subscriptions (#52).** `Services/Subscriptions.swift` starts once at
   launch (RevenueCat when `Features/Paywall/RevenueCat-Info.plist` has the
   public key, StoreKit 2 alone when not), and writes every change of the

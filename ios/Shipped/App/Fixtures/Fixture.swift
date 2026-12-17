@@ -43,6 +43,8 @@ enum Fixture: String, CaseIterable, Sendable {
     case twoAccounts
     /// The emergency pass started 20 minutes ago.
     case passRunning
+    /// This week's emergency pass was used on Tuesday at 3:12 PM.
+    case passUsed
     /// The subscription ended three days ago.
     case subscriptionEnded
     /// Data from iCloud, nothing set up on this device.
@@ -197,6 +199,17 @@ private struct FixtureBuilder {
         case .passRunning:
             var snapshot = setUp(today: 1, history: history(missed: [14]))
             let started = now.addingTimeInterval(-20 * 60)
+            snapshot.passUses = [PassUse(
+                week: calendar.day(daysBeforeToday: 3),
+                startedAt: started,
+                endsAt: started.addingTimeInterval(60 * 60),
+                usedOn: Self.thisDevice
+            )]
+            return snapshot
+
+        case .passUsed:
+            var snapshot = setUp(today: 1, history: history(missed: [14]))
+            let started = calendar.date(daysBeforeToday: 2, hour: 15, minute: 12)
             snapshot.passUses = [PassUse(
                 week: calendar.day(daysBeforeToday: 3),
                 startedAt: started,

@@ -11,5 +11,6 @@ struct WidgetsBundle: WidgetBundle {
         TodaysCommitsWidget()
         StreakWidget()
         WeekWidget()
+        PassLiveActivity()
     }
 }
