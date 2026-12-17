@@ -211,10 +211,39 @@ final class OnboardingAnalyticsTests: XCTestCase {
         XCTAssertEqual(AnalyticsEvent.activated.parameters, [:])
     }
 
-    func testActivationIsLoggedOnceWhenSomethingCounts() {
-        XCTAssertFalse(GoShipActivation.shouldLog(count: 0, alreadyLogged: false))
-        XCTAssertTrue(GoShipActivation.shouldLog(count: 1, alreadyLogged: false))
-        XCTAssertFalse(GoShipActivation.shouldLog(count: 3, alreadyLogged: true))
+    func testActivationIsClaimedOncePerInstallAfterTheOnboardingPaywall() throws {
+        let suite = "GoShipActivationTests"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let progress = OnboardingProgressStore(defaults: defaults)
+
+        // Go ship and the app model each hold their own value but share the flag.
+        let goShip = GoShipActivation(defaults: defaults)
+        let app = GoShipActivation(defaults: defaults)
+
+        // No paywall finished on this device, as after the second-device flow.
+        XCTAssertFalse(app.claim(4))
+        progress.save(OnboardingProgress(completed: [.connectGitHub, .screenTime]))
+        XCTAssertFalse(app.claim(4))
+
+        progress.save(OnboardingProgress(completed: [.connectGitHub, .screenTime, .paywall]))
+        XCTAssertFalse(app.claim(0))
+        XCTAssertTrue(app.claim(1))
+        XCTAssertFalse(goShip.claim(1))
+        XCTAssertFalse(app.claim(2))
+        XCTAssertTrue(defaults.bool(forKey: GoShipActivation.key))
+    }
+
+    func testTheAppModelSavesNothingOnFixtureData() {
+        let defaults = UserDefaults.standard
+        let saved = defaults.object(forKey: GoShipActivation.key)
+        defaults.removeObject(forKey: GoShipActivation.key)
+        defer { defaults.set(saved, forKey: GoShipActivation.key) }
+
+        let model = AppModel(source: FakeStore(.threeOfFive))
+        XCTAssertEqual(model.todayCount, 3)
+        XCTAssertFalse(defaults.bool(forKey: GoShipActivation.key))
     }
 }
 

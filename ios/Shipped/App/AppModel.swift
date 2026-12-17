@@ -235,6 +235,8 @@ final class AppModel {
             Self.kind(of: $0.day, settings: settings, subscription: snapshot.subscription, now: now)
         }
         todayCount = record.flatMap { try? DayProgress.counted($0, settings: settings, timeZone: timeZone) }
+        // The funnel's activation, whatever is showing; on the real store only.
+        if source is StoreSource, let todayCount { GoShipActivation.live.counted(todayCount) }
         isGoalMet = record.flatMap { try? DayProgress.isGoalMet($0, settings: settings, timeZone: timeZone) }
         let todayMet = isGoalMet == true && todayKind == .counting
         if let interval {
