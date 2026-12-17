@@ -26,8 +26,8 @@ lines in `SceneRegistry.swift`.
   (`year`) are worked out there once per load; screens read them rather
   than call `Streaks.summary` or `Stats.yearSoFar`. So is today's kind of
   day (`todayKind`: counting, day off or lapsed), by the rule that closes a
-  day and the lock's reading of the subscription (`SubscriptionLapse`);
-  screens read it rather than check the counting days or the subscription
+  day (`DayProgress.kind`) and the lock's reading of the subscription
+  (`SubscriptionLapse`); screens read it rather than check the counting days or the subscription
   themselves. Today adds to the streak only while it is a counting day. The live source,
   `StoreSource`, reads and writes the shared store (`SharedStore`) and
   reloads the model on its `didChange`, from the app or an extension.

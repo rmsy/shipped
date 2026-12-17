@@ -80,25 +80,27 @@ public enum DayProgress {
         settings.countingDays.value.days.contains(day.weekday)
     }
 
+    /// What kind of day `day` is: a day off when its weekday doesn't count,
+    /// even if the subscription had lapsed too; lapsed when the subscription
+    /// had lapsed; otherwise counting. Closing a day and today's kind both
+    /// ask here.
+    public static func kind(of day: DayKey, settings: UserSettings, subscriptionLapsed: Bool) -> DayKind {
+        if !isCountingDay(day, settings: settings) { return .dayOff }
+        return subscriptionLapsed ? .lapsed : .counting
+    }
+
     /// The day as it ended: the goal in effect at `closedAt`, the progress,
-    /// what kind of day it was, and when the goal was met (`nil` unless it
-    /// was met on a counting day). A day off stays a day off when the
-    /// subscription had also lapsed. A day that already ended is returned
-    /// unchanged, so later changes to the goal, filters or rules never
-    /// rewrite it.
+    /// what kind of day it was (`kind(of:settings:subscriptionLapsed:)`), and
+    /// when the goal was met (`nil` unless it was met on a counting day). A
+    /// day that already ended is returned unchanged, so later changes to the
+    /// goal, filters or rules never rewrite it.
     public static func closeDay(_ record: DayRecord, settings: UserSettings, timeZone: TimeZone,
                                 closedAt: Date, subscriptionLapsed: Bool) throws -> DayRecord {
         guard record.close == nil else { return record }
-        let kind: DayKind
-        if !isCountingDay(record.day, settings: settings) {
-            kind = .dayOff
-        } else if subscriptionLapsed {
-            kind = .lapsed
-        } else {
-            kind = .counting
-        }
         let commits = try countedCommits(record, settings: settings, timeZone: timeZone)
-        let close = DayClose(goal: settings.goal.value, counted: total(commits), kind: kind, closedAt: closedAt)
+        let close = DayClose(goal: settings.goal.value, counted: total(commits),
+                             kind: kind(of: record.day, settings: settings, subscriptionLapsed: subscriptionLapsed),
+                             closedAt: closedAt)
         var result = record
         result.close = close
         result.goalMetAt = close.met ? metAt(commits, goal: close.goal) : nil

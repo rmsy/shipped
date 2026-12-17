@@ -161,7 +161,7 @@ final class AppModelTests: XCTestCase {
         let model = AppModel(source: store)
         XCTAssertEqual(model.todayKind, .lapsed)
 
-        // As when a day closes: a day off wins over a lapsed subscription.
+        // A day off wins over a lapsed subscription (`DayProgress.kind`).
         let today = try XCTUnwrap(model.todayInterval?.day)
         var changed = store.snapshot
         XCTAssertEqual(today.weekday, .thursday)
@@ -169,9 +169,6 @@ final class AppModelTests: XCTestCase {
         store.replace(changed)
         model.reload()
         XCTAssertEqual(model.todayKind, .dayOff)
-        let closed = try DayProgress.closeDay(DayRecord(day: today), settings: model.settings, timeZone: model.timeZone,
-                                              closedAt: store.now, subscriptionLapsed: true)
-        XCTAssertEqual(closed.close?.kind, model.todayKind)
     }
 
     func testTheFixturesTodayKinds() {

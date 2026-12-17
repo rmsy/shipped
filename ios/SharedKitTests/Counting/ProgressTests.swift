@@ -184,6 +184,17 @@ final class ProgressTests: XCTestCase {
         XCTAssertTrue(DayProgress.isCountingDay(try Counting.day("2026-12-19"), settings: weekends))
     }
 
+    func testADaysKind() throws {
+        let settings = try Counting.settings()
+        let friday = try Counting.day("2026-12-18")
+        let saturday = try Counting.day("2026-12-19")
+        XCTAssertEqual(DayProgress.kind(of: friday, settings: settings, subscriptionLapsed: false), .counting)
+        XCTAssertEqual(DayProgress.kind(of: friday, settings: settings, subscriptionLapsed: true), .lapsed)
+        XCTAssertEqual(DayProgress.kind(of: saturday, settings: settings, subscriptionLapsed: false), .dayOff)
+        XCTAssertEqual(DayProgress.kind(of: saturday, settings: settings, subscriptionLapsed: true), .dayOff,
+                       "a day off wins over a lapsed subscription")
+    }
+
     // MARK: Closing a day
 
     func testClosingADayKeepsTheGoalWhetherItWasMetAndWhen() throws {
