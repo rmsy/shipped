@@ -24,7 +24,7 @@ final class SetupStepTests: XCTestCase {
         XCTAssertEqual(notices.map(\.kind), [
             .goalMet, .counted(repo: "worker", count: 4), .counted(repo: "shipped", count: 3),
         ])
-        XCTAssertEqual(notices.map(\.age), [0, 60 * 60, 3 * 60 * 60])
+        XCTAssertEqual(notices.map(\.age), [0, 60 * 60, 3 * 60 * 60] as [TimeInterval])
     }
 
     func testEveryCommitNeverCountsBelowOne() {
@@ -36,7 +36,7 @@ final class SetupStepTests: XCTestCase {
     func testBigMomentsShowsTheGoalMetAndYesterdaysStreak() {
         let notices = PreviewNotice.notices(for: .bigMoments, goal: 5)
         XCTAssertEqual(notices.map(\.kind), [.goalMet, .streak(days: 30)])
-        XCTAssertEqual(notices.map(\.age), [0, 24 * 60 * 60])
+        XCTAssertEqual(notices.map(\.age), [0, 24 * 60 * 60] as [TimeInterval])
     }
 
     func testNeverShowsNothing() {
