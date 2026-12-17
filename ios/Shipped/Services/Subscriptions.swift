@@ -114,7 +114,6 @@ final class Subscriptions {
     private(set) var backend: PurchaseBackend?
     private let open: () throws -> SharedStore
     private let reminder: TrialReminder
-    private var following: Task<Void, Never>?
     /// When the newest state recorded was asked for. A slower answer to an
     /// older question (the launch read, finishing after a purchase) must not
     /// undo a newer one.
@@ -139,7 +138,7 @@ final class Subscriptions {
     func start(with backend: PurchaseBackend) {
         guard self.backend == nil else { return }
         self.backend = backend
-        following = Task { [weak self] in
+        Task { [weak self] in
             // Offline, the store keeps the last state read.
             if let state = try? await backend.currentState() { self?.record(state) }
             for await state in backend.stateChanges() {
@@ -156,7 +155,6 @@ final class Subscriptions {
         guard backend != nil else { return false }
         if let newestAsked, state.checkedAt < newestAsked { return false }
         newestAsked = state.checkedAt
-        if state.status != .trial { reminder.cancel() }
         do {
             let store = try open()
             let changed = try store.update(.subscription) { current -> Bool in
@@ -164,8 +162,10 @@ final class Subscriptions {
                 current = state
                 return true
             }
-            if changed { _ = try? LockEnforcer.run(.settingsChanged, store: store) }
-            return changed
+            guard changed else { return false }
+            if state.status != .trial { reminder.cancel() }
+            _ = try? LockEnforcer.run(.settingsChanged, store: store)
+            return true
         } catch {
             // The next launch or change reads it again.
             return false
@@ -182,7 +182,7 @@ extension SubscriptionState {
     /// Whether Shipped works on it now: a trial, an active subscription or
     /// a payment problem inside Apple's grace period.
     func works(at now: Date) -> Bool {
-        status != .none && !SubscriptionLapse.hasEnded(self, at: now)
+        !SubscriptionLapse.hasEnded(self, at: now)
     }
 }
 
@@ -227,10 +227,9 @@ struct EntitlementFacts: Equatable, Sendable {
 
 /// What StoreKit says of one subscription in the group, as plain values.
 struct RenewalFacts: Equatable, Sendable {
-    enum Standing: Int, Comparable, Sendable {
+    /// Worst first.
+    enum Standing: Comparable, Sendable {
         case expired, revoked, billingRetry, gracePeriod, subscribed
-
-        static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
     }
 
     var standing: Standing
@@ -333,6 +332,10 @@ final class RevenueCatBackend: PurchaseBackend {
     func offers() async throws -> [PlanOffer] {
         let offerings = try await Purchases.shared.offerings()
         guard let offering = offerings.current else { throw PurchaseError.noPlans }
+        let products = offering.availablePackages.map(\.storeProduct)
+        let eligibility = await Purchases.shared.checkTrialOrIntroDiscountEligibility(
+            productIdentifiers: products.map(\.productIdentifier)
+        )
         var offers: [PlanOffer] = []
         var packages: [Plan: Package] = [:]
         for package in offering.availablePackages {
@@ -340,13 +343,12 @@ final class RevenueCatBackend: PurchaseBackend {
             guard let plan = Plan(productID: product.productIdentifier),
                   let period = product.subscriptionPeriod.map(Self.period) else { continue }
             var trial: PlanPeriod?
-            if let intro = product.introductoryDiscount, intro.paymentMode == .freeTrial {
-                // Unknown counts as eligible: the purchase sheet shows the
-                // App Store's own terms either way.
-                let eligibility = await Purchases.shared.checkTrialOrIntroDiscountEligibility(product: product)
-                if eligibility != .ineligible, eligibility != .noIntroOfferExists {
-                    trial = Self.period(intro.subscriptionPeriod)
-                }
+            // Unknown counts as eligible: the purchase sheet shows the App
+            // Store's own terms either way.
+            let status = eligibility[product.productIdentifier]?.status ?? .unknown
+            if let intro = product.introductoryDiscount, intro.paymentMode == .freeTrial,
+               status != .ineligible, status != .noIntroOfferExists {
+                trial = Self.period(intro.subscriptionPeriod)
             }
             offers.append(PlanOffer(plan: plan, price: product.localizedPriceString, period: period, trial: trial))
             packages[plan] = package
@@ -437,11 +439,10 @@ final class StoreKitBackend: PurchaseBackend {
     private(set) var loadedOffers: [PlanOffer]?
     private var products: [Plan: StoreKit.Product] = [:]
     private let broadcast = StateBroadcast()
-    private var updates: Task<Void, Never>?
 
     init() {
         // Renewals, refunds and approved Ask to Buy purchases arrive here.
-        updates = Task { [weak self] in
+        Task { [weak self] in
             for await result in StoreKit.Transaction.updates {
                 if case .verified(let transaction) = result { await transaction.finish() }
                 guard let self, let state = try? await self.currentState() else { continue }
@@ -451,12 +452,14 @@ final class StoreKitBackend: PurchaseBackend {
     }
 
     func offers() async throws -> [PlanOffer] {
+        let products = try await loadProducts()
+        // Both plans share a group, and eligibility is the group's.
+        let eligible = await products.values.first?.subscription?.isEligibleForIntroOffer ?? false
         var offers: [PlanOffer] = []
-        for (plan, product) in try await loadProducts() {
+        for (plan, product) in products {
             guard let subscription = product.subscription else { continue }
             var trial: PlanPeriod?
-            if let intro = subscription.introductoryOffer, intro.paymentMode == .freeTrial,
-               await subscription.isEligibleForIntroOffer {
+            if eligible, let intro = subscription.introductoryOffer, intro.paymentMode == .freeTrial {
                 trial = Self.period(intro.period)
             }
             offers.append(PlanOffer(plan: plan, price: product.displayPrice,

@@ -5,9 +5,6 @@
 import Foundation
 
 enum PaywallText {
-    /// How many days before the trial ends the reminder comes.
-    static let reminderDaysBefore = TrialReminder.daysBefore
-
     /// The plan's name on its row: "Yearly".
     static func name(_ plan: Plan) -> String {
         switch plan {
@@ -22,28 +19,23 @@ enum PaywallText {
     static func billed(_ offer: PlanOffer) -> String {
         let price = offer.price
         let count = offer.period.value
+        if let days = offer.period.days {
+            return String(localized: "\(price) every \(days) days", table: "Paywall",
+                          comment: "Paywall: a price billed every few days or weeks, as '$2.99 every 7 days'.")
+        }
         switch (offer.period.unit, count) {
         case (.year, 1):
             return String(localized: "\(price) a year", table: "Paywall",
                           comment: "Paywall: a price billed every year, as '$29.99 a year'.")
-        case (.month, 1):
-            return String(localized: "\(price) a month", table: "Paywall",
-                          comment: "Paywall: a price billed every month, as '$4.99 a month'.")
-        case (.week, 1):
-            return String(localized: "\(price) a week", table: "Paywall",
-                          comment: "Paywall: a price billed every week, as '$1.99 a week'.")
-        case (.day, 1):
-            return String(localized: "\(price) a day", table: "Paywall",
-                          comment: "Paywall: a price billed every day, as '$0.99 a day'.")
         case (.year, _):
             return String(localized: "\(price) every \(count) years", table: "Paywall",
                           comment: "Paywall: a price billed every few years, as '$49.99 every 2 years'.")
-        case (.month, _):
+        case (_, 1):
+            return String(localized: "\(price) a month", table: "Paywall",
+                          comment: "Paywall: a price billed every month, as '$4.99 a month'.")
+        default:
             return String(localized: "\(price) every \(count) months", table: "Paywall",
                           comment: "Paywall: a price billed every few months, as '$12.99 every 3 months'.")
-        case (.week, _), (.day, _):
-            return String(localized: "\(price) every \(offer.period.days ?? count) days", table: "Paywall",
-                          comment: "Paywall: a price billed every few days or weeks, as '$2.99 every 14 days'.")
         }
     }
 
@@ -78,33 +70,28 @@ enum PaywallText {
     /// Under the headline.
     static func detail(_ offer: PlanOffer) -> String {
         if offer.trial != nil {
-            return String(localized: "Nothing to pay today. We’ll remind you \(reminderDaysBefore) days before your trial ends.",
+            return String(localized: "Nothing to pay today. We’ll remind you \(TrialReminder.daysBefore) days before your trial ends.",
                           table: "Paywall",
                           comment: "Paywall, under the headline of a plan with a free trial. The number is how many days before the trial ends the reminder comes.")
         }
         let count = offer.period.value
+        if let days = offer.period.days {
+            return String(localized: "Renews every \(days) days.", table: "Paywall",
+                          comment: "Paywall, under the headline of a plan billed every few days or weeks.")
+        }
         switch (offer.period.unit, count) {
         case (.year, 1):
             return String(localized: "Renews every year.", table: "Paywall",
                           comment: "Paywall, under the headline of the yearly plan without a trial.")
-        case (.month, 1):
-            return String(localized: "Renews every month.", table: "Paywall",
-                          comment: "Paywall, under the headline of the monthly plan.")
-        case (.week, 1):
-            return String(localized: "Renews every week.", table: "Paywall",
-                          comment: "Paywall, under the headline of a weekly plan.")
-        case (.day, 1):
-            return String(localized: "Renews every day.", table: "Paywall",
-                          comment: "Paywall, under the headline of a daily plan.")
         case (.year, _):
             return String(localized: "Renews every \(count) years.", table: "Paywall",
                           comment: "Paywall, under the headline of a plan billed every few years.")
-        case (.month, _):
+        case (_, 1):
+            return String(localized: "Renews every month.", table: "Paywall",
+                          comment: "Paywall, under the headline of the monthly plan.")
+        default:
             return String(localized: "Renews every \(count) months.", table: "Paywall",
                           comment: "Paywall, under the headline of a plan billed every few months.")
-        case (.week, _), (.day, _):
-            return String(localized: "Renews every \(offer.period.days ?? count) days.", table: "Paywall",
-                          comment: "Paywall, under the headline of a plan billed every few days or weeks.")
         }
     }
 
@@ -124,7 +111,7 @@ enum PaywallText {
     /// The trial reminder's notification.
     static func reminderBody(_ offer: PlanOffer) -> String {
         let billed = billed(offer)
-        return String(localized: "Your free trial ends in \(reminderDaysBefore) days. Then it’s \(billed).",
+        return String(localized: "Your free trial ends in \(TrialReminder.daysBefore) days. Then it’s \(billed).",
                       table: "Paywall",
                       comment: "The trial reminder notification. The number is how many days are left; then the plan's billed price, as '$29.99 a year'.")
     }

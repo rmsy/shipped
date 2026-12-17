@@ -109,7 +109,7 @@ final class PaywallUITests: XCTestCase {
         let message = app.staticTexts["paywall.message"]
         XCTAssertTrue(message.waitForExistence(timeout: 20))
         XCTAssertEqual(message.label, "Waiting for approval. This goes on once it’s approved.")
-        XCTAssertFalse(app.buttons["paywall.subscribe"].isEnabled)
+        XCTAssertFalse(app.descendants(matching: .any)["paywall.done"].exists)
 
         let pending = try XCTUnwrap(session.allTransactions().last)
         try session.approveAskToBuyTransaction(identifier: pending.identifier)

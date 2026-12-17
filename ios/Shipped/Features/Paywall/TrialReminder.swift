@@ -80,7 +80,8 @@ extension TrialReminder {
     static var current: TrialReminder {
         #if DEBUG
         let arguments = ProcessInfo.processInfo.arguments
-        if let index = arguments.firstIndex(of: "-notifications"), arguments.indices.contains(index + 1) {
+        if let index = arguments.firstIndex(of: "-notifications"), arguments.indices.contains(index + 1),
+           !arguments[index + 1].hasPrefix("-") {
             let permission: Permission
             switch arguments[index + 1] {
             case "allowed": permission = .allowed
