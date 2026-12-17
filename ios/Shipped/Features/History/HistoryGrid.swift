@@ -69,6 +69,17 @@ struct HistoryDay: Identifiable, Equatable {
     }
 }
 
+extension HistoryDay.Kind {
+    /// How History draws a day that ended, or today, of this kind.
+    init(_ kind: DayKind) {
+        self = switch kind {
+        case .counting: .counting
+        case .dayOff: .dayOff
+        case .lapsed: .lapsed
+        }
+    }
+}
+
 /// One week on History, oldest day first.
 struct HistoryWeek: Identifiable, Equatable {
     let start: DayKey
@@ -123,20 +134,9 @@ struct HistoryDays {
     let todayCount: Int?
     /// The goal in effect now.
     let goal: Int
-    /// What kind of day today is: `.counting`, `.dayOff` or `.lapsed`.
-    let todayKind: HistoryDay.Kind
+    /// What kind of day today is, from `AppModel.todayKind`.
+    let todayKind: DayKind
     let firstDay: DayKey
-
-    /// What kind of day today is. A day off stays a day off when the
-    /// subscription has lapsed too, as a closed day does.
-    static func todayKind(isCountingDay: Bool, subscription: SubscriptionState?) -> HistoryDay.Kind {
-        guard isCountingDay else { return .dayOff }
-        guard let status = subscription?.status else { return .counting }
-        switch status {
-        case .expired, .billingRetry: return .lapsed
-        case .none, .trial, .active, .gracePeriod: return .counting
-        }
-    }
 
     /// The days of the weeks that start on `weekStarts`, a week each.
     func weeks(starting weekStarts: [DayKey]) -> [HistoryWeek] {
@@ -159,7 +159,8 @@ struct HistoryDays {
             return HistoryDay(day: key, kind: .upcoming, isToday: false, count: nil, goal: nil)
         }
         if key == today {
-            return HistoryDay(day: key, kind: todayKind, isToday: true, count: todayCount, goal: goal)
+            return HistoryDay(day: key, kind: HistoryDay.Kind(todayKind), isToday: true,
+                              count: todayCount, goal: goal)
         }
         if key < firstDay {
             return HistoryDay(day: key, kind: .beforeInstall, isToday: false, count: nil, goal: nil)
@@ -167,24 +168,6 @@ struct HistoryDays {
         guard let grid, let count = grid.count, let kind = grid.kind else {
             return HistoryDay(day: key, kind: .unrecorded, isToday: false, count: nil, goal: nil)
         }
-        let mapped: HistoryDay.Kind = switch kind {
-        case .counting: .counting
-        case .dayOff: .dayOff
-        case .lapsed: .lapsed
-        }
-        return HistoryDay(day: key, kind: mapped, isToday: false, count: count, goal: grid.goal)
-    }
-}
-
-/// The calendar day a `Date` falls on. Whole-day arithmetic is `DayKey`'s
-/// own (`DayMath.swift`), and a key's own date to format is `DayKey.noon(in:)`.
-enum HistoryCalendar {
-    /// The calendar day `date` falls on in `timeZone`.
-    static func key(of date: Date, in timeZone: TimeZone) -> DayKey? {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
-        guard let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
-        return DayKey(year: year, month: month, day: day)
+        return HistoryDay(day: key, kind: HistoryDay.Kind(kind), isToday: false, count: count, goal: grid.goal)
     }
 }

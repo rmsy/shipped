@@ -97,7 +97,7 @@ final class AppModelTests: XCTestCase {
         }
     }
 
-    func testTodayAddsToTheStreakUnlessTheSubscriptionHasEnded() async {
+    func testTodayAddsToTheStreakOnlyWhileItCounts() async {
         let store = FakeStore(.yearOfHistory)
         let model = AppModel(source: store)
         let watching = Task { await model.watchChanges() }
@@ -113,25 +113,70 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(model.streak, 9)
         XCTAssertEqual(model.year?.total, 1_470, "Today's commits still count toward the year")
 
+        XCTAssertEqual(model.todayKind, .lapsed)
+
+        // Billing retry comes after Apple's grace period: lapsed too.
+        changed.subscription?.status = .billingRetry
+        store.replace(changed)
+        for _ in 0..<100 where model.snapshot.subscription?.status != .billingRetry { await Task.yield() }
+        XCTAssertEqual(model.todayKind, .lapsed)
+        XCTAssertEqual(model.streak, 9)
+
         changed.subscription?.status = .active
         store.replace(changed)
         for _ in 0..<100 where model.streak != 10 { await Task.yield() }
+        XCTAssertEqual(model.todayKind, .counting)
         XCTAssertEqual(model.streak, 10)
         XCTAssertEqual(model.streaks?.longest?.length, 31)
     }
 
-    func testOnlyAnEndedSubscriptionStopsTodayAddingToTheStreak() {
-        let now = Date(timeIntervalSinceReferenceDate: 0)
-        func state(_ status: SubscriptionState.Status) -> SubscriptionState {
-            SubscriptionState(status: status, checkedAt: now)
+    func testTodaysKindFollowsTheLocksReadingOfTheSubscription() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/Chicago"))
+        let thursday = FixtureCalendar(timeZone: zone)
+        let now = thursday.date(daysBeforeToday: 0, hour: 14)
+        let today = thursday.day(daysBeforeToday: 0)
+        let settings = UserSettings.initial
+        XCTAssertTrue(settings.countingDays.value.days.contains(today.weekday))
+        func kind(_ status: SubscriptionState.Status?, expires: Date? = nil, graceEnds: Date? = nil) -> DayKind {
+            let state = status.map {
+                SubscriptionState(status: $0, expiresAt: expires, gracePeriodEndsAt: graceEnds, checkedAt: now)
+            }
+            return AppModel.kind(of: today, settings: settings, subscription: state, now: now)
         }
-        XCTAssertTrue(AppModel.todayAddsToStreak(isGoalMet: true, subscription: state(.active)))
-        XCTAssertTrue(AppModel.todayAddsToStreak(isGoalMet: true, subscription: state(.gracePeriod)))
-        XCTAssertTrue(AppModel.todayAddsToStreak(isGoalMet: true, subscription: state(.billingRetry)))
-        XCTAssertTrue(AppModel.todayAddsToStreak(isGoalMet: true, subscription: nil))
-        XCTAssertFalse(AppModel.todayAddsToStreak(isGoalMet: true, subscription: state(.expired)))
-        XCTAssertFalse(AppModel.todayAddsToStreak(isGoalMet: false, subscription: state(.active)))
-        XCTAssertFalse(AppModel.todayAddsToStreak(isGoalMet: nil, subscription: state(.active)))
+        let past = now.addingTimeInterval(-3600)
+        let later = now.addingTimeInterval(3600)
+
+        XCTAssertEqual(kind(nil), .counting, "No state yet isn't known to have ended")
+        XCTAssertEqual(kind(.trial), .counting)
+        XCTAssertEqual(kind(.active, expires: past), .counting, "A renewal not read yet still works")
+        XCTAssertEqual(kind(.gracePeriod, graceEnds: later), .counting)
+        XCTAssertEqual(kind(.gracePeriod, graceEnds: past), .lapsed)
+        XCTAssertEqual(kind(.billingRetry, expires: past), .lapsed)
+        XCTAssertEqual(kind(.expired, expires: past), .lapsed)
+        XCTAssertEqual(kind(SubscriptionState.Status.none), .lapsed, "Never subscribed")
+    }
+
+    func testADayOffStaysADayOffWhenTheSubscriptionHasLapsed() throws {
+        let store = FakeStore(.subscriptionEnded)
+        let model = AppModel(source: store)
+        XCTAssertEqual(model.todayKind, .lapsed)
+
+        // As when a day closes: a day off wins over a lapsed subscription.
+        let today = try XCTUnwrap(model.todayInterval?.day)
+        var changed = store.snapshot
+        XCTAssertEqual(today.weekday, .thursday)
+        changed.settings.countingDays = Stamped(try XCTUnwrap(CountingDays([.monday])), changedAt: store.now)
+        store.replace(changed)
+        model.reload()
+        XCTAssertEqual(model.todayKind, .dayOff)
+        let closed = try DayProgress.closeDay(DayRecord(day: today), settings: model.settings, timeZone: model.timeZone,
+                                              closedAt: store.now, subscriptionLapsed: true)
+        XCTAssertEqual(closed.close?.kind, model.todayKind)
+    }
+
+    func testTheFixturesTodayKinds() {
+        XCTAssertEqual(AppModel(source: FakeStore(.threeOfFive)).todayKind, .counting)
+        XCTAssertEqual(AppModel(source: FakeStore(.dayOff)).todayKind, .dayOff)
     }
 
     // MARK: Keeping time

@@ -25,13 +25,16 @@ final class AppModel {
 
     /// Today: its day key and when it starts and ends.
     private(set) var todayInterval: DayInterval?
+    /// What kind of day today is, by `kind(of:settings:subscription:now:)`.
+    private(set) var todayKind: DayKind?
     /// Today's record, or an empty one if nothing has counted yet.
     private(set) var today: DayRecord?
     /// Today's counted commits, by the current settings.
     private(set) var todayCount: Int?
     private(set) var isGoalMet: Bool?
     /// The current, longest and just-ended streaks. Today adds to the
-    /// current one only while `todayAddsToStreak` says so.
+    /// current one only on a counting day whose goal is met: a day off or a
+    /// lapsed day neither adds to nor ends a streak.
     private(set) var streaks: StreakSummary?
     /// This year's total and the days it is averaged over, today's count so
     /// far included; `nil` while today's count is unknown.
@@ -72,12 +75,17 @@ final class AppModel {
     /// model can't say which day it is.
     var streak: Int? { streaks.map { $0.current?.length ?? 0 } }
 
-    /// Whether today adds to the streak: its goal is met and the
-    /// subscription hasn't ended, since lapsed days neither add to nor end
-    /// a streak. A payment problem keeps Shipped working, so it still adds.
-    /// Which states count as lapsed is #124's call.
-    static func todayAddsToStreak(isGoalMet: Bool?, subscription: SubscriptionState?) -> Bool {
-        isGoalMet == true && subscription?.status != .expired
+    /// What kind of day `day` is while it is still open at `now`, by the
+    /// rule that closes a day (`DayProgress.closeDay`) and the lock's
+    /// reading of the subscription (`SubscriptionLapse`), so today and the
+    /// day it becomes once closed agree: a day off when its weekday doesn't
+    /// count, even if the subscription has ended too; lapsed when the
+    /// subscription has ended by `now`; otherwise counting.
+    static func kind(of day: DayKey, settings: UserSettings, subscription: SubscriptionState?,
+                     now: Date) -> DayKind {
+        if !DayProgress.isCountingDay(day, settings: settings) { return .dayOff }
+        if SubscriptionLapse.hasEnded(subscription, at: now) { return .lapsed }
+        return .counting
     }
 
     // MARK: Changing
@@ -222,9 +230,12 @@ final class AppModel {
         if interval?.end != todayInterval?.end { reschedule?() }
         todayInterval = interval
         today = record
+        todayKind = interval.map {
+            Self.kind(of: $0.day, settings: settings, subscription: snapshot.subscription, now: now)
+        }
         todayCount = record.flatMap { try? DayProgress.counted($0, settings: settings, timeZone: timeZone) }
         isGoalMet = record.flatMap { try? DayProgress.isGoalMet($0, settings: settings, timeZone: timeZone) }
-        let todayMet = Self.todayAddsToStreak(isGoalMet: isGoalMet, subscription: snapshot.subscription)
+        let todayMet = isGoalMet == true && todayKind == .counting
         if let interval {
             streaks = Streaks.summary(days: days, today: interval.day, todayMet: todayMet,
                                       countingDays: settings.countingDays.value,

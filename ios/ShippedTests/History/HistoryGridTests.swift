@@ -202,7 +202,7 @@ final class HistoryGridTests: XCTestCase {
         return DayRecord(day: day, close: DayClose(goal: goal, counted: count, kind: kind, closedAt: closedAt))
     }
 
-    private func allDays(records: [DayRecord], todayCount: Int?, todayKind: HistoryDay.Kind = .counting,
+    private func allDays(records: [DayRecord], todayCount: Int?, todayKind: DayKind = .counting,
                          firstWeekday: Weekday) throws -> [HistoryDay] {
         let grid = HistoryGrid(records: records, today: today, firstWeekday: firstWeekday)
         let builder = HistoryDays(records: records, today: today, todayCount: todayCount, goal: 5,
