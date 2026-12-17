@@ -477,7 +477,7 @@ final class StoreKitBackend: PurchaseBackend {
         let result: StoreKit.Product.PurchaseResult
         do {
             result = try await product.purchase()
-        } catch StoreKit.StoreKitError.userCancelled {
+        } catch let error where Self.isCancel(error) {
             return .cancelled
         }
         switch result {
@@ -503,7 +503,7 @@ final class StoreKitBackend: PurchaseBackend {
     func restore() async throws -> SubscriptionState {
         do {
             try await AppStore.sync()
-        } catch StoreKit.StoreKitError.userCancelled {
+        } catch let error where Self.isCancel(error) {
             throw PurchaseError.cancelled
         }
         return try await state(checkedAt: Date())
@@ -555,6 +555,14 @@ final class StoreKitBackend: PurchaseBackend {
         let isFreeTrial = transaction.offer?.type == .introductory && transaction.offer?.paymentMode == .freeTrial
         return RenewalFacts(standing: standing, expiresAt: transaction.revocationDate ?? transaction.expirationDate,
                             gracePeriodEndsAt: renewal?.gracePeriodExpirationDate, isFreeTrial: isFreeTrial)
+    }
+
+    /// The user said no. StoreKit 2 says so as `userCancelled`, and a
+    /// StoreKit test session's cancelled payment arrives as the older
+    /// `SKError.paymentCancelled`.
+    private static func isCancel(_ error: Error) -> Bool {
+        if case StoreKit.StoreKitError.userCancelled = error { return true }
+        return (error as? SKError)?.code == .paymentCancelled
     }
 
     private static func period(_ period: StoreKit.Product.SubscriptionPeriod) -> PlanPeriod {
