@@ -330,6 +330,42 @@ describe("countPush", () => {
     expect(out.commits.map((c) => c.id)).toEqual([sha(7).slice(0, 12)]);
   });
 
+  it("sends no notice for a commit that counts for the pusher as a co-author", () => {
+    const out = countPush(
+      push({
+        commits: [
+          commit({
+            author: { email: "octo@work.example" },
+            message:
+              "x\n\nCo-authored-by: Octo <5550001+octo-shipper@users.noreply.github.com>",
+          }),
+        ],
+      }),
+      directory(),
+      T,
+    );
+    expect(out.uncounted).toBeUndefined();
+    expect(out.commits[0]).toMatchObject({
+      accounts: [OCTO.id],
+      coAuthors: [OCTO.id],
+    });
+  });
+
+  it("reads a null email or username as missing", () => {
+    const out = countPush(
+      push({
+        commits: [
+          commit({ id: sha(1), author: { email: null, username: null } }),
+          commit({ id: sha(2) }),
+        ],
+      }),
+      directory(),
+      T,
+    );
+    expect(out.commits.map((c) => c.id)).toEqual([sha(2).slice(0, 12)]);
+    expect(out.uncounted).toEqual({ account: OCTO.id, count: 1, emails: [] });
+  });
+
   it("sends no notice when the pusher isn't linked", () => {
     const out = countPush(
       push({

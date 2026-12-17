@@ -155,8 +155,9 @@ export const pushEventSchema = z.object({
       distinct: z.boolean(),
       message: z.string(),
       author: z.object({
-        email: z.string().optional(),
-        username: z.string().optional(),
+        // GitHub's schema allows null for both.
+        email: z.string().nullish(),
+        username: z.string().nullish(),
       }),
     }),
   ),
@@ -447,7 +448,7 @@ export async function deliver(
   if (outgoing.uncounted !== undefined) {
     accountIds.add(outgoing.uncounted.account);
   }
-  const devices = await devicesForAccounts(env.DB, [...accountIds]);
+  const devices = await linkedDevices(env.DB, [...accountIds]);
   const sends = devices.flatMap((device) => {
     const payload = payloadFor(device, outgoing);
     return payload === null
@@ -466,6 +467,43 @@ export async function deliver(
     `webhook ${deliveryId}: ${outgoing.commits.length} commits, ` +
       `pushed ${sent} of ${sends.length} devices`,
   );
+}
+
+/** The most account IDs one `devicesForAccounts` query binds (D1's limit). */
+const ACCOUNTS_PER_QUERY = 100;
+
+/**
+ * `devicesForAccounts` for any number of accounts: queried in groups D1
+ * accepts, a device in several groups merged into one with all its accounts.
+ */
+async function linkedDevices(
+  db: D1Database,
+  accountIds: readonly number[],
+): Promise<LinkedDevice[]> {
+  const groups: number[][] = [];
+  for (let i = 0; i < accountIds.length; i += ACCOUNTS_PER_QUERY) {
+    groups.push(accountIds.slice(i, i + ACCOUNTS_PER_QUERY));
+  }
+  const byDevice = new Map<string, LinkedDevice>();
+  for (const found of await Promise.all(
+    groups.map((ids) => devicesForAccounts(db, ids)),
+  )) {
+    for (const device of found) {
+      const known = byDevice.get(device.deviceId);
+      byDevice.set(
+        device.deviceId,
+        known === undefined
+          ? device
+          : {
+              ...known,
+              accountIds: [...known.accountIds, ...device.accountIds].sort(
+                (a, b) => a - b,
+              ),
+            },
+      );
+    }
+  }
+  return [...byDevice.values()];
 }
 
 function payloadFor(device: LinkedDevice, outgoing: Outgoing) {
