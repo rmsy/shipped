@@ -39,7 +39,7 @@ struct ChooseAppsStep: View {
                 .accessibilityIdentifier("setup.lockNothing")
             }
         }
-        .appPicker(isPresented: $picking, selection: $selection, fake: model.runsOnFixture) { picks in
+        .appPicker(isPresented: $picking, selection: $selection, system: model.setupSystem) { picks in
             picked(picks)
         }
         .onAppear { selection = AppPicks.selection(from: model.device?.appSelection) }
@@ -70,7 +70,7 @@ struct ChooseAppsStep: View {
     }
 
     private func lockNothing() {
-        guard let nothing = AppPicks(FamilyActivitySelection()) else { return }
+        guard let nothing = AppPicks.nothing else { return }
         save(nothing)
     }
 
@@ -81,11 +81,16 @@ struct ChooseAppsStep: View {
 }
 
 extension View {
-    /// Apple's picker for apps, categories and websites, or on fixture data
-    /// a stand-in. `done` gets what was picked each time it closes.
-    func appPicker(isPresented: Binding<Bool>, selection: Binding<FamilyActivitySelection>, fake: Bool,
+    /// Apple's picker for apps, categories and websites, or with the fake
+    /// system a stand-in. `done` gets what was picked each time it closes.
+    func appPicker(isPresented: Binding<Bool>, selection: Binding<FamilyActivitySelection>, system: SetupSystem,
                    done: @escaping (AppPicks) -> Void) -> some View {
-        modifier(AppPickerModifier(isPresented: isPresented, selection: selection, fake: fake, done: done))
+        #if DEBUG
+        let fake = system is FakeSetupSystem
+        #else
+        let fake = false
+        #endif
+        return modifier(AppPickerModifier(isPresented: isPresented, selection: selection, fake: fake, done: done))
     }
 }
 
@@ -147,7 +152,7 @@ private struct FakeAppPicker: View {
             .buttonStyle(.shippedPrimary)
             .accessibilityIdentifier("setup.fakePicker.pick")
             Button {
-                if let nothing = AppPicks(FamilyActivitySelection()) { done(nothing) }
+                if let nothing = AppPicks.nothing { done(nothing) }
             } label: {
                 Text(verbatim: "Done")
             }

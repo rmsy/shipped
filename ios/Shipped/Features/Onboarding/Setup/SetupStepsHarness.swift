@@ -11,28 +11,22 @@ import SharedKit
 
 struct SetupStepsHarness: View {
     @Environment(AppModel.self) private var model
-    @State private var step: OnboardingStep? = .screenTime
+    private let steps: [OnboardingStep] = [.screenTime, .chooseApps, .notifications]
+    /// The step on screen; past the last, what they saved.
+    @State private var index = 0
 
     var body: some View {
+        let step = steps.indices.contains(index) ? steps[index] : nil
         Group {
-            switch step {
-            case .screenTime: ScreenTimeStep()
-            case .chooseApps: ChooseAppsStep()
-            case .notifications: NotificationsStep()
-            default: saved
+            if let step {
+                step.view
+            } else {
+                saved
             }
         }
-        .id(step)
-        .environment(\.onboarding, OnboardingActions { advance() })
+        .id(index)
+        .environment(\.onboarding, OnboardingActions { index += 1 })
         .testMarker("setup.harness.\(step?.rawValue ?? "saved")")
-    }
-
-    private func advance() {
-        switch step {
-        case .screenTime: step = .chooseApps
-        case .chooseApps: step = .notifications
-        default: step = nil
-        }
     }
 
     /// What the steps saved, one line each, for the tests to read.
@@ -44,7 +38,7 @@ struct SetupStepsHarness: View {
                 line("picks", "Picks: \(picks(device?.appSelection))")
                 line("notifications", "Notifications: \(model.settings.notifications.value.rawValue)")
                 line("notifyOnThisDevice", "Notify on this device: \(device?.notifyOnThisDevice == true)")
-                Button { step = .notifications } label: { Text(verbatim: "Back to notifications") }
+                Button { index = steps.firstIndex(of: .notifications) ?? 0 } label: { Text(verbatim: "Back to notifications") }
                     .buttonStyle(.shippedSecondary)
                     .accessibilityIdentifier("setup.harness.backToNotifications")
             }
