@@ -34,14 +34,15 @@ only: no network, no Firebase, no Sentry.
   styles they turn plain, with the number taking the tint. Their text stops
   growing at the xxxLarge size, since a widget's size is fixed; VoiceOver
   reads each as one or two sentences.
-- **Reloading.** `WidgetRefresh.install(on: store)` reloads every widget
-  after a write that changes what they show (today's progress, the goal, the
-  kind of day, the lock's reason). It runs in the process that wrote, so
-  every process that writes the store installs it once, right after opening
-  the store.
+- **Reloading.** `WidgetRefresh` reloads every widget after a write that
+  changes what they show (today's progress, the goal, the kind of day, the
+  lock's reason). It runs in the process that wrote, and
+  `SharedStore.open()` installs it, so every process that writes the store
+  has it without a call of its own.
 - **Tapping** opens `WidgetLink.today`, or `WidgetLink.history` from This
-  week; the app handles them from #201. Timelines also refresh hourly
-  (`WidgetTimeline`), in case a writer didn't reload them.
+  week, and the app shows that tab (see "Links" in
+  [Shipped/App/README.md](../../Shipped/App/README.md)). Timelines also
+  refresh hourly (`WidgetTimeline`).
 - **The emergency pass's Live Activity** (`PassLiveActivity.swift`, #101)
   draws the pass on the Lock Screen and in the Dynamic Island from
   `PassActivityAttributes` (see [Shared/Pass](../../Shared/Pass/README.md)).
