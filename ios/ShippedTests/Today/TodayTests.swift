@@ -59,6 +59,34 @@ final class TodayStateTests: XCTestCase {
         XCTAssertNil(state.ended)
     }
 
+    func testTodaysKindDecidesTheDayOff() throws {
+        let counting = input(.threeOfFive)
+        XCTAssertEqual(counting.kind, .counting)
+        XCTAssertEqual(TodayState(counting).phase, .counting)
+        XCTAssertEqual(input(.dayOff).kind, .dayOff)
+
+        // The kind wins over the counting days: Today doesn't check them itself.
+        var off = counting
+        off.kind = .dayOff
+        XCTAssertEqual(TodayState(off).phase, .dayOff(back: DayKey(year: 2026, month: 12, day: 18)))
+        var on = input(.dayOff)
+        on.kind = .counting
+        XCTAssertEqual(TodayState(on).phase, .counting)
+    }
+
+    func testALapsedTodayStillShowsAsACountingDay() throws {
+        let lapsed = input(.threeOfFive) {
+            $0.subscription = SubscriptionState(status: .expired, checkedAt: Fixture.now(in: zone))
+        }
+        XCTAssertEqual(lapsed.kind, .lapsed)
+        let state = TodayState(lapsed)
+        XCTAssertEqual(state.phase, .counting)
+        XCTAssertEqual(state.count, 3)
+        XCTAssertEqual(state.streak, 9)
+        // What a lapsed day offers is #124's call; until then, as a counting day.
+        XCTAssertTrue(state.canStartStreakToday)
+    }
+
     func testCommitsOnADayOffStillShow() throws {
         var dayOff = input(.dayOff)
         dayOff.count = 2
@@ -135,7 +163,7 @@ final class TodayStateTests: XCTestCase {
     }
 
     func testWithoutTodaysDayItShowsTheCountAsItStands() {
-        let state = TodayState(TodayInput(day: nil, count: nil, isGoalMet: nil, goal: 5,
+        let state = TodayState(TodayInput(day: nil, kind: nil, count: nil, isGoalMet: nil, goal: 5,
                                           countingDays: .weekdays, streaks: nil))
         XCTAssertEqual(state.phase, .counting)
         XCTAssertEqual(state.count, 0)
@@ -257,7 +285,7 @@ final class TodayRenderTests: XCTestCase {
     }
 
     private func state(day: DayKey, count: Int, met: Bool, phase: TodayState.Phase) -> TodayState {
-        var state = TodayState(TodayInput(day: nil, count: count, isGoalMet: met, goal: 5,
+        var state = TodayState(TodayInput(day: nil, kind: nil, count: count, isGoalMet: met, goal: 5,
                                           countingDays: .weekdays, streaks: nil))
         state.day = day
         state.phase = phase

@@ -7,10 +7,13 @@ import SharedKit
 struct TodayInput: Equatable {
     /// Today's day, from the day boundary.
     var day: DayKey?
+    /// What kind of day today is: counting, day off or lapsed.
+    var kind: DayKind?
     /// Today's counted commits.
     var count: Int?
     var isGoalMet: Bool?
     var goal: Int
+    /// The days that count, to say when a day off ends.
     var countingDays: CountingDays
     /// The current, longest and just-ended streaks, as the model works them
     /// out for every screen.
@@ -21,6 +24,7 @@ extension TodayInput {
     @MainActor init(model: AppModel) {
         self.init(
             day: model.todayInterval?.day,
+            kind: model.todayKind,
             count: model.todayCount,
             isGoalMet: model.isGoalMet,
             goal: model.goal,
@@ -66,9 +70,11 @@ struct TodayState: Equatable {
             return
         }
 
-        phase = input.countingDays.days.contains(today.weekday)
-            ? .counting
-            : .dayOff(back: Self.nextCountingDay(after: today, countingDays: input.countingDays))
+        // A lapsed day shows as a counting one until #124 decides what it
+        // shows.
+        phase = input.kind == .dayOff
+            ? .dayOff(back: Self.nextCountingDay(after: today, countingDays: input.countingDays))
+            : .counting
 
         streak = summary.current?.length ?? 0
         ended = summary.ended.map { end in
