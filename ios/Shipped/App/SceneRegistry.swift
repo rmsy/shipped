@@ -101,7 +101,15 @@ enum SceneRegistry {
         SceneEntry("subscription", ticket: 124, fixtures: [.threeOfFive, .subscriptionEnded]) {
             SubscriptionScreen()
         },
-        SceneEntry("help", ticket: 67, fixtures: [.threeOfFive]) { HelpScreen() },
+        // Mail is off in Help's scenes, so "Send feedback" opens the copy
+        // page on every simulator.
+        SceneEntry("help", ticket: 67, fixtures: [.threeOfFive]) {
+            HelpScreen(canSendMail: { false })
+        },
+        SceneEntry("helpTranslation", ticket: 67, fixtures: [.threeOfFive]) {
+            HelpScreen(canSendMail: { false }, context: .german)
+        },
+        SceneEntry("helpCopy", ticket: 67, fixtures: [.threeOfFive, .twoAccounts]) { HelpCopyScene() },
 
         // When something is off
         SceneEntry("reconnectGitHub", ticket: 123, fixtures: [.reconnectGitHub]) {
