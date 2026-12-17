@@ -54,7 +54,7 @@ struct PassHoldRing: View {
 
     var body: some View {
         PassRing(fraction: progress) {
-            Text(Int(PassRules.duration / 60), format: .number)
+            PassRingNumber(Int(PassRules.duration / 60).formatted(.number))
                 .shippedFont(.numeral)
             (isHolding ? PassCopy.keepHolding : PassCopy.holdToUse)
                 .shippedFont(.footnote)
@@ -103,5 +103,25 @@ struct PassHoldRing: View {
         isHolding = false
         use()
         progress = 0
+    }
+}
+
+/// A number for the ring, with its style's tight tracking between the
+/// digits but none after the last: tracking after the last digit makes the
+/// text narrower than its ink, and SwiftUI cuts the digit off (as on You,
+/// #241).
+struct PassRingNumber: View {
+    let value: String
+
+    init(_ value: String) {
+        self.value = value
+    }
+
+    var body: some View {
+        if let last = value.last {
+            Text(verbatim: String(value.dropLast())) + Text(verbatim: String(last)).tracking(0)
+        } else {
+            Text(verbatim: value)
+        }
     }
 }
