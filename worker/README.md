@@ -5,11 +5,11 @@ commits that count to iOS devices as silent APNs pushes. The device decides the
 lock itself. The Worker keeps only what it needs to deliver unlocks (see
 "What the Worker keeps").
 
-v1 is being built in steps. #89 replaced 0.1's one `devices` table with the v1
+v1 was built in steps. #89 replaced 0.1's one `devices` table with the v1
 schema and linked accounts; #90 added device registration, the 7-day log's read
-side and APNs routing by environment. Counting and sending pushes come in #91:
-until then the webhook verifies and acks deliveries, sends nothing and writes
-no log rows.
+side and APNs routing by environment; #91 counts the commits GitHub reports,
+writes them to the log and pushes them to devices (see "Counting"). Lost access
+and revoked installations are #92's.
 
 ## Endpoints
 
@@ -29,7 +29,7 @@ and answer errors with the contract's error body (`contract/README.md`,
 | GET    | `/log`                  | Link keys in `Shipped-Link-Keys`, optional `?since=<asOf>`. The accounts' counted commits of the last 7 days (see "The 7-day log"). 30 a minute per set of keys                                                                                         |
 | POST   | `/oauth/exchange`       | Shipped's sign-in: PKCE code → tokens, with the client secret added. GitHub's answer is passed back as is                                                                                                                                               |
 | POST   | `/oauth/refresh`        | Shipped's sign-in: refresh token → new tokens                                                                                                                                                                                                           |
-| POST   | `/github/webhook`       | HMAC-verified webhook. Acked; nothing is sent until #91                                                                                                                                                                                                 |
+| POST   | `/github/webhook`       | HMAC-verified webhook. Counts `push` and merged `pull_request` deliveries, writes the 7-day log and pushes to devices (see "Counting"). Anything else is acked and ignored                                                                              |
 
 ### Linked accounts and link keys
 
@@ -102,6 +102,78 @@ about 120 KB of JSON, and about 7 KB gzipped (measured by `test/log.test.ts`;
 Cloudflare compresses it for clients that accept gzip, as URLSession does). A
 catch-up with `since` carries only what is new.
 
+### Counting
+
+The webhook turns each push into counted commits, worked out once here by one
+rule (`src/counting.ts`), written to the 7-day log (`src/log.ts`) and sent to
+every device linked to the accounts they count for (`src/github.ts`,
+`src/payload.ts`). The push and the log carry the same records: a push sends
+each commit as the log holds it after the write, so a catch-up never
+disagrees with it.
+
+- **The signature comes first.** `X-Hub-Signature-256` is checked in constant
+  time over the raw body before anything is read; a bad or missing one is 401. A signed body that fails its Zod schema is 400.
+- **Received at** is stamped once, when the delivery arrives, and is every
+  counted commit's `receivedAt` in the log and in every device's push.
+- **Who a commit counts for**: its author and each account named in a
+  `Co-authored-by` line (anywhere in the message, in any case), among the
+  linked accounts whose installations include the push's installation. An
+  account that is both is the author; the others are listed in the record's
+  `coAuthors`. Accounts are matched by GitHub's numeric ID wherever GitHub
+  gives one: a no-reply address (`ID+login@users.noreply.github.com`) carries
+  it, and so does the push's `sender` when its username is the author's. Other
+  addresses are hashed with `EMAIL_HASH_KEY` and compared with the accounts'
+  stored hashes. Only then is a username compared with the one the account
+  had at its last connect or refresh, so a renamed account still matches by
+  ID or email.
+- **Branches.** Each record carries its branch and the repo's default branch.
+  A commit GitHub marks `distinct: false` is not counted again on another
+  branch. On the default branch it is sent again with `landedAt`, keeping the
+  `receivedAt` and branch of its first arrival from the log, so "Default
+  branch only" counts it on the day it landed. If the log no longer has its
+  first arrival (it was more than 7 days ago, or before the account was
+  linked), it arrives with both times now.
+- **Squash merges** (from what #84 found). A push names no pull request, so a
+  merged `pull_request` delivery of more than one commit into the default
+  branch, opened by a linked account that can hear the repo, is matched to the
+  push by its `merge_commit_sha`. When that commit is the only new commit of a
+  push to the default branch, its weight becomes the pull request's commit
+  count, `squash` is set, and the pull request's author is among its accounts,
+  as an author.
+  - **Pull request first** (as recorded): it is kept as a pending row of the
+    log (`received_at` 0, outside every read, see `PENDING_SQUASH`) until the
+    push. A push that brings the commit alone completes it; any other push of
+    it deletes it.
+  - **Push first**: the commit counts with weight 1. When the pull request
+    arrives, every row of the commit is raised and the record is sent again;
+    devices keep the higher weight. The log keeps no record of a push, so
+    "brought alone" is read from it: the commit arrived first on the default
+    branch and no other commit in the repo has a row from the same arrival. A
+    merge commit or rebase whose other commits count for no linked account
+    reads as alone, and so gets the pull request's weight.
+  - Both are single batches, so a pull request and its push arriving at the
+    same moment still meet.
+- **Commits that didn't count**: when the pusher is a linked account and a new
+  commit's author email matches no GitHub account (the push names no username
+  for it), the pusher's devices are told how many, with up to three of the
+  emails. The emails are not stored or logged.
+- **Nothing counts** for a push by a bot (`sender.type` `Bot`, or a name
+  ending in `[bot]`), a deleted branch, a tag, or a push with no commits,
+  which is what a force push that only drops commits sends. A force push that
+  rewrites commits brings new commit IDs: they count again under "Any branch",
+  which is accepted.
+- **The push**: one silent push per device, holding every commit of the
+  delivery whose accounts include one the device hears, with `accounts` and
+  `coAuthors` cut to the device's own, and the notice if it hears the pusher.
+  Commits are added in the push's order until the next would take the payload
+  over the contract's 3,584 bytes or 20 commits; then `more` tells the device
+  to catch up from the log. The first line of each message (at most 100 bytes)
+  is passed through and never written to the database or to logs.
+- **Order of work**: the log is written before the webhook answers, so a
+  failure is a 500 that GitHub shows on the delivery and can redeliver. The
+  pushes go out after the answer (`waitUntil`). A redelivery is harmless: the
+  log keeps the earliest times, and devices merge a commit they already have.
+
 ### APNs
 
 Each device's pushes go to Apple's production or sandbox host by the
@@ -123,15 +195,15 @@ The schema is `migrations/0002_v1.sql`. Times are Unix seconds. Nothing here is
 a GitHub token, a link key, an email address, a commit message, a filter or a
 goal.
 
-| Table                   | What it holds                                                                                                                   |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `accounts`              | GitHub user ID (the key), current username, state (`active` or `needsReconnect`). A removed account has no row                  |
-| `link_keys`             | SHA-256 of each of the account's link keys                                                                                      |
-| `account_emails`        | Keyed hashes of the account's verified emails, for matching co-authors                                                          |
-| `account_installations` | The App installations GitHub confirmed the account can reach                                                                    |
-| `devices`               | Device ID, push token, push environment, push mode, "goal met until", commits left                                              |
-| `device_accounts`       | Which devices hear which accounts' commits                                                                                      |
-| `commit_log`            | 7 days of counted commits, one row per commit and account: repo, branches, both arrival times, weight, squash, co-author or not |
+| Table                   | What it holds                                                                                                                                                                                |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `accounts`              | GitHub user ID (the key), current username, state (`active` or `needsReconnect`). A removed account has no row                                                                               |
+| `link_keys`             | SHA-256 of each of the account's link keys                                                                                                                                                   |
+| `account_emails`        | Keyed hashes of the account's verified emails, for matching co-authors                                                                                                                       |
+| `account_installations` | The App installations GitHub confirmed the account can reach                                                                                                                                 |
+| `devices`               | Device ID, push token, push environment, push mode, "goal met until", commits left                                                                                                           |
+| `device_accounts`       | Which devices hear which accounts' commits                                                                                                                                                   |
+| `commit_log`            | 7 days of counted commits, one row per commit and account: repo, branches, both arrival times, weight, squash, co-author or not. Also a merged pull request's pending squash, until its push |
 
 The 0.1 `devices` rows are dropped by the migration, not kept.
 
@@ -247,5 +319,5 @@ pnpm --filter worker exec wrangler tail
 
 ## Silent push payload
 
-The contract's push payload (`contract/README.md`, "Push payload"). The Worker
-sends it from #91.
+The contract's push payload (`contract/README.md`, "Push payload"), built by
+`src/payload.ts`. See "Counting" for what goes in it.

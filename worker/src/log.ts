@@ -17,7 +17,12 @@
  *
  * The shield's button calls this from an extension with about 6 MB of
  * memory, so the answer stays small: one entry per commit, no messages,
- * nothing but the contract's fields. Writing the log and pruning it is #91's.
+ * nothing but the contract's fields.
+ *
+ * The write side (#91) is below the route: the webhook writes the rows it
+ * counted (`writeCounted`), notes a merged pull request for a squash merge
+ * (`notePullRequest`), and a daily job deletes rows older than the window
+ * (`pruneLog`).
  */
 
 import { Hono } from "hono";
@@ -99,7 +104,7 @@ log.get("/", async (c) => {
   return c.json(response, 200);
 });
 
-interface CommitLogRow {
+export interface CommitLogRow {
   readonly account_id: number;
   readonly commit_id: string;
   readonly repo: string;
@@ -181,4 +186,290 @@ export function mergeRows(rows: readonly CommitLogRow[]): LogCommit[] {
     if (r.co_author === 1) known.coAuthors.push(r.account_id);
   }
   return [...byId.values()];
+}
+
+// ---------------------------------------------------------------------------
+// Write side (#91)
+// ---------------------------------------------------------------------------
+
+/**
+ * `received_at` of a pending squash row: a merged pull request whose merge
+ * commit no push has brought yet. Such a row holds the pull request's author
+ * as `account_id`, its commit count as `weight` and `squash = 1`. With this
+ * `received_at` and no `landed_at` it is outside every read's window, so no
+ * device sees it, and it never merges with a real arrival: the push that
+ * brings the commit alone turns it into a real row, and any other push of
+ * the commit deletes it (see `writeCounted`). Unclaimed, it is pruned with
+ * the rest after LOG_DAYS.
+ */
+export const PENDING_SQUASH = 0;
+
+/** One row to write, per counted commit and account. */
+export interface LogWrite {
+  readonly account: number;
+  readonly id: string;
+  readonly repo: string;
+  readonly branch: string;
+  readonly defaultBranch: string;
+  readonly receivedAt: number;
+  readonly landedAt?: number | undefined;
+  readonly weight: number;
+  readonly squash: boolean;
+  readonly coAuthor: boolean;
+}
+
+const ROW_COLUMNS = `account_id, commit_id, repo, branch, default_branch,
+              received_at, landed_at, weight, squash, co_author`;
+
+/**
+ * Writes rows given as one JSON array (`?1`), so a push of any size is one
+ * statement. A row that exists is merged as the contract merges a commit:
+ * the earliest of each time, the higher weight, squash if either says so,
+ * and co-author if either says so. Its repo and branches stay those of its
+ * first arrival. `written_at` is the database's clock, and changes only when
+ * something did, so a catch-up isn't sent rows it already has.
+ */
+const UPSERT_ROWS = `
+  INSERT INTO commit_log (${ROW_COLUMNS}, written_at)
+  SELECT json_extract(value, '$.account'), json_extract(value, '$.id'),
+         json_extract(value, '$.repo'), json_extract(value, '$.branch'),
+         json_extract(value, '$.defaultBranch'),
+         json_extract(value, '$.receivedAt'), json_extract(value, '$.landedAt'),
+         json_extract(value, '$.weight'), json_extract(value, '$.squash'),
+         json_extract(value, '$.coAuthor'), unixepoch()
+    FROM json_each(?1) WHERE true
+  ON CONFLICT (account_id, commit_id) DO UPDATE SET
+    received_at = min(received_at, excluded.received_at),
+    landed_at   = coalesce(min(landed_at, excluded.landed_at),
+                           landed_at, excluded.landed_at),
+    weight      = max(weight, excluded.weight),
+    squash      = max(squash, excluded.squash),
+    co_author   = max(co_author, excluded.co_author),
+    written_at  = CASE
+      WHEN excluded.received_at < received_at
+        OR (excluded.landed_at IS NOT NULL
+            AND (landed_at IS NULL OR excluded.landed_at < landed_at))
+        OR excluded.weight > weight
+        OR excluded.squash > squash
+        OR excluded.co_author > co_author
+      THEN excluded.written_at ELSE written_at END`;
+
+/** The real rows of the commits whose IDs are the JSON array `?1`. */
+const SELECT_ROWS = `
+  SELECT ${ROW_COLUMNS}
+    FROM commit_log
+   WHERE commit_id IN (SELECT value FROM json_each(?1))
+     AND received_at <> ${PENDING_SQUASH}
+   ORDER BY received_at, commit_id, account_id`;
+
+function rowsJson(rows: readonly LogWrite[]): string {
+  return JSON.stringify(
+    rows.map((r) => ({
+      account: r.account,
+      id: r.id,
+      repo: r.repo,
+      branch: r.branch,
+      defaultBranch: r.defaultBranch,
+      receivedAt: r.receivedAt,
+      landedAt: r.landedAt ?? null,
+      weight: r.weight,
+      squash: r.squash ? 1 : 0,
+      coAuthor: r.coAuthor ? 1 : 0,
+    })),
+  );
+}
+
+/** The arrival that may complete a squash merge noted by a pull request. */
+export interface SquashArrival {
+  readonly id: string;
+  readonly repo: string;
+  readonly branch: string;
+  readonly receivedAt: number;
+}
+
+/**
+ * Writes one push's counted rows and answers every row of those commits as
+ * the log now holds them, merged per commit: what the push sends is what a
+ * catch-up would read.
+ *
+ * `squash` is the push's only commit when it is new on the default branch.
+ * If a merged pull request noted it as pending, the pending row becomes a
+ * real one with this arrival's times, and every row of the commit takes its
+ * weight and `squash`. Any other pending row for the push's commits is
+ * deleted: the push showed its pull request wasn't a squash. All of it is
+ * one batch, so a pull request noted at the same moment is either seen here
+ * or sees this push's rows.
+ */
+export async function writeCounted(
+  db: D1Database,
+  rows: readonly LogWrite[],
+  squash?: SquashArrival,
+): Promise<LogCommit[]> {
+  const ids = [
+    ...new Set([...rows.map((r) => r.id), ...(squash ? [squash.id] : [])]),
+  ];
+  if (ids.length === 0) return [];
+  const idsJson = JSON.stringify(ids);
+  const statements: D1PreparedStatement[] = [];
+  if (squash) {
+    statements.push(
+      db
+        .prepare(
+          `UPDATE commit_log
+              SET repo = ?2, branch = ?3, default_branch = ?3,
+                  received_at = ?4, landed_at = ?4, written_at = unixepoch()
+            WHERE commit_id = ?1 AND received_at = ${PENDING_SQUASH}`,
+        )
+        .bind(squash.id, squash.repo, squash.branch, squash.receivedAt),
+    );
+  }
+  statements.push(
+    db
+      .prepare(
+        `DELETE FROM commit_log
+          WHERE received_at = ${PENDING_SQUASH}
+            AND commit_id IN (SELECT value FROM json_each(?1))`,
+      )
+      .bind(idsJson),
+  );
+  if (rows.length > 0) {
+    statements.push(db.prepare(UPSERT_ROWS).bind(rowsJson(rows)));
+  }
+  if (squash) statements.push(spreadSquash(db, squash.id));
+  statements.push(db.prepare(SELECT_ROWS).bind(idsJson));
+
+  const results = await db.batch<CommitLogRow>(statements);
+  return mergeRows(results.at(-1)?.results ?? []);
+}
+
+/**
+ * Gives every row of a commit the weight of its squash row, and `squash`,
+ * where that raises anything.
+ */
+function spreadSquash(db: D1Database, id: string): D1PreparedStatement {
+  return db
+    .prepare(
+      `UPDATE commit_log
+          SET weight = max(weight, (SELECT max(s.weight) FROM commit_log s
+                                     WHERE s.commit_id = ?1 AND s.squash = 1
+                                       AND s.received_at <> ${PENDING_SQUASH})),
+              squash = 1, written_at = unixepoch()
+        WHERE commit_id = ?1 AND received_at <> ${PENDING_SQUASH}
+          AND (squash = 0 OR weight < (SELECT max(s.weight) FROM commit_log s
+                                        WHERE s.commit_id = ?1 AND s.squash = 1
+                                          AND s.received_at <> ${PENDING_SQUASH}))
+          AND EXISTS (SELECT 1 FROM commit_log s
+                       WHERE s.commit_id = ?1 AND s.squash = 1
+                         AND s.received_at <> ${PENDING_SQUASH})`,
+    )
+    .bind(id);
+}
+
+/** A merged pull request that may have been squashed. */
+export interface MergedPullRequest {
+  /** The merge commit's ID. */
+  readonly id: string;
+  readonly repo: string;
+  /** The default branch it was merged into. */
+  readonly defaultBranch: string;
+  /** Its author's account, a candidate for the repo. */
+  readonly author: number;
+  /** Its commit count, more than 1. */
+  readonly commits: number;
+}
+
+/**
+ * Credits a merged pull request's squash, in either order of arrival:
+ *
+ * - **Before its push** (the usual order): the pull request is noted as a
+ *   pending row, for `writeCounted` to complete. Answers null.
+ * - **After its push**: if that push brought the merge commit alone, every
+ *   row of the commit takes the pull request's commit count as its weight,
+ *   the author gets a row too, and the merged commit is answered, to send
+ *   again. Otherwise (a merge commit or a rebase, or a push that counted
+ *   for no one) answers null.
+ *
+ * "Alone" is read from the log, which keeps no record of a push itself: the
+ * commit arrived first on the default branch, and no other commit in the
+ * repo has a row from the same arrival. A push's other commits have rows
+ * only when they count for someone, so a merge commit or rebase whose other
+ * commits count for no linked account reads as alone (see worker/README.md).
+ */
+export async function notePullRequest(
+  db: D1Database,
+  pr: MergedPullRequest,
+): Promise<LogCommit | null> {
+  const idsJson = JSON.stringify([pr.id]);
+  const [, found] = await db.batch<CommitLogRow>([
+    db
+      .prepare(
+        `INSERT INTO commit_log (${ROW_COLUMNS}, written_at)
+         SELECT ?1, ?2, ?3, ?4, ?4, ${PENDING_SQUASH}, NULL, ?5, 1, 0, unixepoch()
+          WHERE NOT EXISTS (SELECT 1 FROM commit_log
+                             WHERE commit_id = ?2
+                               AND received_at <> ${PENDING_SQUASH})
+         ON CONFLICT (account_id, commit_id) DO UPDATE SET
+           weight = max(weight, excluded.weight)`,
+      )
+      .bind(pr.author, pr.id, pr.repo, pr.defaultBranch, pr.commits),
+    db.prepare(SELECT_ROWS).bind(idsJson),
+  ]);
+  const rows = found?.results ?? [];
+  const [commit] = mergeRows(rows);
+  if (commit === undefined) return null;
+
+  const landed = commit.landedAt;
+  if (
+    landed === undefined ||
+    commit.receivedAt !== landed ||
+    commit.branch !== commit.defaultBranch
+  ) {
+    return null;
+  }
+  const sameArrival = await db
+    .prepare(
+      `SELECT 1 FROM commit_log
+        WHERE commit_id <> ?1 AND repo = ?2 COLLATE NOCASE
+          AND (received_at = ?3 OR landed_at = ?3)
+        LIMIT 1`,
+    )
+    .bind(pr.id, commit.repo, landed)
+    .first();
+  if (sameArrival !== null) return null;
+
+  const raise = (account: number, coAuthor: boolean): LogWrite => ({
+    account,
+    id: pr.id,
+    repo: commit.repo,
+    branch: commit.branch,
+    defaultBranch: commit.defaultBranch,
+    receivedAt: commit.receivedAt,
+    landedAt: landed,
+    weight: pr.commits,
+    squash: true,
+    coAuthor,
+  });
+  const writes = rows.map((r) => raise(r.account_id, r.co_author === 1));
+  if (!rows.some((r) => r.account_id === pr.author)) {
+    writes.push(raise(pr.author, false));
+  }
+  const [raised] = await writeCounted(db, writes);
+  return raised ?? null;
+}
+
+/**
+ * Deletes rows outside the window: neither arrived nor landed in the last
+ * LOG_DAYS, and unchanged since. A row's times are never later than its
+ * `written_at`, so one `written_at` before the cutoff is outside the read
+ * window too. Pending squash rows go the same way. Answers how many went.
+ */
+export async function pruneLog(db: D1Database, now: number): Promise<number> {
+  const cutoff = now - LOG_SECONDS;
+  const result = await db
+    .prepare(
+      `DELETE FROM commit_log WHERE received_at < ?1 AND written_at < ?1`,
+    )
+    .bind(cutoff)
+    .run();
+  return result.meta.changes;
 }

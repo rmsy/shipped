@@ -37,6 +37,11 @@ name = "LOG_RATE_LIMIT"
 namespace_id = "9002"
 simple = { limit = 30, period = 60 }
 
+# The daily job (src/index.ts, `scheduled`) deletes 7-day log rows that fell
+# out of the window. Cron times are UTC.
+[triggers]
+crons = ["17 9 * * *"]
+
 # Secrets set via `wrangler secret put` (values NOT committed):
 #   GITHUB_WEBHOOK_SECRET  — HMAC-SHA256 key for verifying webhook signatures
 #   GITHUB_CLIENT_SECRET   — GitHub App OAuth client secret; added server-side to /oauth/{exchange,refresh}

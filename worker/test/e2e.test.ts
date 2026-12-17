@@ -2,8 +2,16 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { env } from "cloudflare:test";
 
 import app from "../src/index";
-import { _resetApnsJwtCache } from "../src/apns";
+import { APNS_HOSTS, _resetApnsJwtCache } from "../src/apns";
 import { _resetJwksCacheForTests } from "../src/app-check";
+import {
+  PUSH_PAYLOAD_KEY,
+  pushPayloadSchema,
+  type PushPayload,
+} from "../src/contract";
+import { emailHash } from "../src/email-hash";
+import type { Env } from "../src/env";
+import { LOG_DAYS, PENDING_SQUASH, readLog } from "../src/log";
 import {
   appCheckJwksHandler,
   installP8IntoEnv,
@@ -14,12 +22,13 @@ import {
   withValidAppCheck,
   type FetchMockHandle,
 } from "./helpers";
-import pushPayload from "./fixtures/push.json";
+import squashPushFixture from "../../contract/fixtures/github/push/squash-merged-to-main.json";
+import squashPrFixture from "../../contract/fixtures/github/pull_request/closed-squash-merged.json";
+import branchDeletedFixture from "../../contract/fixtures/github/push/branch-deleted.json";
+import installationCreatedFixture from "../../contract/fixtures/github/installation/created.json";
 
-// Signed and delivered as-is by the Worker; the exact bytes must match between
-// signWebhook() and the request body. JSON.stringify gives us a stable string
-// independent of the source file's whitespace.
-const pushRaw = JSON.stringify(pushPayload);
+const EMAIL_KEY = "an-email-hash-key-for-tests-only-0123456789";
+let workerEnv: Env = env;
 
 let handle: FetchMockHandle | null = null;
 
@@ -28,6 +37,7 @@ beforeEach(async () => {
   _resetApnsJwtCache();
   _resetJwksCacheForTests();
   installP8IntoEnv(await makeTestP8());
+  workerEnv = { ...env, EMAIL_HASH_KEY: EMAIL_KEY };
 });
 
 afterEach(() => {
@@ -50,89 +60,735 @@ function executionCtx(): ExecutionContext & { drain: () => Promise<unknown> } {
   } as ExecutionContext & { drain: () => Promise<unknown> };
 }
 
-describe("POST /github/webhook end-to-end", () => {
-  const secret = env.GITHUB_WEBHOOK_SECRET;
+// --- The fixtures' people and places (contract/fixtures/github/README.md) ----
 
-  it("acks a signed push without sending anything until #91", async () => {
-    handle = mockFetch(() => new Response("unexpected", { status: 500 }));
-    const sig = await signWebhook(pushRaw, secret);
-    const res = await app.request(
-      "http://worker.test/github/webhook",
-      {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-github-event": "push",
-          "x-github-delivery": "delivery-uuid-1",
-          "x-hub-signature-256": sig,
-        },
-        body: pushRaw,
+const OCTO = 5550001;
+const MONA = 5550002;
+const OCTO_WORK = 5550003;
+const INSTALLATION = 70000002;
+const REPO = "octo-shipper/hello-world";
+const SQUASH_ID = "f77695ae7ad3";
+
+type Json = Record<string, unknown>;
+const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+const sha = (n: number) => n.toString(16).padStart(12, "0").padEnd(40, "c");
+const id12 = (n: number) => sha(n).slice(0, 12);
+
+async function seedAccount(
+  id: number,
+  login: string,
+  opts: { installations?: number[]; emails?: string[] } = {},
+): Promise<void> {
+  const now = Math.floor(Date.now() / 1000);
+  await env.DB.prepare(
+    `INSERT INTO accounts (id, login, state, created_at, updated_at)
+     VALUES (?1, ?2, 'active', ?3, ?3)`,
+  )
+    .bind(id, login, now)
+    .run();
+  for (const installation of opts.installations ?? [INSTALLATION]) {
+    await env.DB.prepare(
+      `INSERT INTO account_installations (account_id, installation_id) VALUES (?1, ?2)`,
+    )
+      .bind(id, installation)
+      .run();
+  }
+  for (const email of opts.emails ?? []) {
+    await env.DB.prepare(
+      `INSERT INTO account_emails (account_id, email_hash) VALUES (?1, ?2)`,
+    )
+      .bind(id, await emailHash(EMAIL_KEY, email))
+      .run();
+  }
+}
+
+/** A device hearing `accounts`; its push token is returned. */
+async function seedDevice(n: number, accounts: number[]): Promise<string> {
+  const token = n.toString(16).padStart(64, "d");
+  const deviceId = `00000000-0000-4000-8000-${n.toString().padStart(12, "0")}`;
+  await env.DB.prepare(
+    `INSERT INTO devices (device_id, push_token, environment, created_at, updated_at)
+     VALUES (?1, ?2, 'production', 1, 1)`,
+  )
+    .bind(deviceId, token)
+    .run();
+  for (const account of accounts) {
+    await env.DB.prepare(
+      `INSERT INTO device_accounts (device_id, account_id) VALUES (?1, ?2)`,
+    )
+      .bind(deviceId, account)
+      .run();
+  }
+  return token;
+}
+
+interface Sent {
+  readonly token: string;
+  readonly payload: PushPayload;
+}
+
+/** Apple takes every push; answers what each device was sent. */
+function mockApns(): () => Sent[] {
+  handle = mockFetch(
+    appCheckJwksHandler(() => new Response(null, { status: 200 })),
+  );
+  return () =>
+    (handle?.calls ?? [])
+      .filter((c) => c.url.startsWith(APNS_HOSTS.production))
+      .map((c) => {
+        const body = JSON.parse(c.body ?? "{}") as Json;
+        expect(body.aps).toEqual({ "content-available": 1 });
+        const payload = pushPayloadSchema.parse(body[PUSH_PAYLOAD_KEY]);
+        return { token: c.url.split("/").at(-1) ?? "", payload };
+      });
+}
+
+async function deliver(
+  event: string,
+  body: unknown,
+  opts: { signature?: string; raw?: string } = {},
+): Promise<Response> {
+  const raw = opts.raw ?? JSON.stringify(body);
+  const ctx = executionCtx();
+  const res = await app.request(
+    "http://worker.test/github/webhook",
+    {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-github-event": event,
+        "x-github-delivery": crypto.randomUUID(),
+        "x-hub-signature-256":
+          opts.signature ?? (await signWebhook(raw, env.GITHUB_WEBHOOK_SECRET)),
       },
-      env,
-      executionCtx(),
-    );
-    expect(res.status).toBe(200);
-    expect(handle.calls).toHaveLength(0);
+      body: raw,
+    },
+    workerEnv,
+    ctx,
+  );
+  await ctx.drain();
+  return res;
+}
+
+interface PushCommit {
+  id: string;
+  distinct?: boolean;
+  message?: string;
+  email?: string;
+  username?: string | null;
+}
+
+/** A push delivery shaped like the recorded one, with these commits. */
+function pushBody(
+  commits: PushCommit[],
+  over: {
+    ref?: string;
+    sender?: Json;
+    deleted?: boolean;
+    forced?: boolean;
+  } = {},
+): Json {
+  const body = clone(squashPushFixture) as unknown as Json;
+  body.ref = over.ref ?? "refs/heads/main";
+  if (over.sender) body.sender = { ...(body.sender as Json), ...over.sender };
+  if (over.deleted !== undefined) body.deleted = over.deleted;
+  if (over.forced !== undefined) body.forced = over.forced;
+  body.commits = commits.map((c) => ({
+    id: c.id,
+    tree_id: sha(999),
+    distinct: c.distinct ?? true,
+    message: c.message ?? "Ship it",
+    timestamp: "2026-12-16T12:48:32-06:00",
+    author: {
+      name: "Someone",
+      email: c.email ?? "octo-shipper@example.com",
+      ...(c.username === null
+        ? {}
+        : { username: c.username ?? "octo-shipper" }),
+    },
+    committer: {
+      name: "GitHub",
+      email: "noreply@github.com",
+      username: "web-flow",
+    },
+    added: [],
+    removed: [],
+    modified: [],
+  }));
+  return body;
+}
+
+/** A pushed record as the log holds it: without its message line. */
+function withoutMessage(record: PushPayload["commits"][number] | undefined) {
+  if (record === undefined) throw new Error("no record");
+  const { message: _message, ...rest } = record;
+  return rest;
+}
+
+async function logFor(accounts: number[]) {
+  return readLog(env.DB, {
+    accountIds: accounts,
+    now: Math.floor(Date.now() / 1000) + 1,
+  });
+}
+
+async function rowCount(): Promise<number> {
+  const row = await env.DB.prepare(
+    `SELECT count(*) AS n FROM commit_log`,
+  ).first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
+describe("POST /github/webhook: the gate", () => {
+  it("rejects a bad signature with 401 and writes nothing", async () => {
+    await seedAccount(OCTO, "octo-shipper");
+    const sent = mockApns();
+    const res = await deliver("push", pushBody([{ id: sha(1) }]), {
+      signature: "sha256=" + "de".repeat(32),
+    });
+    expect(res.status).toBe(401);
+    expect(await rowCount()).toBe(0);
+    expect(sent()).toEqual([]);
   });
 
-  it("rejects a bad signature with 401", async () => {
+  it("rejects a missing signature with 401", async () => {
+    const raw = JSON.stringify(pushBody([{ id: sha(1) }]));
     const res = await app.request(
       "http://worker.test/github/webhook",
       {
         method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-github-event": "push",
-          "x-github-delivery": "d",
-          "x-hub-signature-256": "sha256=deadbeef",
-        },
-        body: pushRaw,
+        headers: { "x-github-event": "push", "x-github-delivery": "d" },
+        body: raw,
       },
-      env,
+      workerEnv,
       executionCtx(),
     );
     expect(res.status).toBe(401);
   });
 
   it("returns 400 when required GitHub headers are missing", async () => {
-    const sig = await signWebhook(pushRaw, secret);
+    const raw = JSON.stringify(pushBody([{ id: sha(1) }]));
     const res = await app.request(
       "http://worker.test/github/webhook",
       {
         method: "POST",
         headers: {
-          "content-type": "application/json",
-          "x-hub-signature-256": sig,
+          "x-hub-signature-256": await signWebhook(
+            raw,
+            env.GITHUB_WEBHOOK_SECRET,
+          ),
         },
-        body: pushRaw,
+        body: raw,
       },
-      env,
+      workerEnv,
       executionCtx(),
     );
     expect(res.status).toBe(400);
   });
 
-  it("acks ping events without processing", async () => {
-    const body = JSON.stringify({
-      zen: "Anything added dilutes everything else.",
-    });
-    const sig = await signWebhook(body, secret);
-    const res = await app.request(
-      "http://worker.test/github/webhook",
-      {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-github-event": "ping",
-          "x-github-delivery": "ping-1",
-          "x-hub-signature-256": sig,
-        },
-        body,
-      },
-      env,
-      executionCtx(),
+  it("returns 400 for a signed body that fails validation", async () => {
+    await seedAccount(OCTO, "octo-shipper");
+    const body = pushBody([{ id: "not-a-sha" }]);
+    expect((await deliver("push", body)).status).toBe(400);
+    expect((await deliver("push", null, { raw: "{not json" })).status).toBe(
+      400,
+    );
+    const pr = clone(squashPrFixture) as unknown as Json;
+    delete (pr.pull_request as Json).commits;
+    expect((await deliver("pull_request", pr)).status).toBe(400);
+    expect(await rowCount()).toBe(0);
+  });
+
+  it("acks ping and events it doesn't count", async () => {
+    const sent = mockApns();
+    expect(
+      (await deliver("ping", { zen: "Keep it logically awesome." })).status,
+    ).toBe(200);
+    expect(
+      (await deliver("installation", installationCreatedFixture)).status,
+    ).toBe(200);
+    const opened = {
+      ...(clone(squashPrFixture) as unknown as Json),
+      action: "opened",
+    };
+    expect((await deliver("pull_request", opened)).status).toBe(200);
+    expect(sent()).toEqual([]);
+  });
+});
+
+describe("POST /github/webhook: who a commit counts for", () => {
+  it("counts the author, writes the log and pushes the same record to their devices", async () => {
+    await seedAccount(OCTO, "octo-shipper");
+    const phone = await seedDevice(1, [OCTO]);
+    const sent = mockApns();
+    const before = Math.floor(Date.now() / 1000);
+
+    const res = await deliver(
+      "push",
+      pushBody([{ id: sha(1), message: "Ship it\n\nBody" }]),
     );
     expect(res.status).toBe(200);
+
+    const [push] = sent();
+    expect(push?.token).toBe(phone);
+    expect(push?.payload.more).toBe(false);
+    const record = push?.payload.commits[0];
+    expect(record).toMatchObject({
+      id: id12(1),
+      repo: REPO,
+      branch: "main",
+      defaultBranch: "main",
+      weight: 1,
+      squash: false,
+      accounts: [OCTO],
+      coAuthors: [],
+      message: "Ship it",
+    });
+    expect(record?.receivedAt).toBeGreaterThanOrEqual(before);
+    expect(record?.landedAt).toBe(record?.receivedAt);
+
+    expect(await logFor([OCTO])).toEqual([withoutMessage(record)]);
+  });
+
+  it("never writes the message line to the database", async () => {
+    await seedAccount(OCTO, "octo-shipper");
+    mockApns();
+    await deliver("push", pushBody([{ id: sha(1), message: "A secret plan" }]));
+    const dump = JSON.stringify(
+      (await env.DB.prepare(`SELECT * FROM commit_log`).all()).results,
+    );
+    expect(dump).not.toContain("secret");
+  });
+
+  it("names co-authors by no-reply address and by verified email, never the author", async () => {
+    await seedAccount(OCTO, "octo-shipper", {
+      emails: ["octo-shipper@example.com"],
+    });
+    await seedAccount(MONA, "mona-pair", { emails: ["mona@example.com"] });
+    await seedAccount(OCTO_WORK, "octo-work");
+    const octoPhone = await seedDevice(1, [OCTO]);
+    const monaPhone = await seedDevice(2, [MONA]);
+    const workPhone = await seedDevice(3, [OCTO_WORK]);
+    const sent = mockApns();
+
+    const message = [
+      "Pair on the greeting",
+      "",
+      "Co-authored-by: Octo <octo-shipper@example.com>",
+      "Co-authored-by: Mona <Mona@Example.com>",
+      "Co-authored-by: Work <5550003+octo-work@users.noreply.github.com>",
+    ].join("\n");
+    await deliver("push", pushBody([{ id: sha(1), message }]));
+
+    const byToken = new Map(sent().map((s) => [s.token, s.payload.commits[0]]));
+    expect(byToken.get(octoPhone)).toMatchObject({
+      accounts: [OCTO],
+      coAuthors: [],
+    });
+    expect(byToken.get(monaPhone)).toMatchObject({
+      accounts: [MONA],
+      coAuthors: [MONA],
+    });
+    expect(byToken.get(workPhone)).toMatchObject({
+      accounts: [OCTO_WORK],
+      coAuthors: [OCTO_WORK],
+    });
+    const [logged] = await logFor([OCTO, MONA, OCTO_WORK]);
+    expect(logged).toMatchObject({
+      accounts: [OCTO, MONA, OCTO_WORK],
+      coAuthors: [MONA, OCTO_WORK],
+    });
+  });
+
+  it("still matches a renamed account", async () => {
+    // Connected as octo-old; GitHub now calls it octo-shipper.
+    await seedAccount(OCTO, "octo-old");
+    const phone = await seedDevice(1, [OCTO]);
+    const sent = mockApns();
+    await deliver("push", pushBody([{ id: sha(1) }]));
+    expect(sent().map((s) => s.token)).toEqual([phone]);
+  });
+
+  it("matches an author who isn't the pusher by verified email", async () => {
+    await seedAccount(OCTO, "octo-shipper");
+    await seedAccount(MONA, "mona-pair", { emails: ["mona@example.com"] });
+    mockApns();
+    await deliver(
+      "push",
+      pushBody([
+        { id: sha(1), email: "mona@example.com", username: "mona-renamed" },
+      ]),
+    );
+    expect(await logFor([OCTO, MONA])).toMatchObject([
+      { accounts: [MONA], coAuthors: [] },
+    ]);
+  });
+
+  it("tells the pusher's devices about commits whose email matches no account, without storing it", async () => {
+    await seedAccount(OCTO, "octo-shipper");
+    const phone = await seedDevice(1, [OCTO]);
+    const sent = mockApns();
+    await deliver(
+      "push",
+      pushBody(
+        [
+          { id: sha(1), email: "dev@laptop.local", username: null },
+          { id: sha(2), email: "dev@laptop.local", username: null },
+          { id: sha(3) },
+        ],
+        { ref: "refs/heads/wip" },
+      ),
+    );
+    const [push] = sent();
+    expect(push?.token).toBe(phone);
+    expect(push?.payload.uncounted).toEqual({
+      account: OCTO,
+      count: 2,
+      emails: ["dev@laptop.local"],
+    });
+    expect(push?.payload.commits.map((c) => c.id)).toEqual([id12(3)]);
+    const dump = JSON.stringify(
+      (await env.DB.prepare(`SELECT * FROM commit_log`).all()).results,
+    );
+    expect(dump).not.toContain("laptop");
+  });
+
+  it("considers only accounts whose installations include the push's", async () => {
+    await seedAccount(OCTO, "octo-shipper", { installations: [70000099] });
+    await seedDevice(1, [OCTO]);
+    const sent = mockApns();
+    await deliver("push", pushBody([{ id: sha(1) }]));
+    expect(sent()).toEqual([]);
+    expect(await rowCount()).toBe(0);
+  });
+
+  it("sends a commit seen under two linked accounts of one user once to each device", async () => {
+    await seedAccount(OCTO, "octo-shipper");
+    await seedAccount(OCTO_WORK, "octo-work", {
+      emails: ["octo@work.example"],
+    });
+    const both = await seedDevice(1, [OCTO, OCTO_WORK]);
+    const workOnly = await seedDevice(2, [OCTO_WORK]);
+    const sent = mockApns();
+    await deliver(
+      "push",
+      pushBody([
+        { id: sha(1), message: "x\n\nCo-authored-by: W <octo@work.example>" },
+      ]),
+    );
+    const pushes = sent();
+    expect(pushes.map((s) => s.token).sort()).toEqual([both, workOnly].sort());
+    const toBoth = pushes.find((s) => s.token === both)?.payload;
+    expect(toBoth?.commits).toHaveLength(1);
+    expect(toBoth?.commits[0]).toMatchObject({
+      accounts: [OCTO, OCTO_WORK],
+      coAuthors: [OCTO_WORK],
+    });
+    expect(
+      pushes.find((s) => s.token === workOnly)?.payload.commits[0],
+    ).toMatchObject({
+      accounts: [OCTO_WORK],
+      coAuthors: [OCTO_WORK],
+    });
+  });
+});
+
+describe("POST /github/webhook: branches", () => {
+  it("counts a commit on its branch, then sends it again when it lands on the default branch", async () => {
+    await seedAccount(OCTO, "octo-shipper");
+    await seedDevice(1, [OCTO]);
+    const sent = mockApns();
+
+    await deliver(
+      "push",
+      pushBody([{ id: sha(1) }], { ref: "refs/heads/feature" }),
+    );
+    const [first] = sent();
+    const onBranch = first?.payload.commits[0];
+    expect(onBranch).toMatchObject({
+      branch: "feature",
+      defaultBranch: "main",
+    });
+    expect(onBranch).not.toHaveProperty("landedAt");
+
+    // Pushed to a second branch: not counted again.
+    await deliver(
+      "push",
+      pushBody([{ id: sha(1), distinct: false }], { ref: "refs/heads/other" }),
+    );
+    expect(sent()).toHaveLength(1);
+
+    // Merged: one default-branch arrival, keeping its first arrival.
+    await new Promise((r) => setTimeout(r, 1100));
+    await deliver(
+      "push",
+      pushBody([{ id: sha(1), distinct: false }, { id: sha(2) }]),
+    );
+    const landed = sent()[1]?.payload.commits.find((c) => c.id === id12(1));
+    expect(landed).toMatchObject({
+      branch: "feature",
+      receivedAt: onBranch?.receivedAt,
+    });
+    expect(landed?.landedAt).toBeGreaterThan(onBranch?.receivedAt ?? Infinity);
+
+    const log = await logFor([OCTO]);
+    expect(log).toHaveLength(2);
+    expect(log.find((c) => c.id === id12(1))).toEqual(withoutMessage(landed));
+  });
+
+  it("counts nothing for bot pushes, deleted branches, tags or force pushes with no new commits", async () => {
+    await seedAccount(OCTO, "octo-shipper");
+    await seedDevice(1, [OCTO]);
+    const sent = mockApns();
+    const pushes = [
+      pushBody([{ id: sha(1) }], {
+        sender: { login: "renovate[bot]", id: 49699333, type: "Bot" },
+      }),
+      branchDeletedFixture,
+      pushBody([{ id: sha(2) }], { ref: "refs/tags/v1.0" }),
+      pushBody([], { forced: true }),
+    ];
+    for (const body of pushes) {
+      expect((await deliver("push", body)).status).toBe(200);
+    }
+    expect(sent()).toEqual([]);
+    expect(await rowCount()).toBe(0);
+  });
+
+  it("counts the new commits of a force push", async () => {
+    await seedAccount(OCTO, "octo-shipper");
+    mockApns();
+    await deliver(
+      "push",
+      pushBody([{ id: sha(7) }], { ref: "refs/heads/feature", forced: true }),
+    );
+    expect(await logFor([OCTO])).toMatchObject([{ id: id12(7) }]);
+  });
+
+  it("keeps a push of 50 commits under 4 KB and says to catch up", async () => {
+    await seedAccount(OCTO, "octo-shipper");
+    await seedDevice(1, [OCTO]);
+    const sent = mockApns();
+    const commits = Array.from({ length: 50 }, (_, i) => ({
+      id: sha(i + 1),
+      message: `Commit number ${i + 1} with a reasonably long first line, as people write`,
+    }));
+    await deliver("push", pushBody(commits, { ref: "refs/heads/feature" }));
+    const [push] = sent();
+    expect(push?.payload.more).toBe(true);
+    expect(push?.payload.commits.length).toBeGreaterThan(0);
+    expect(push?.payload.commits[0]?.id).toBe(id12(1));
+    const call = handle?.calls.find((c) =>
+      c.url.startsWith(APNS_HOSTS.production),
+    );
+    expect(
+      new TextEncoder().encode(call?.body ?? "").length,
+    ).toBeLessThanOrEqual(4096);
+    expect(await logFor([OCTO])).toHaveLength(50);
+  });
+});
+
+describe("POST /github/webhook: squash merges", () => {
+  async function seedOctoAndMona() {
+    await seedAccount(OCTO, "octo-shipper");
+    await seedAccount(MONA, "mona-pair", { emails: ["mona-pair@example.com"] });
+    return {
+      octo: await seedDevice(1, [OCTO]),
+      mona: await seedDevice(2, [MONA]),
+    };
+  }
+
+  it("credits the pull request's commit count when the pull request comes first, as recorded", async () => {
+    const { octo, mona } = await seedOctoAndMona();
+    const sent = mockApns();
+
+    await deliver("pull_request", squashPrFixture);
+    expect(sent()).toEqual([]);
+    expect(await logFor([OCTO, MONA])).toEqual([]);
+
+    await deliver("push", squashPushFixture);
+    const pushes = sent();
+    expect(pushes.map((s) => s.token).sort()).toEqual([octo, mona].sort());
+    const toOcto = pushes.find((s) => s.token === octo)?.payload.commits[0];
+    expect(toOcto).toMatchObject({
+      id: SQUASH_ID,
+      weight: 5,
+      squash: true,
+      accounts: [OCTO],
+      coAuthors: [],
+      message: "Greet the user by name (#12)",
+    });
+    expect(
+      pushes.find((s) => s.token === mona)?.payload.commits[0],
+    ).toMatchObject({
+      weight: 5,
+      squash: true,
+      accounts: [MONA],
+      coAuthors: [MONA],
+    });
+    expect(await logFor([OCTO, MONA])).toMatchObject([
+      {
+        id: SQUASH_ID,
+        weight: 5,
+        squash: true,
+        accounts: [OCTO, MONA],
+        coAuthors: [MONA],
+      },
+    ]);
+  });
+
+  it("raises the weight and sends it again when the push comes first", async () => {
+    const { octo, mona } = await seedOctoAndMona();
+    const sent = mockApns();
+
+    await deliver("push", squashPushFixture);
+    expect(sent().map((s) => s.payload.commits[0]?.weight)).toEqual([1, 1]);
+
+    await deliver("pull_request", squashPrFixture);
+    const again = sent().slice(2);
+    expect(again.map((s) => s.token).sort()).toEqual([octo, mona].sort());
+    for (const s of again) {
+      expect(s.payload.commits[0]).toMatchObject({
+        id: SQUASH_ID,
+        weight: 5,
+        squash: true,
+      });
+      expect(s.payload.commits[0]).not.toHaveProperty("message");
+    }
+    expect(await logFor([OCTO, MONA])).toMatchObject([
+      {
+        id: SQUASH_ID,
+        weight: 5,
+        squash: true,
+        accounts: [OCTO, MONA],
+        coAuthors: [MONA],
+      },
+    ]);
+  });
+
+  it("credits the pull request's author even when the squash commit names someone else", async () => {
+    await seedAccount(OCTO, "octo-shipper");
+    const phone = await seedDevice(1, [OCTO]);
+    const sent = mockApns();
+    await deliver("pull_request", squashPrFixture);
+    const push = clone(squashPushFixture);
+    push.commits = push.commits.map((c) => ({
+      ...c,
+      author: {
+        name: "M",
+        email: "mona-pair@example.com",
+        date: "",
+        username: "mona-pair",
+      },
+    }));
+    push.sender = { ...push.sender, login: "mona-pair", id: MONA };
+    await deliver("push", push);
+    expect(
+      sent().find((s) => s.token === phone)?.payload.commits[0],
+    ).toMatchObject({
+      id: SQUASH_ID,
+      weight: 5,
+      accounts: [OCTO],
+      coAuthors: [],
+    });
+  });
+
+  it("gives a merge commit or rebase no pull request weight", async () => {
+    await seedOctoAndMona();
+    mockApns();
+    // The pull request first, then a push that brings more than its merge commit.
+    await deliver("pull_request", squashPrFixture);
+    await deliver(
+      "push",
+      pushBody([
+        { id: sha(1) },
+        { id: "f77695ae7ad3ec2fa6e918b510913320e4ad7ea5" },
+      ]),
+    );
+    expect(await logFor([OCTO])).toMatchObject([
+      { id: id12(1), weight: 1, squash: false },
+      { id: SQUASH_ID, weight: 1, squash: false },
+    ]);
+    const pending = await env.DB.prepare(
+      `SELECT count(*) AS n FROM commit_log WHERE received_at = ?1`,
+    )
+      .bind(PENDING_SQUASH)
+      .first<{ n: number }>();
+    expect(pending?.n).toBe(0);
+
+    // The push first, then the pull request: no raise either.
+    await resetDb();
+    await seedOctoAndMona();
+    await deliver(
+      "push",
+      pushBody([
+        { id: sha(1) },
+        { id: "f77695ae7ad3ec2fa6e918b510913320e4ad7ea5" },
+      ]),
+    );
+    await deliver("pull_request", squashPrFixture);
+    expect(await logFor([OCTO])).toMatchObject([
+      { id: id12(1), weight: 1 },
+      { id: SQUASH_ID, weight: 1, squash: false },
+    ]);
+  });
+
+  it("ignores a pull request of one commit, unmerged, or by someone not linked", async () => {
+    await seedAccount(MONA, "mona-pair");
+    const sent = mockApns();
+    const one = clone(squashPrFixture);
+    one.pull_request.commits = 1;
+    const unmerged = clone(squashPrFixture);
+    unmerged.pull_request.merged = false;
+    for (const pr of [squashPrFixture, one, unmerged]) {
+      expect((await deliver("pull_request", pr)).status).toBe(200);
+    }
+    expect(await rowCount()).toBe(0);
+    expect(sent()).toEqual([]);
+  });
+});
+
+describe("the daily job", () => {
+  it("prunes rows outside the 7-day window and keeps the rest", async () => {
+    await seedAccount(OCTO, "octo-shipper");
+    const now = Math.floor(Date.now() / 1000);
+    const old = now - LOG_DAYS * 86400 - 60;
+    const row = (
+      id: string,
+      receivedAt: number,
+      landedAt: number | null,
+      writtenAt: number,
+    ) =>
+      env.DB.prepare(
+        `INSERT INTO commit_log (account_id, commit_id, repo, branch, default_branch,
+           received_at, landed_at, weight, squash, co_author, written_at)
+         VALUES (?1, ?2, ?3, 'feature', 'main', ?4, ?5, 1, 0, 0, ?6)`,
+      ).bind(OCTO, id, REPO, receivedAt, landedAt, writtenAt);
+    await env.DB.batch([
+      row(id12(1), old, null, old), // gone
+      row(id12(2), old, now - 60, now - 60), // pushed long ago, landed today: kept
+      row(id12(3), now - 60, null, now - 60), // kept
+      row(id12(4), PENDING_SQUASH, null, old), // an unclaimed squash: gone
+      row(id12(5), PENDING_SQUASH, null, now - 60), // a recent one: kept
+    ]);
+
+    await app.scheduled(
+      {
+        cron: "17 9 * * *",
+        scheduledTime: Date.now(),
+        noRetry: () => undefined,
+      },
+      workerEnv,
+    );
+
+    const { results } = await env.DB.prepare(
+      `SELECT commit_id FROM commit_log ORDER BY commit_id`,
+    ).all<{ commit_id: string }>();
+    expect(results.map((r) => r.commit_id)).toEqual([
+      id12(2),
+      id12(3),
+      id12(5),
+    ]);
   });
 });
 

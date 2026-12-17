@@ -91,9 +91,9 @@ bundle exec fastlane beta   # TestFlight
   (`contract/README.md`): commit ID, repo, branch, default branch, both arrival
   times, weight and the first line of the message. The device adds them to its day
   records and decides the lock itself, so unlock works even when GitHub REST is
-  unreachable. The Worker sends this payload from #91; until then its webhook
-  verifies and acks deliveries but sends nothing (0.1's fan-out went with 0.1's
-  table in #89).
+  unreachable. The Worker counts each push once (`worker/src/counting.ts`,
+  #91), writes it to the 7-day log and sends the same records; see "Counting"
+  in `worker/README.md`.
 - **Ingest** (`ios/Shared/Ingest/`, #99). A push (`PushApplier`) and the catch-up
   from the Worker's 7-day log (`CatchUp`) take commits in the same way, in one store
   write that only ever adds, so a catch-up never re-locks what a push unlocked. The
