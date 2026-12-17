@@ -17,6 +17,11 @@ export interface Env {
    *  before forwarding to GitHub. */
   readonly GITHUB_CLIENT_SECRET: string;
 
+  /** HMAC key for the stored hashes of linked accounts' email addresses
+   *  (security condition 1). At least 32 characters; never in the database.
+   *  Changing it orphans every stored hash until each account refreshes. */
+  readonly EMAIL_HASH_KEY: string;
+
   /** APNs auth-key identifier (10-char kid) from App Store Connect. */
   readonly APNS_KEY_ID: string;
 

@@ -19,7 +19,16 @@ let cachedPem: string | null = null;
 // (which calls `applyD1Migrations(env.DB, env.TEST_MIGRATIONS)`). We only need
 // to truncate between tests.
 export async function resetDb(): Promise<void> {
-  await env.DB.prepare("DELETE FROM devices").run();
+  const tables = [
+    "commit_log",
+    "device_accounts",
+    "devices",
+    "account_installations",
+    "account_emails",
+    "link_keys",
+    "accounts",
+  ];
+  await env.DB.batch(tables.map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
 }
 
 function bytesToB64(bytes: Uint8Array): string {

@@ -83,14 +83,17 @@ bundle exec fastlane beta   # TestFlight
 ## Architecture crib notes
 
 - **Source of truth for goals/filters/progress**: the device only. The Worker is a
-  near-stateless relay — it stores only `(apns_token, github_login, installation_id)`
-  rows.
+  near-stateless relay. Its v1 schema (#89, `worker/migrations/0002_v1.sql`) keeps
+  linked accounts with hashed link keys, keyed email hashes and installations,
+  devices and their links, and the 7-day log; never a GitHub token, an email
+  address or a commit message. See `worker/README.md`.
 - **Silent pushes carry counted commits** in the contract's push payload
   (`contract/README.md`): commit ID, repo, branch, default branch, both arrival
   times, weight and the first line of the message. The device adds them to its day
   records and decides the lock itself, so unlock works even when GitHub REST is
-  unreachable. The Worker sends this payload from #91; until then it still sends the
-  0.1 event descriptor, which the app no longer reads.
+  unreachable. The Worker sends this payload from #91; until then its webhook
+  verifies and acks deliveries but sends nothing (0.1's fan-out went with 0.1's
+  table in #89).
 - **Catch-up** (on foreground, background refresh and the shield's button) reads the
   Worker's 7-day log (#90, #99) and only ever adds commits, so it never re-locks what
   a push unlocked.
@@ -310,7 +313,7 @@ an open pull request doesn't block the next one. The primary checkout stays on
   simulator it adds with the profile in `ios/simslim.json`, which keeps Screen Time
   (`family`) and push (`com.apple.apsd`) running. CI's iOS jobs make and slim theirs
   the same way. If a test needs a service the profile turns off, `simslim enable
-  <udid> <category>` turns it back on for that boot; add it to the profile only if
+<udid> <category>` turns it back on for that boot; add it to the profile only if
   every ticket needs it. If simslim still can't fit the simulators Isaac needs, the
   next thing to try is attrapp (github.com/everlof/attrapp).
 - **Shared, so one session at a time**: the Simulator app's window (clicking through
