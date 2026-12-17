@@ -21,8 +21,8 @@ public struct AccountRefresh: Sendable {
 
     public enum Outcome: Equatable, Sendable {
         case refreshed
-        /// The token expired or was revoked: nothing more is tried until
-        /// this device reauthorizes.
+        /// The token expired or was revoked. Tried again, quietly, only
+        /// after `interval`, until this device reauthorizes.
         case tokenStopped
         /// GitHub no longer lets Shipped read the account.
         case needsReconnect
@@ -79,7 +79,7 @@ public struct AccountRefresh: Sendable {
         do {
             token = try await accessToken(account.id)
         } catch {
-            return .tokenStopped
+            return Self.stopsTheToken(error) ? .tokenStopped : .failed
         }
         let reported: WireAccount
         let outcome: Outcome
@@ -103,6 +103,16 @@ public struct AccountRefresh: Sendable {
             AccountChanges.apply([reported], refused: [], to: &settings, at: now)
         }
         return outcome
+    }
+
+    /// Whether renewing the token failed because GitHub no longer accepts
+    /// it, rather than for want of an answer.
+    static func stopsTheToken(_ error: Error) -> Bool {
+        switch error as? TokenManagerError {
+        case .notSignedIn?, .oauthError?: return true
+        case .tokenRequestFailed(let status, _)?: return [400, 401, 403].contains(status)
+        case .invalidResponse?, nil: return false
+        }
     }
 
     /// The linked accounts to refresh now: with a token here, and never

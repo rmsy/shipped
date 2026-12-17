@@ -109,6 +109,8 @@ struct GitHubConnect {
     let web: WebSignIn
     /// Exchanges a sign-in's code and verifier for tokens.
     let exchange: @Sendable (_ code: String, _ verifier: String) async throws -> Tokens
+    /// The GitHub account an access token belongs to, asked of GitHub.
+    let signedInUser: @Sendable (_ accessToken: String) async throws -> GitHubUserID
     let connectAccount: @Sendable (ConnectRequest) async throws -> ConnectResponse
     let refreshAccount: @Sendable (GitHubUserID, RefreshRequest, LinkKey) async throws -> RefreshResponse
     let removeAccount: @Sendable (GitHubUserID) async -> AccountRemoval.Outcome
@@ -129,6 +131,9 @@ struct GitHubConnect {
                 try await TokenManager(storage: InMemoryTokenStorage(), workerBaseURL: client.baseURL,
                                        authorizer: client.authorizer)
                     .exchangeCode(code: code, codeVerifier: verifier, redirectURI: GitHubApp.redirectURI)
+            },
+            signedInUser: { token in
+                try await GitHubClient(tokenProvider: { token }).fetchUser().id
             },
             connectAccount: { try await client.connect($0) },
             refreshAccount: { try await client.refresh(account: $0, $1, linkKey: $2) },
@@ -163,9 +168,11 @@ struct GitHubConnect {
         do {
             let signedIn = try await signIn(login: nil, selectAccount: anyLinked)
             let response = try await connectAccount(ConnectRequest(githubToken: signedIn.accessToken))
-            // Linked already, and working here: nothing to change.
+            // Linked already, and working here: only this device's token
+            // is new. The Worker's new key goes unused (see the README).
             if let entry = (try? store().read(.settings)).flatMap({ LinkedAccounts.entry(response.account.id, in: $0) }),
                entry.state == .active, (try? keys.key(for: entry.id)) != nil {
+                try? await tokenManager(entry.id).store(signedIn)
                 return .alreadyLinked(entry)
             }
             return try await save(response.account, key: response.linkKey, tokens: signedIn)
@@ -186,6 +193,9 @@ struct GitHubConnect {
         }
         do {
             let signedIn = try await signIn(login: linked.login, selectAccount: true)
+            // Signed in as another account: stop before the Worker hears
+            // of it, so nothing is linked by mistake.
+            guard try await signedInUser(signedIn.accessToken) == account else { return .failed(.otherAccount) }
             let request = RefreshRequest(githubToken: signedIn.accessToken)
             if let key = try? keys.key(for: account) {
                 do {
@@ -193,9 +203,6 @@ struct GitHubConnect {
                     // key stays as it is.
                     let response = try await refreshAccount(account, request, key)
                     return try await save(response.account, key: nil, tokens: signedIn)
-                } catch WorkerError.worker(let body, _) where body.code == .githubTokenInvalid {
-                    // Signed in as another account.
-                    return .failed(.otherAccount)
                 } catch WorkerError.worker(let body, _) where body.code == .badLinkKey {
                     // The key here no longer works: get a new one below.
                 }
@@ -216,7 +223,7 @@ struct GitHubConnect {
         let outcome = await removeAccount(account)
         switch outcome {
         case .removed, .notSaved: keysChanged()
-        case .failed: break
+        case .failed, .keychainUnavailable: break
         }
         return outcome
     }
@@ -303,7 +310,7 @@ struct GitHubConnect {
             case .rateLimited?: return .failed(.tryLater)
             default: return .failed(.server)
             }
-        case is TokenManagerError:
+        case is TokenManagerError, GitHubClientError.unauthorized:
             return .failed(.gitHubRefused)
         case is URLError:
             return .failed(.offline)
@@ -323,20 +330,25 @@ final class SystemWebSignIn: NSObject, WebSignIn, ASWebAuthenticationPresentatio
     func open(_ url: URL, callbackScheme: String) async throws -> URL {
         defer { session = nil }
         return try await withCheckedThrowingContinuation { continuation in
+            // A session that fails to start may also call its handler, so
+            // only the first answer counts.
+            let finish = ResumeOnce(continuation)
             let session = ASWebAuthenticationSession(url: url, callback: .customScheme(callbackScheme)) { url, error in
+                let result: Result<URL, Error>
                 if let url {
-                    continuation.resume(returning: url)
+                    result = .success(url)
                 } else if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin {
-                    continuation.resume(throwing: WebSignInError.cancelled)
+                    result = .failure(WebSignInError.cancelled)
                 } else {
-                    continuation.resume(throwing: error ?? WebSignInError.cancelled)
+                    result = .failure(error ?? WebSignInError.cancelled)
                 }
+                finish(result)
             }
             session.presentationContextProvider = self
             session.prefersEphemeralWebBrowserSession = false
             self.session = session
             if !session.start() {
-                continuation.resume(throwing: WebSignInError.notStarted)
+                finish(.failure(WebSignInError.notStarted))
             }
         }
     }
@@ -348,5 +360,24 @@ final class SystemWebSignIn: NSObject, WebSignIn, ASWebAuthenticationPresentatio
                 .flatMap(\.windows)
                 .first(where: \.isKeyWindow) ?? ASPresentationAnchor()
         }
+    }
+}
+
+/// Resumes a continuation with the first result it is given, and ignores
+/// the rest.
+private final class ResumeOnce: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<URL, Error>?
+
+    init(_ continuation: CheckedContinuation<URL, Error>) {
+        self.continuation = continuation
+    }
+
+    func callAsFunction(_ result: Result<URL, Error>) {
+        let continuation = lock.withLock {
+            defer { self.continuation = nil }
+            return self.continuation
+        }
+        continuation?.resume(with: result)
     }
 }

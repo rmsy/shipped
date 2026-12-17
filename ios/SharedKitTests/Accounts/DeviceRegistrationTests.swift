@@ -143,6 +143,22 @@ final class DeviceRegistrationTests: IngestTestCase {
                        [], "reconnecting, not reauthorizing, fixes it")
     }
 
+    func testAnAccountReconnectedWithTheSameKeyRegistersAgain() async throws {
+        answer = .success(RegisterResponse(results: [.refused(.needsReconnect)]))
+        try await run(at: "2026-12-16T12:00:00Z")
+        let unchanged = try await run(at: "2026-12-16T12:01:00Z")
+        XCTAssertEqual(unchanged, .upToDate)
+
+        // Reconnected, here or on another device: the key stays the same.
+        try store.update(.settings) { $0.accounts[0].state = .active }
+        answer = .success(RegisterResponse(results: [.linked(isaacAccount)]))
+        let outcome = try await run(at: "2026-12-16T12:02:00Z")
+
+        XCTAssertEqual(outcome, .registered)
+        XCTAssertEqual(sent.requests.count, 2)
+        XCTAssertEqual(state.refused, [:])
+    }
+
     func testANetworkFailureIsTriedAgainWithBackoff() async throws {
         answer = .failure(WorkerError.unreachable)
 

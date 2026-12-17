@@ -34,8 +34,9 @@ sheet:
 4. Keeps the key in iCloud Keychain, the token on this device, and the account in
    the synced settings (`LinkedAccounts.connected`), then registers again.
 
-Its outcomes: `connected`, `alreadyLinked` (linked and working here: nothing
-changes), `cancelled`, `appNotInstalled`, and `failed` with a reason the screen can
+Its outcomes: `connected`, `alreadyLinked` (linked and working here: only this
+device's token is kept, and the key the Worker just made goes unused, since the
+contract has no call to drop one key, #317), `cancelled`, `appNotInstalled`, and `failed` with a reason the screen can
 show (`offline`, `gitHubRefused`, `signInFailed`, `otherAccount`, `tryLater`,
 `server`, `notSaved`, `notLinked`). The screens are #110 (onboarding) and #104
 (Settings).
@@ -43,8 +44,10 @@ show (`offline`, `gitHubRefused`, `signInFailed`, `otherAccount`, `tryLater`,
 **Reauthorize** (`reauthorize(_:)`) runs only the sign-in, for an account already
 linked, and is never part of setup. With a working key here it calls the Worker's
 refresh, which keeps that key; without one it connects, which adds a key and cuts no
-other device off. Either way this device ends up with its own token. Signing in as
-another account changes nothing. Nothing says which device connected first.
+other device off. Either way this device ends up with its own token. It first asks
+GitHub whose token the sign-in gave (`GET /user`): signed in as another account,
+it stops before calling the Worker, so nothing changes. Nothing says which device
+connected first.
 
 **Remove** (`AccountRemoval`, or `GitHubConnect.remove`) asks nothing:
 `DELETE /accounts/:id` deletes every key, link and log row on the Worker, then the
@@ -52,7 +55,9 @@ key (everywhere, through iCloud Keychain), this device's token, and the account'
 entry, which stays marked removed so the removal wins when devices merge. Commits
 it counted stay in history and today's count doesn't move, because a commit counts
 if its account was linked when it arrived. With no answer from the Worker nothing
-changes and the user can try again.
+changes and the user can try again, and the same when the keychain can't be read
+(`keychainUnavailable`): deleting a key it couldn't read would lose the only way to
+remove the account from the Worker.
 
 ## Registering
 
@@ -69,7 +74,8 @@ and after connecting or removing.
   production, and a build without a profile is production on a device and the
   sandbox in the simulator.
 - **A refused key**: `needsReconnect` marks the account in the synced settings,
-  since it is GitHub's verdict; `badLinkKey` is kept on this device only, and the
+  since it is GitHub's verdict, and once the account works again (reconnected here
+  or on another device) the same keys are sent again; `badLinkKey` is kept on this device only, and the
   account is offered for reauthorizing here.
 - **A key that hasn't arrived** (iCloud Keychain off or slow): after five minutes
   the account is offered for reauthorizing here.
@@ -86,7 +92,8 @@ and after connecting or removing.
 or the log changed, on a device that holds that account's token. It renews the token
 if it is close to expiring, then calls `POST /accounts/:id/refresh`, so a renamed
 account or a new installation is picked up. A token that expired or was revoked
-stops it quietly; nothing locks. `needsReconnect` or `appNotInstalled` marks the
+stops it quietly, until the next day's try; nothing locks. No answer while renewing
+the token is tried again next time. `needsReconnect` or `appNotInstalled` marks the
 account.
 
 ## The Worker client
@@ -102,5 +109,8 @@ error body into `WorkerError` (`.worker(body, status)` with its `code` and
 registration rules, refresh and removal, over a store in a temporary folder with the
 Worker and the keychain faked where they aren't the subject. `ShippedTests/Connect/`
 covers each connect and reauthorize outcome with the web sheet and the Worker faked.
+At launch, `PushRegistration` also deletes 0.1's single GitHub token pair, which
+nothing reads now.
+
 Not checked in the simulator: iCloud Keychain carrying a key to a second device
 (#131).
