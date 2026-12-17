@@ -80,8 +80,7 @@ public enum PassRules {
     /// Of two uses in the same week, the one that started first. A tie
     /// picks the same one whichever comes first, so two devices agree.
     private static func earlier(_ a: PassUse, _ b: PassUse) -> PassUse {
-        if a.startedAt != b.startedAt { return a.startedAt < b.startedAt ? a : b }
-        if a.endsAt != b.endsAt { return a.endsAt < b.endsAt ? a : b }
-        return (a.usedOn?.uuidString ?? "") <= (b.usedOn?.uuidString ?? "") ? a : b
+        (a.startedAt, a.endsAt, a.usedOn?.uuidString ?? "") <= (b.startedAt, b.endsAt, b.usedOn?.uuidString ?? "")
+            ? a : b
     }
 }

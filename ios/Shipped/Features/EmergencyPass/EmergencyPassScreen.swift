@@ -14,18 +14,14 @@ import SharedKit
 struct EmergencyPassScreen: View {
     @Environment(AppModel.self) private var model
 
-    /// The real time `model.now` was read at, so the running countdown can
-    /// move every second between the model's quarter-hour ticks. Under a
-    /// fixture, whose clock stands still, it counts on from the fixture's
-    /// time.
-    @State private var anchor: ClockAnchor?
     /// Counts the passes started here, for the haptic.
     @State private var started = 0
     @State private var failed = false
 
     var body: some View {
         ScrollView {
-            content
+            PassPage(pass: model.pass ?? .available, modelNow: model.now, timeZone: model.timeZone,
+                     failed: failed, use: use, ended: { await model.refresh() })
                 .padding(.horizontal, Spacing.screen)
                 .padding(.vertical, Spacing.l)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -34,37 +30,18 @@ struct EmergencyPassScreen: View {
         .navigationTitle(PassCopy.title)
         .toolbar(.hidden, for: .navigationBar)
         .haptic(.passStarted, trigger: started)
-        .onChange(of: model.now, initial: true) { _, now in
-            anchor = ClockAnchor(model: now, real: .now)
-        }
         .task(id: model.now) {
             guard model.isLive else { return }
             await PassActivityController.endFinished(at: model.now)
         }
     }
 
-    private var content: some View {
-        // Every second while the pass runs, and only then. One timeline
-        // in every state, so the page keeps its identity as the pass
-        // starts.
-        let isRunning = model.pass?.isRunning == true
-        return TimelineView(.animation(minimumInterval: 1, paused: !isRunning)) { context in
-            page(at: isRunning ? anchor?.time(at: context.date) ?? model.now : model.now)
-        }
-    }
-
-    /// The page as it stands at `now`: the countdown can reach the pass's
-    /// end before the model next reloads.
-    private func page(at now: Date) -> some View {
-        let pass = (try? PassRules.availability(uses: model.passUses, now: now, dayEnd: model.settings.dayEnd.value,
-                                                timeZone: model.timeZone)) ?? model.pass ?? .available
-        return PassPage(pass: pass, now: now, timeZone: model.timeZone, failed: failed) {
-            if usePass() {
-                started += 1
-                failed = false
-            } else {
-                failed = true
-            }
+    private func use() {
+        if usePass() {
+            started += 1
+            failed = false
+        } else {
+            failed = true
         }
     }
 
@@ -91,24 +68,18 @@ struct EmergencyPassScreen: View {
     }
 }
 
-/// A moment on the model's clock and the real time it was read at.
-private struct ClockAnchor {
-    let model: Date
-    let real: Date
-
-    func time(at real: Date) -> Date {
-        model.addingTimeInterval(max(0, real.timeIntervalSince(self.real)))
-    }
-}
-
 /// One state of the pass, laid out.
 private struct PassPage: View {
     let pass: PassAvailability
-    let now: Date
+    let modelNow: Date
     let timeZone: TimeZone
     /// Using the pass failed last time.
     let failed: Bool
     let use: () -> Void
+    /// The running pass's countdown reached its end: decides the lock again,
+    /// in case Screen Time's callback is late, and reads the store and the
+    /// clock afresh, which shows the used state.
+    let ended: () async -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -131,27 +102,16 @@ private struct PassPage: View {
         VStack(alignment: .leading, spacing: 0) {
             heading(PassCopy.headline, PassCopy.lede)
             PassHoldRing(use: use)
-            .padding(.vertical, Spacing.xxl)
+                .padding(.vertical, Spacing.xxl)
             footnote(failed ? PassCopy.useFailed : PassCopy.passesLeft(1))
         }
     }
 
     private func running(_ use: PassUse) -> some View {
-        let left = max(0, use.endsAt.timeIntervalSince(now))
-        return VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             heading(PassCopy.running, PassCopy.locksAgain(at: use.endsAt, timeZone: timeZone))
-            PassRing(fraction: left / PassRules.duration) {
-                Text(Duration.seconds(left.rounded(.up)), format: .time(pattern: .minuteSecond))
-                    .shippedFont(.stat)
-                    .monospacedDigit()
-                PassCopy.left
-                    .shippedFont(.footnote)
-                    .foregroundStyle(.textSecondary)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(PassCopy.minutesLeft(Int((left / 60).rounded(.up))))
-            .accessibilityIdentifier("pass.running")
-            .padding(.vertical, Spacing.xxl)
+            PassCountdownRing(use: use, modelNow: modelNow, ended: ended)
+                .padding(.vertical, Spacing.xxl)
         }
     }
 
@@ -205,14 +165,60 @@ private struct PassPage: View {
     }
 }
 
-private extension PassAvailability {
-    var isRunning: Bool {
-        if case .running = self { return true }
-        return false
+/// The running pass's ring: the time left, every second, emptying as the
+/// hour runs out. The model's clock moves only at quarter hours, so the
+/// ring counts on from `modelNow` by the real time since it was read; under
+/// a fixture, whose clock stands still, it counts on from the fixture's
+/// time. At the pass's end it calls `ended`.
+private struct PassCountdownRing: View {
+    let use: PassUse
+    let modelNow: Date
+    let ended: () async -> Void
+
+    @State private var anchor: ClockAnchor?
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let left = timeLeft(at: context.date)
+            PassRing(fraction: left / PassRules.duration) {
+                Text(Duration.seconds(left.rounded(.up)), format: .time(pattern: .minuteSecond))
+                    .shippedFont(.stat)
+                    .monospacedDigit()
+                PassCopy.left
+                    .shippedFont(.footnote)
+                    .foregroundStyle(.textSecondary)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(PassCopy.minutesLeft(Int((left / 60).rounded(.up))))
+            .accessibilityIdentifier("pass.running")
+        }
+        .onChange(of: modelNow, initial: true) { _, now in
+            anchor = ClockAnchor(model: now, real: .now)
+        }
+        .task(id: use.endsAt) {
+            guard (try? await Task.sleep(for: .seconds(timeLeft(at: .now)))) != nil else { return }
+            await ended()
+        }
+    }
+
+    /// The seconds left at the real time `real`, never below zero.
+    private func timeLeft(at real: Date) -> TimeInterval {
+        let now = anchor?.time(at: real) ?? modelNow
+        return max(0, use.endsAt.timeIntervalSince(now))
     }
 }
 
-extension AppModel {
+/// A moment on the model's clock and the real time it was read at.
+private struct ClockAnchor {
+    let model: Date
+    let real: Date
+
+    func time(at real: Date) -> Date {
+        model.addingTimeInterval(max(0, real.timeIntervalSince(self.real)))
+    }
+}
+
+private extension AppModel {
     /// Whether the model reads the real store, as opposed to a fixture in
     /// a preview, a test or the scene launcher. Only then does using the
     /// pass reach Screen Time and the Lock Screen.

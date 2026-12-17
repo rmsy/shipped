@@ -24,7 +24,7 @@ struct PassLiveActivity: Widget {
                         .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    PassCountdown(state: state, ended: ended)
+                    PassCountdown(state: state)
                         .font(.title.weight(.heavy))
                         .frame(maxWidth: 120, alignment: .trailing)
                         .padding(.trailing, 4)
@@ -32,14 +32,14 @@ struct PassLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 8) {
                         PassLines(state: state, ended: ended)
-                        PassBar(state: state, ended: ended)
+                        PassBar(state: state)
                     }
                     .padding(.horizontal, 4)
                 }
             } compactLeading: {
                 PassMarkTile(side: 20)
             } compactTrailing: {
-                PassCountdown(state: state, ended: ended)
+                PassCountdown(state: state)
                     .font(.body.weight(.bold))
                     .frame(maxWidth: 52, alignment: .trailing)
             } minimal: {
@@ -64,11 +64,11 @@ struct PassLockScreenView: View {
                 PassMarkTile(side: 40)
                 PassLines(state: state, ended: isStale)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                PassCountdown(state: state, ended: isStale)
+                PassCountdown(state: state)
                     .font(.largeTitle.weight(.heavy))
                     .frame(maxWidth: 130, alignment: .trailing)
             }
-            PassBar(state: state, ended: isStale)
+            PassBar(state: state)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 18)
@@ -96,41 +96,27 @@ private struct PassLines: View {
     }
 }
 
-/// The time left, counting down to 0:00, in orange.
+/// The time left, counting down, in orange. The system stops it at 0:00.
 private struct PassCountdown: View {
     let state: PassActivityAttributes.ContentState
-    let ended: Bool
 
     var body: some View {
-        Group {
-            if ended {
-                Text(Duration.zero, format: .time(pattern: .minuteSecond))
-            } else {
-                Text(timerInterval: state.interval, countsDown: true)
-            }
-        }
-        .monospacedDigit()
-        .multilineTextAlignment(.trailing)
-        .lineLimit(1)
-        .minimumScaleFactor(0.6)
-        .foregroundStyle(ShippedColor.brandText.color)
+        Text(timerInterval: state.interval, countsDown: true)
+            .monospacedDigit()
+            .multilineTextAlignment(.trailing)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .foregroundStyle(ShippedColor.brandText.color)
     }
 }
 
 /// The hour as a bar that empties as it runs out.
 private struct PassBar: View {
     let state: PassActivityAttributes.ContentState
-    let ended: Bool
 
     var body: some View {
-        Group {
-            if ended {
-                ProgressView(value: 0)
-            } else {
-                ProgressView(timerInterval: state.interval, countsDown: true) { EmptyView() } currentValueLabel: {
-                    EmptyView()
-                }
-            }
+        ProgressView(timerInterval: state.interval, countsDown: true) { EmptyView() } currentValueLabel: {
+            EmptyView()
         }
         .progressViewStyle(.linear)
         .tint(ShippedColor.brand.color)
@@ -138,7 +124,9 @@ private struct PassBar: View {
     }
 }
 
-/// The commit-grid mark in black on an orange tile.
+/// The commit-grid mark in black on an orange tile, in the "Emergency pass
+/// in use" board's proportions: a 40-point tile has corners of 11 and the
+/// mark 22 wide.
 private struct PassMarkTile: View {
     let side: CGFloat
 
