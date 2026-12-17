@@ -58,6 +58,13 @@ lines in `SceneRegistry.swift`.
   shows only while a screen asks, so nothing changes the app's light or
   dark: alerts, sheets and the keyboard keep the system's. A sheet over
   such a screen keeps the screen's status bar.
+- **Links.** A widget opens `shipped://today` or `shipped://history`
+  (SharedKit's `WidgetLink`; `AppTab(link:)` reads them). `RootView` hands
+  it to `router.open(_:screen:problem:)`, which closes everything presented
+  over the tabs and shows that tab at its root. The recap and "Streak ended"
+  stay, since they play by themselves only once, often as the tap brings
+  Shipped forward. While onboarding, the second-device flow, a problem
+  screen or "Subscription ended" shows, a link does nothing.
 - **The recap**: see
   [Features/Recap/README.md](../Features/Recap/README.md).
 - **Fixtures** (`Shipped/App/Fixtures/`, debug builds only): named data for

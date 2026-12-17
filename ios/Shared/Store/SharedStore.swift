@@ -63,13 +63,17 @@ public final class SharedStore: @unchecked Sendable {
     // MARK: Opening
 
     /// Opens the store in the app group. Every call in a process returns the
-    /// same store.
+    /// same store, which reloads the widgets after a write that changes what
+    /// they show (`WidgetRefresh`), so no process that writes has to
+    /// remember to.
     public static func open(appGroup: String = SharedStore.appGroup) throws -> SharedStore {
         #if canImport(Darwin)
         guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) else {
             throw SharedStoreError.noAppGroup(appGroup)
         }
-        return try open(directory: container.appendingPathComponent("Store", isDirectory: true))
+        let store = try open(directory: container.appendingPathComponent("Store", isDirectory: true))
+        WidgetRefresh.install(on: store)
+        return store
         #else
         throw SharedStoreError.noAppGroup(appGroup)
         #endif

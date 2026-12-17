@@ -10,8 +10,9 @@ import WidgetKit
 /// the app closed still reaches the Lock Screen. Widgets also move to the
 /// next day by their timeline, without it.
 ///
-/// Every process that writes the store installs it once, right after
-/// opening the store: `WidgetRefresh.install(on: store)`.
+/// `SharedStore.open(appGroup:)` installs it on the app group's store, so
+/// every process that writes there has it. A store opened on another folder
+/// (in tests) has none unless it is installed: `WidgetRefresh.install(on:)`.
 ///
 /// A write to today's record or the device markers that leaves today's face
 /// as it was (a catch-up marker, a commit a filter leaves out) reloads
