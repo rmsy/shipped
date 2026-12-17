@@ -182,7 +182,7 @@ private struct PassCountdownRing: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let left = timeLeft(at: context.date)
             PassRing(fraction: left / PassRules.duration) {
-                Text(Duration.seconds(left.rounded(.up)), format: .time(pattern: .minuteSecond))
+                PassRingNumber(Duration.seconds(left.rounded(.up)).formatted(.time(pattern: .minuteSecond)))
                     .shippedFont(.stat)
                     .monospacedDigit()
                 PassCopy.left
