@@ -104,16 +104,15 @@ private struct PaywallOffer: View {
     @Environment(\.onboardingSurface) private var surface
 
     /// The prototype's grid: 28 days of commits, one column a day.
-    private static let gridDays = [4, 7, 6, 2, 9, 0, 1, 5, 3, 8, 6, 11, 0, 3, 7, 4, 6, 5, 10, 2, 0, 6, 9, 3, 5, 7, 1, 3]
-    /// The grid's height at the prototype's 390-point width.
-    private static let gridHeight: CGFloat = 110
+    private static let grid = DotShape.commitGrid(days: [4, 7, 6, 2, 9, 0, 1, 5, 3, 8, 6, 11, 0, 3, 7, 4, 6, 5,
+                                                         10, 2, 0, 6, 9, 3, 5, 7, 1, 3])
 
     var body: some View {
         GeometryReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    DotField(shape: .commitGrid(days: Self.gridDays), isInteractive: false)
-                        .frame(height: Self.gridHeight * proxy.size.width / 390)
+                    DotField(shape: Self.grid, isInteractive: false)
+                        .frame(height: Self.grid.referenceHeight * proxy.size.width / DotLayouts.referenceWidth)
                         .accessibilityHidden(true)
                     Spacer(minLength: Spacing.xl)
                     heading
@@ -223,7 +222,7 @@ private struct PaywallOffer: View {
                 }
             }
             .buttonStyle(surface.buttonStyle)
-            .disabled(model.loading != .ready || model.isBusy || model.message == .pending)
+            .disabled(model.loading != .ready || model.isBusy)
             .accessibilityIdentifier("paywall.subscribe")
         }
     }
@@ -375,7 +374,7 @@ private struct PaywallLinks: View {
 }
 
 /// A button label with the boards' arrow at its end.
-private struct ArrowLabel: View {
+struct ArrowLabel: View {
     let text: Text
 
     init(_ text: Text) {
@@ -391,7 +390,7 @@ private struct ArrowLabel: View {
 }
 
 /// The boards' rule between rows on orange: the text's colour, faint.
-struct PaywallRule: View {
+private struct PaywallRule: View {
     @Environment(\.onboardingSurface) private var surface
 
     var body: some View {

@@ -35,7 +35,8 @@ final class PaywallModel {
     }
 
     private(set) var offers: [PlanOffer]
-    private(set) var loading: Loading
+    /// The last load failed; shown only while there are no plans.
+    private var loadFailed = false
     var selected: Plan = .yearly
     /// A purchase or restore is running; the buttons wait.
     private(set) var isBusy = false
@@ -58,10 +59,12 @@ final class PaywallModel {
         self.reminder = reminder
         self.record = record
         self.clock = clock
-        let offers = backend.loadedOffers ?? []
-        self.offers = offers
-        loading = offers.isEmpty ? .loading : .ready
-        if !offers.contains(where: { $0.plan == .yearly }), let first = offers.first { selected = first.plan }
+        offers = backend.loadedOffers ?? []
+    }
+
+    var loading: Loading {
+        if !offers.isEmpty { return .ready }
+        return loadFailed ? .failed : .loading
     }
 
     /// The selected plan's offer, or the first one if it isn't sold.
@@ -71,14 +74,11 @@ final class PaywallModel {
 
     /// Loads the plans. A failure keeps plans already shown.
     func load() async {
-        if offers.isEmpty { loading = .loading }
+        loadFailed = false
         do {
-            let loaded = try await backend.offers()
-            offers = loaded
-            loading = .ready
-            if !loaded.contains(where: { $0.plan == selected }), let first = loaded.first { selected = first.plan }
+            offers = try await backend.offers()
         } catch {
-            if offers.isEmpty { loading = .failed }
+            loadFailed = true
         }
     }
 
@@ -191,19 +191,17 @@ extension PaywallModel {
     private static func currentBackend() -> PurchaseBackend {
         if let live = Subscriptions.shared.backend { return live }
         #if DEBUG
-        if RevenueCatKey.usesStoreKitDirectly { return storeKitForTests }
+        if RevenueCatKey.usesStoreKitDirectly { return storeKitFallback }
         return FixtureBackend()
         #else
         // `start` runs at every launch of a release build.
-        return StoreKitBackend()
+        return storeKitFallback
         #endif
     }
 
-    #if DEBUG
-    /// One StoreKit backend for a launch on fixtures, so its listener
-    /// starts once.
-    private static let storeKitForTests = StoreKitBackend()
-    #endif
+    /// One StoreKit backend for when the live one isn't there, so its
+    /// listener starts once however often the screen is made.
+    private static let storeKitFallback = StoreKitBackend()
 }
 
 #if DEBUG

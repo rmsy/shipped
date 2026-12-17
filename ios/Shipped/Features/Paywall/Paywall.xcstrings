@@ -1,20 +1,14 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "%@ a day" : {
-      "comment" : "Paywall: a price billed every day, as '$0.99 a day'."
-    },
     "%@ a month" : {
       "comment" : "Paywall: a price billed every month, as '$4.99 a month'."
-    },
-    "%@ a week" : {
-      "comment" : "Paywall: a price billed every week, as '$1.99 a week'."
     },
     "%@ a year" : {
       "comment" : "Paywall: a price billed every year, as '$29.99 a year'."
     },
     "%@ every %lld days" : {
-      "comment" : "Paywall: a price billed every few days or weeks, as '$2.99 every 14 days'.",
+      "comment" : "Paywall: a price billed every few days or weeks, as '$2.99 every 7 days'.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -385,14 +379,8 @@
         }
       }
     },
-    "Renews every day." : {
-      "comment" : "Paywall, under the headline of a daily plan."
-    },
     "Renews every month." : {
       "comment" : "Paywall, under the headline of the monthly plan."
-    },
-    "Renews every week." : {
-      "comment" : "Paywall, under the headline of a weekly plan."
     },
     "Renews every year." : {
       "comment" : "Paywall, under the headline of the yearly plan without a trial."

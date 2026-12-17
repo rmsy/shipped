@@ -52,12 +52,8 @@ struct TrialReminderStep: View {
     private var buttons: some View {
         VStack(spacing: Spacing.s) {
             Button(action: allow) {
-                HStack(spacing: Spacing.s) {
-                    Text("Allow notifications", tableName: "Paywall",
-                         comment: "Trial reminder step: asks iOS to allow notifications.")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "arrow.right").accessibilityHidden(true)
-                }
+                ArrowLabel(Text("Allow notifications", tableName: "Paywall",
+                                comment: "Trial reminder step: asks iOS to allow notifications."))
             }
             .buttonStyle(surface.buttonStyle)
             .accessibilityIdentifier("paywall.reminder.allow")
