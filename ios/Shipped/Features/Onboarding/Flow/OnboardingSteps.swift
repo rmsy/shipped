@@ -7,8 +7,14 @@ import SwiftUI
 extension OnboardingStep {
     @MainActor @ViewBuilder var view: some View {
         switch self {
-        case .distractions, .practiceLocked, .practiceUnlocked, .practiceDayTwo:
-            OnboardingPlaceholderStep(step: self, ticket: 109)
+        case .distractions:
+            DistractionsStep()
+        case .practiceLocked:
+            PracticeLockedStep()
+        case .practiceUnlocked:
+            PracticeUnlockedStep()
+        case .practiceDayTwo:
+            PracticeDayTwoStep()
         case .connectGitHub, .dailyGoal, .promise, .countingDays:
             OnboardingPlaceholderStep(step: self, ticket: 110)
         case .screenTime, .chooseApps, .notifications:
