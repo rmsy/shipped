@@ -16,8 +16,8 @@ struct HistoryScreen: View {
 
     var body: some View {
         Group {
-            if let today {
-                content(today: today)
+            if let today = model.todayInterval?.day, let kind = model.todayKind {
+                content(today: today, kind: kind)
             } else {
                 Color.clear
             }
@@ -26,13 +26,7 @@ struct HistoryScreen: View {
         .toolbar(.hidden, for: .navigationBar)
     }
 
-    /// Today's key: the day boundary's, or the calendar day in the user's
-    /// time zone while that isn't known.
-    private var today: DayKey? {
-        model.todayInterval?.day ?? HistoryCalendar.key(of: model.now, in: model.timeZone)
-    }
-
-    private func content(today: DayKey) -> some View {
+    private func content(today: DayKey, kind: DayKind) -> some View {
         let firstWeekday = Weekday(calendarWeekday: calendar.firstWeekday) ?? .monday
         let grid = HistoryGrid(records: model.days, today: today, firstWeekday: firstWeekday)
         let builder = HistoryDays(
@@ -40,10 +34,7 @@ struct HistoryScreen: View {
             today: today,
             todayCount: model.todayCount,
             goal: model.goal,
-            todayKind: HistoryDays.todayKind(
-                isCountingDay: model.settings.countingDays.value.days.contains(today.weekday),
-                subscription: model.subscription
-            ),
+            todayKind: kind,
             firstDay: grid.firstDay
         )
         let weeks = builder.weeks(starting: Array(grid.weekStarts.suffix(shownWeeks)))
