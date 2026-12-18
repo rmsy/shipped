@@ -1015,6 +1015,43 @@ describe("POST /oauth/exchange", () => {
     expect(body.error_description).toContain("expired");
   });
 
+  it("answers a missing App Check token with appCheckFailed", async () => {
+    const res = await app.request(
+      "http://worker.test/oauth/exchange",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ code: "abc" }),
+      },
+      env,
+    );
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({
+      code: "appCheckFailed",
+      message: "missing",
+    });
+  });
+
+  it("answers a body that isn't JSON with invalidRequest", async () => {
+    handle = mockFetch(
+      appCheckJwksHandler(() => new Response("unexpected", { status: 500 })),
+    );
+    const res = await app.request(
+      "http://worker.test/oauth/exchange",
+      await withValidAppCheck({
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{not json",
+      }),
+      env,
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      code: "invalidRequest",
+      message: "body",
+    });
+  });
+
   it("rejects bodies missing required fields with 400", async () => {
     handle = mockFetch(
       appCheckJwksHandler(() => new Response("unexpected", { status: 500 })),
@@ -1029,6 +1066,10 @@ describe("POST /oauth/exchange", () => {
       env,
     );
     expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      code: "invalidRequest",
+      message: "body",
+    });
   });
 
   it("rejects a too-short code_verifier with 400", async () => {
@@ -1049,6 +1090,10 @@ describe("POST /oauth/exchange", () => {
       env,
     );
     expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      code: "invalidRequest",
+      message: "body",
+    });
   });
 
   it("returns 502 if GitHub is unreachable", async () => {
@@ -1076,6 +1121,7 @@ describe("POST /oauth/exchange", () => {
       env,
     );
     expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ code: "githubUnreachable" });
   });
 });
 
@@ -1139,14 +1185,17 @@ describe("POST /oauth/refresh", () => {
       env,
     );
     expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      code: "invalidRequest",
+      message: "body",
+    });
   });
 });
 
 describe("404", () => {
-  it("returns JSON 404 for unknown routes", async () => {
+  it("returns the contract's notFound for unknown routes", async () => {
     const res = await app.request("http://worker.test/nope", undefined, env);
     expect(res.status).toBe(404);
-    const body = await res.json<{ error: string }>();
-    expect(body.error).toBe("not_found");
+    expect(await res.json()).toEqual({ code: "notFound", message: "route" });
   });
 });

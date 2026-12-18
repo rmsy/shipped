@@ -6,7 +6,8 @@
  * here; we add `client_id` + `client_secret` (required by GitHub even with
  * PKCE) and form-urlencode to GitHub's token endpoint. Success and error
  * bodies are proxied back verbatim so the device surfaces the real GitHub
- * error description instead of an opaque 5xx.
+ * error description instead of an opaque 5xx. The Worker's own errors (a
+ * bad body, App Check, GitHub unreachable) are in the contract's body.
  *
  * Routes:
  *   POST /oauth/exchange  — initial code → token
@@ -17,6 +18,7 @@ import type { Context } from "hono";
 import { z } from "zod";
 
 import type { Env } from "./env";
+import { contractError } from "./errors";
 
 const tokenEndpoint = "https://github.com/login/oauth/access_token";
 
@@ -78,23 +80,11 @@ async function parseJsonBody<T>(
   c: HonoCtx,
   schema: z.ZodType<T>,
 ): Promise<ParseOk<T> | ParseErr> {
-  let raw: unknown;
-  try {
-    raw = await c.req.json();
-  } catch {
-    return { kind: "error", response: c.json({ error: "bad_json" }, 400) };
-  }
+  const raw: unknown = await c.req.json().catch(() => undefined);
   const parsed = schema.safeParse(raw);
-  if (!parsed.success) {
-    return {
-      kind: "error",
-      response: c.json(
-        { error: "bad_request", issues: parsed.error.issues },
-        400,
-      ),
-    };
-  }
-  return { kind: "ok", value: parsed.data };
+  return parsed.success
+    ? { kind: "ok", value: parsed.data }
+    : { kind: "error", response: contractError(c, "invalidRequest", "body") };
 }
 
 async function forwardToGitHub(
@@ -115,7 +105,7 @@ async function forwardToGitHub(
     });
   } catch (err) {
     console.error("oauth: github fetch failed", err);
-    return c.json({ error: "github_upstream" }, 502);
+    return contractError(c, "githubUnreachable");
   }
 
   const text = await upstream.text();

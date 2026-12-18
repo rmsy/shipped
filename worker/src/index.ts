@@ -23,31 +23,26 @@ import { Hono } from "hono";
 import { accounts } from "./accounts";
 import { devices, unixNow } from "./devices";
 import type { Env } from "./env";
+import { contractError } from "./errors";
 import { github } from "./github";
 import { log, pruneLog } from "./log";
 import { handleExchange, handleRefresh } from "./oauth";
-import { requireAppCheck } from "./app-check";
+import { requireAppCheck, type AppCheckEnv } from "./app-check";
 
-interface HonoEnv {
-  Bindings: Env;
-  Variables: { appCheckAppId: string };
-}
-
-const app = new Hono<HonoEnv>();
+const app = new Hono<AppCheckEnv>();
 
 // The OAuth routes must carry a valid Firebase App Check JWT (`/accounts`,
-// `/device` and `/log` check their own, answering in the contract's error
-// body). The GitHub
-// webhook is HMAC-signed by GitHub itself and intentionally excluded.
+// `/device` and `/log` check their own). The GitHub webhook is HMAC-signed by
+// GitHub itself and intentionally excluded.
 app.use("/oauth/*", requireAppCheck);
 
 // JSON error + 404 handlers -------------------------------------------------
 
-app.notFound((c) => c.json({ error: "not_found" }, 404));
+app.notFound((c) => contractError(c, "notFound", "route"));
 
 app.onError((err, c) => {
   console.error("unhandled", err);
-  return c.json({ error: "internal_error" }, 500);
+  return contractError(c, "internal");
 });
 
 // /accounts/* --------------------------------------------------------------

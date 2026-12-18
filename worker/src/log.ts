@@ -27,7 +27,7 @@
 
 import { Hono } from "hono";
 
-import { contractError, requireAppCheckContract } from "./accounts";
+import { requireAppCheck } from "./app-check";
 import {
   LOG_RESPONSE_VERSION,
   logQuerySchema,
@@ -43,6 +43,7 @@ import {
   withinLimit,
 } from "./devices";
 import type { Env } from "./env";
+import { contractError } from "./errors";
 import { hashLinkKey } from "./link-keys";
 
 /** How far each `asOf` reaches back, so a row committed late is not missed. */
@@ -60,7 +61,7 @@ interface LogEnv {
 
 export const log = new Hono<LogEnv>();
 
-log.use("*", requireAppCheckContract);
+log.use("*", requireAppCheck);
 
 log.onError((err, c) => {
   console.error("log: unhandled", err);
