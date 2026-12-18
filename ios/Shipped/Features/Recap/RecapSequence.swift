@@ -54,6 +54,7 @@ struct RecapSequence: View {
         .foregroundStyle(look.foreground)
         .background(look.background.ignoresSafeArea())
         .environment(\.colorScheme, look.scheme)
+        // Dark type on the orange, unlike its content's scheme.
         .statusBar(on: look == .dark ? .dark : .light)
         .environment(\.recapPageLook, look)
         .shippedAnimation(Motion.colorChange, value: current)

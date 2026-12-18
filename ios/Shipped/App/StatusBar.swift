@@ -62,7 +62,7 @@ private struct StatusBarRequest: UIViewRepresentable {
 
     final class Marker: UIView {
         var background: ColorScheme? {
-            didSet { if background != oldValue { send() } }
+            didSet { send() }
         }
         private weak var scene: UIWindowScene?
 
@@ -130,16 +130,10 @@ private final class SceneStatusBar {
             if requests.isEmpty, let scene { Self.all[ObjectIdentifier(scene)] = nil }
             return
         }
-        guard let window = window ?? makeWindow() else { return }
+        if window == nil, let scene { window = StatusBarWindow(windowScene: scene) }
+        guard let window else { return }
         window.controller.style = style
         window.isHidden = false
-    }
-
-    private func makeWindow() -> StatusBarWindow? {
-        guard let scene else { return nil }
-        let window = StatusBarWindow(windowScene: scene)
-        self.window = window
-        return window
     }
 }
 

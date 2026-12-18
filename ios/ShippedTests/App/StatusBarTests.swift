@@ -17,45 +17,40 @@ final class StatusBarTests: XCTestCase {
     }
 
     func testTheLastScreenToArriveWins() {
-        let screen = Marker(), cover = Marker()
+        let screen = ObjectIdentifier(Int.self), cover = ObjectIdentifier(String.self)
         var requests = StatusBarRequests()
-        requests.set(.light, for: screen.id)
-        requests.set(.dark, for: cover.id)
+        requests.set(.light, for: screen)
+        requests.set(.dark, for: cover)
         XCTAssertEqual(requests.background, .dark)
 
         // The screen below changing its own doesn't take over.
-        requests.set(nil, for: screen.id)
+        requests.set(nil, for: screen)
         XCTAssertEqual(requests.background, .dark)
 
-        requests.remove(cover.id)
+        requests.remove(cover)
         XCTAssertNil(requests.background)
         XCTAssertFalse(requests.isEmpty)
     }
 
     func testALaterScreenAskingForTheSystemsOwnWins() {
-        let screen = Marker(), cover = Marker()
+        let screen = ObjectIdentifier(Int.self), cover = ObjectIdentifier(String.self)
         var requests = StatusBarRequests()
-        requests.set(.light, for: screen.id)
-        requests.set(nil, for: cover.id)
+        requests.set(.light, for: screen)
+        requests.set(nil, for: cover)
         XCTAssertNil(requests.background)
 
-        requests.remove(cover.id)
+        requests.remove(cover)
         XCTAssertEqual(requests.background, .light)
     }
 
     func testAChangeAppliesInPlace() {
-        let screen = Marker()
+        let screen = ObjectIdentifier(Int.self)
         var requests = StatusBarRequests()
-        requests.set(.light, for: screen.id)
-        requests.set(.dark, for: screen.id)
+        requests.set(.light, for: screen)
+        requests.set(.dark, for: screen)
         XCTAssertEqual(requests.background, .dark)
 
-        requests.remove(screen.id)
+        requests.remove(screen)
         XCTAssertTrue(requests.isEmpty)
-    }
-
-    /// Stands in for a screen's marker view.
-    private final class Marker {
-        var id: ObjectIdentifier { ObjectIdentifier(self) }
     }
 }
