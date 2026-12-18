@@ -1,7 +1,8 @@
 /**
  * Linked GitHub accounts (#89): connect, refresh and remove.
  *
- *   POST   /accounts/connect       GitHub user token → account + new link key
+ *   POST   /accounts/connect       GitHub user token → account + new link key,
+ *                                   unless the device holds one already
  *   POST   /accounts/:id/refresh   fresh user token + link key → account
  *   DELETE /accounts/:id           link key → 204; every trace of it is gone
  *
@@ -17,6 +18,7 @@ import { Hono, type Context } from "hono";
 
 import { requireAppCheck, type AppCheckEnv } from "./app-check";
 import {
+  LINK_KEYS_HEADER,
   connectRequestSchema,
   refreshRequestSchema,
   type Account,
@@ -24,6 +26,7 @@ import {
   type ErrorCode,
   type RefreshResponse,
 } from "./contract";
+import { placeholders } from "./devices";
 import { emailHashes } from "./email-hash";
 import type { Env } from "./env";
 import { contractError, parseBody, parseLinkKeys, unixNow } from "./errors";
@@ -58,6 +61,8 @@ accounts.onError((err, c) => {
 accounts.post("/connect", async (c) => {
   const body = await parseBody(c, connectRequestSchema);
   if (!body.ok) return body.response;
+  const held = heldKeys(c);
+  if (held === null) return contractError(c, "invalidRequest", "link keys");
 
   const github = await askGitHub(body.data.githubToken);
   if (!github.ok) return contractError(c, github.code, github.message);
@@ -66,12 +71,13 @@ accounts.post("/connect", async (c) => {
 
   const now = unixNow();
   const linkKey = newLinkKey();
-  const [keyHash, hashes] = await Promise.all([
+  const [keyHash, heldHashes, hashes] = await Promise.all([
     hashLinkKey(linkKey),
+    Promise.all(held.map(hashLinkKey)),
     hashEmails(c.env, github.emails),
   ]);
   const db = c.env.DB;
-  await db.batch([
+  const [, keyAdded] = await db.batch([
     // Connecting again keeps the account's other keys working, and clears a
     // "needs reconnecting" mark: GitHub has just vouched for it again.
     db
@@ -84,12 +90,14 @@ accounts.post("/connect", async (c) => {
            updated_at = excluded.updated_at`,
       )
       .bind(user.id, user.login, now),
-    insertKeyStatement(db, user.id, keyHash, now),
+    insertKeyUnlessHeld(db, user.id, keyHash, heldHashes, now),
     ...replaceGitHubRows(db, user.id, github.installationIds, hashes),
   ]);
 
-  const response: ConnectResponse = { account: active(user), linkKey };
-  // The answer carries a secret: keep it out of every cache.
+  const response: ConnectResponse = keyAdded?.meta.changes
+    ? { account: active(user), linkKey }
+    : { account: active(user) };
+  // The answer can carry a secret: keep it out of every cache.
   c.header("cache-control", "no-store");
   return c.json(response, 200);
 });
@@ -168,9 +176,47 @@ async function authorize(
   return { ok: true, id };
 }
 
+/**
+ * The link keys a connect was sent: none without the header, or null when
+ * the header is malformed. They're only compared with the keys of the
+ * account the GitHub token belongs to, so a key never picks the account.
+ */
+function heldKeys(c: Ctx): readonly string[] | null {
+  return c.req.header(LINK_KEYS_HEADER) === undefined ? [] : parseLinkKeys(c);
+}
+
 // ---------------------------------------------------------------------------
 // Storage
 // ---------------------------------------------------------------------------
+
+/**
+ * Stores the new key's hash for `accountId`, unless one of `heldHashes`
+ * (the keys the device sent) is already that account's: then the device
+ * keeps the key it has, and no key is made that nobody holds (#317). It
+ * runs in the connect's batch, after the account's row, so a removal
+ * between the two can't leave the account with no key at all; that's why it
+ * doesn't ask `accountHasKey` first. A lookup by hash, like `accountForKey`'s.
+ */
+function insertKeyUnlessHeld(
+  db: D1Database,
+  accountId: number,
+  keyHash: string,
+  heldHashes: readonly string[],
+  now: number,
+): D1PreparedStatement {
+  if (heldHashes.length === 0) {
+    return insertKeyStatement(db, accountId, keyHash, now);
+  }
+  const held = placeholders(heldHashes.length, 4);
+  return db
+    .prepare(
+      `INSERT INTO link_keys (key_hash, account_id, created_at)
+       SELECT ?1, ?2, ?3
+        WHERE NOT EXISTS (SELECT 1 FROM link_keys
+                           WHERE account_id = ?2 AND key_hash IN (${held}))`,
+    )
+    .bind(keyHash, accountId, now, ...heldHashes);
+}
 
 /**
  * Every table with an `account_id` column. Removing an account deletes its

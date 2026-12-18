@@ -190,6 +190,7 @@ public struct LogResponse: Codable, Equatable, Sendable {
 }
 
 /// `POST /accounts/connect`: the user token from Shipped's own sign-in.
+/// The link keys the device holds may go in the header (#317).
 public struct ConnectRequest: Codable, Equatable, Sendable {
     public var githubToken: String
 
@@ -198,9 +199,11 @@ public struct ConnectRequest: Codable, Equatable, Sendable {
 
 public struct ConnectResponse: Codable, Equatable, Sendable {
     public var account: WireAccount
-    public var linkKey: LinkKey
+    /// A new key, or nil when one the device sent is already the
+    /// account's: the device keeps that one (#317).
+    public var linkKey: LinkKey?
 
-    public init(account: WireAccount, linkKey: LinkKey) {
+    public init(account: WireAccount, linkKey: LinkKey?) {
         self.account = account
         self.linkKey = linkKey
     }

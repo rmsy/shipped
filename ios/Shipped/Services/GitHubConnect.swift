@@ -111,7 +111,8 @@ struct GitHubConnect {
     let exchange: @Sendable (_ code: String, _ verifier: String) async throws -> Tokens
     /// The GitHub account an access token belongs to, asked of GitHub.
     let signedInUser: @Sendable (_ accessToken: String) async throws -> GitHubUserID
-    let connectAccount: @Sendable (ConnectRequest) async throws -> ConnectResponse
+    /// Connects with the link keys this device holds (#317).
+    let connectAccount: @Sendable (ConnectRequest, [LinkKey]) async throws -> ConnectResponse
     let refreshAccount: @Sendable (GitHubUserID, RefreshRequest, LinkKey) async throws -> RefreshResponse
     let removeAccount: @Sendable (GitHubUserID) async -> AccountRemoval.Outcome
     let keys: LinkKeyStoring
@@ -135,7 +136,7 @@ struct GitHubConnect {
             signedInUser: { token in
                 try await GitHubClient(tokenProvider: { token }).fetchUser().id
             },
-            connectAccount: { try await client.connect($0) },
+            connectAccount: { try await client.connect($0, linkKeys: $1) },
             refreshAccount: { try await client.refresh(account: $0, $1, linkKey: $2) },
             removeAccount: { account in
                 guard let store = try? SharedStore.open() else { return .notSaved }
@@ -167,15 +168,32 @@ struct GitHubConnect {
         let anyLinked = (try? store().read(.settings)).map { !LinkedAccounts.linked($0).isEmpty } ?? false
         do {
             let signedIn = try await signIn(login: nil, selectAccount: anyLinked)
-            let response = try await connectAccount(ConnectRequest(githubToken: signedIn.accessToken))
-            // Linked already, and working here: only this device's token
-            // is new. The Worker's new key goes unused (see the README).
+            // The key this device holds for the account signed in goes with
+            // it, so connecting an account that already works here makes no
+            // key nobody holds (#317). None if GitHub or the keychain can't
+            // say: the Worker then makes a new key, as it always did.
+            let account = try? await signedInUser(signedIn.accessToken)
+            let held = account.flatMap { try? keys.key(for: $0) }
+            let response = try await connectAccount(ConnectRequest(githubToken: signedIn.accessToken),
+                                                    held.map { [$0] } ?? [])
+            // A new key: this device had none for the account that worked.
+            if let key = response.linkKey {
+                return try await save(response.account, key: key, tokens: signedIn)
+            }
+            // The Worker found the account's own key in the one sent, so it
+            // made none: the key here stays.
+            guard held != nil, account == response.account.id else { throw Failure.notSaved }
             if let entry = (try? store().read(.settings)).flatMap({ LinkedAccounts.entry(response.account.id, in: $0) }),
-               entry.state == .active, (try? keys.key(for: entry.id)) != nil {
+               entry.state == .active {
+                // Linked and working here: only this device's token is new.
                 try? await tokenManager(entry.id).store(signedIn)
                 return .alreadyLinked(entry)
             }
-            return try await save(response.account, key: response.linkKey, tokens: signedIn)
+            // Linked again here, or for the first time on this device with a
+            // key iCloud Keychain brought: register for its commits.
+            let outcome = try await save(response.account, key: nil, tokens: signedIn)
+            keysChanged()
+            return outcome
         } catch {
             return Self.outcome(for: error)
         }
@@ -207,9 +225,12 @@ struct GitHubConnect {
                     // The key here no longer works: get a new one below.
                 }
             }
-            let response = try await connectAccount(ConnectRequest(githubToken: signedIn.accessToken))
+            // This device has no key for the account that works, so it sends
+            // none and gets a new one.
+            let response = try await connectAccount(ConnectRequest(githubToken: signedIn.accessToken), [])
             guard response.account.id == account else { return .failed(.otherAccount) }
-            return try await save(response.account, key: response.linkKey, tokens: signedIn)
+            guard let key = response.linkKey else { throw Failure.server }
+            return try await save(response.account, key: key, tokens: signedIn)
         } catch {
             return Self.outcome(for: error)
         }
