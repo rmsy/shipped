@@ -24,12 +24,9 @@ top, the field at the prototype's size (smaller on a short screen or at large
 text sizes), what it says below, and its button pinned at the bottom, or
 ending the page at accessibility text sizes. `OnboardingCount` is the
 "2 of 3 commits" and the line under it. Go ship and the practice use both. Back shows on every step but the first and Go ship.
-The status bar is dark on the orange, in dark mode too: SwiftUI sets it only
-through the window's appearance, so on an orange step the window is asked
-for light and the flow puts the system's own appearance back for its views
-(`OnboardingStatusBar.swift`). What UIKit draws from the window's appearance
-instead (alerts, system sheets, the keyboard) can come up light on those
-steps; #296 sets the status bar without that.
+The status bar is dark on the orange, in dark mode too
+(`.statusBar(on:)`, see [App/README.md](../../App/README.md)); alerts,
+sheets and the keyboard keep the system's light or dark.
 Finishing the paywall saves `.setupFinished`, so the lock can start and the
 next open goes to Today; the flow stays on Go ship until a tab is picked.
 On fixture data the progress is kept apart and starts over on each launch,

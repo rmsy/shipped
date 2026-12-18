@@ -23,3 +23,9 @@ the pages after the goal (streak, finish, week, next milestone), each only
 when it has something to say. Weeks start on the locale's first weekday,
 which the caller passes. `Route.afterTheGoal` shows those pages without
 the commits.
+
+## How it looks
+
+Each page has its own look (`PageLook`: orange, dark or light), the same
+in light and dark mode, and sets the status bar to read on it with
+`.statusBar(on:)`.
