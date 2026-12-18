@@ -38,8 +38,8 @@ connected" in place of the tabs, and nothing locks.
 One action runs at a time. `AccountsResult.after` turns its outcome into what
 the screen shows: the "added" page (only for an account that wasn't linked
 when the action started), nothing (cancelled, or the row simply changes), or a
-notice with "Try again" for each failure the connect step or a
-removal can give. VoiceOver moves to the notice when it shows.
+notice for each failure the connect step or a removal can give, with "Try
+again" (after a failed add, "Add account" is the way to try again). VoiceOver moves to the notice when it shows.
 
 ## The connect step behind it
 
