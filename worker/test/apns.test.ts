@@ -71,6 +71,7 @@ describe("getApnsJwt", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it("produces a JWT whose header+claims match spec", async () => {
@@ -102,6 +103,55 @@ describe("getApnsJwt", () => {
     vi.setSystemTime(new Date("2026-04-17T00:51:00Z"));
     const t2 = await getApnsJwt(env);
     expect(t1).not.toBe(t2);
+  });
+
+  it("signs once for ten concurrent calls on an empty cache", async () => {
+    const sign = vi.spyOn(crypto.subtle, "sign");
+    const tokens = await Promise.all(
+      Array.from({ length: 10 }, () => getApnsJwt(env)),
+    );
+    expect(sign).toHaveBeenCalledTimes(1);
+    expect(new Set(tokens).size).toBe(1);
+    // The shared mint is cached too: a later call signs nothing.
+    expect(await getApnsJwt(env)).toBe(tokens[0]);
+    expect(sign).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not keep a failed mint", async () => {
+    const good = env.APNS_AUTH_KEY_P8;
+    installP8IntoEnv("-----BEGIN PRIVATE KEY-----\nnot a key\n");
+    const failures = await Promise.allSettled(
+      Array.from({ length: 3 }, () => getApnsJwt(env)),
+    );
+    expect(failures.map((r) => r.status)).toEqual([
+      "rejected",
+      "rejected",
+      "rejected",
+    ]);
+
+    installP8IntoEnv(good);
+    const sign = vi.spyOn(crypto.subtle, "sign");
+    const token = await getApnsJwt(env);
+    expect(decodeJwt(token).header.kid).toBe(env.APNS_KEY_ID);
+    expect(sign).toHaveBeenCalledTimes(1);
+  });
+
+  it("mints again for a new key while an old key's mint is pending", async () => {
+    const keyId = env.APNS_KEY_ID;
+    const setKeyId = (id: string) => {
+      (env as unknown as { APNS_KEY_ID: string }).APNS_KEY_ID = id;
+    };
+    try {
+      const oldKey = getApnsJwt(env);
+      setKeyId("NEWKEY1234");
+      const newKey = getApnsJwt(env);
+      expect(decodeJwt(await oldKey).header.kid).toBe(keyId);
+      expect(decodeJwt(await newKey).header.kid).toBe("NEWKEY1234");
+      // The old key's mint, superseded, was not cached over the new one.
+      expect(await getApnsJwt(env)).toBe(await newKey);
+    } finally {
+      setKeyId(keyId);
+    }
   });
 });
 
@@ -233,6 +283,45 @@ describe("sendSilentPush", () => {
       env,
     });
     expect(await getApnsJwt(env)).not.toBe(before);
+    vi.useRealTimers();
+  });
+
+  it("keeps a newer JWT when Apple refuses an older one", async () => {
+    // The first push's answer waits until the test lets it go; every
+    // other push is refused at once.
+    let answerFirst: (() => void) | undefined;
+    const firstHeld = new Promise<void>((resolve) => {
+      answerFirst = resolve;
+    });
+    let pushes = 0;
+    const refuse = apple({
+      production: { status: 403, reason: "ExpiredProviderToken" },
+    });
+    handle = mockFetch(async (req) => {
+      pushes += 1;
+      if (pushes === 1) await firstHeld;
+      return refuse(req);
+    });
+    const send = () =>
+      sendSilentPush({
+        deviceToken: "abcd",
+        environment: "production",
+        payload: NOTIFICATION,
+        env,
+      });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-04-17T00:00:00Z"));
+    const old = await getApnsJwt(env);
+    const late = send(); // sent with `old`, answered later
+    await send(); // refused now: `old` is dropped
+    vi.setSystemTime(new Date("2026-04-17T00:00:02Z"));
+    const fresh = await getApnsJwt(env);
+    expect(fresh).not.toBe(old);
+
+    answerFirst?.();
+    await late;
+    expect(handle.calls[0]?.headers.authorization).toBe(`bearer ${old}`);
+    expect(await getApnsJwt(env)).toBe(fresh);
     vi.useRealTimers();
   });
 });
