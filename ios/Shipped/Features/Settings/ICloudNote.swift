@@ -28,12 +28,24 @@ enum ICloudNote: Equatable, Sendable {
     }
 }
 
-extension EnvironmentValues {
-    /// A status for Settings to show in place of iCloud sync's, which never
-    /// runs on a fixture: the scene launcher and previews set it to show the
-    /// note. `nil` in the app.
-    @Entry var iCloudStatusStandIn: CloudSyncStatus? = nil
+#if DEBUG
+extension View {
+    /// Shows iCloud sync as `status`, on a fixture, where sync never runs:
+    /// for the scene launcher and previews, inside the fixture's host.
+    func iCloudStatus(_ status: CloudSyncStatus) -> some View {
+        modifier(ICloudStatusStandIn(status: status))
+    }
 }
+
+private struct ICloudStatusStandIn: ViewModifier {
+    let status: CloudSyncStatus
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content.onAppear { model.iCloud = .fixed(status) }
+    }
+}
+#endif
 
 /// The note: a line saying what isn't syncing, and a button to iOS
 /// Settings, where iCloud is turned on or storage is freed, or, once the
@@ -62,10 +74,17 @@ struct ICloudNoteView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityIdentifier(note == .paused ? "settings.iCloud.resume" : "settings.iCloud.open")
+            .accessibilityIdentifier(buttonID)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .testMarker("settings.iCloud")
+    }
+
+    private var buttonID: String {
+        switch note {
+        case .off, .full: "settings.iCloud.open"
+        case .paused: "settings.iCloud.resume"
+        }
     }
 
     private func act() {

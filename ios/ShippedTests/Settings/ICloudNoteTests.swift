@@ -9,55 +9,48 @@ import SharedKit
 @MainActor
 final class ICloudNoteTests: XCTestCase {
 
-    func testEachStatusHasItsNote() {
-        for status in CloudSyncStatus.allCases {
-            let expected: ICloudNote? = switch status {
-            case .signedOut, .restricted: .off
-            case .full: .full
-            case .deletedInICloud: .paused
-            case .starting, .on, .unavailable, .differentAccount: nil
-            }
-            XCTAssertEqual(ICloudNote(status), expected, "\(status)")
-        }
+    func testSignedOutAndRestrictedReadOff() {
+        XCTAssertEqual(ICloudNote(.signedOut), .off)
+        XCTAssertEqual(ICloudNote(.restricted), .off)
     }
 
-    func testTheModelFollowsTheStatus() {
-        let sync = FakeICloud(status: .starting)
-        let model = AppModel(source: FakeStore(.threeOfFive), iCloud: sync.link)
-        XCTAssertEqual(model.iCloudStatus, .starting)
+    func testFullAndDeletedHaveTheirOwnNotes() {
+        XCTAssertEqual(ICloudNote(.full), .full)
+        XCTAssertEqual(ICloudNote(.deletedInICloud), .paused)
+    }
 
-        var changed = false
+    func testSyncingCheckingAnOutageOrAnotherAccountShowNothing() {
+        XCTAssertNil(ICloudNote(.on))
+        XCTAssertNil(ICloudNote(.starting))
+        XCTAssertNil(ICloudNote(.unavailable))
+        XCTAssertNil(ICloudNote(.differentAccount))
+    }
+
+    func testTheModelFollowsTheStatus() async {
+        let model = AppModel(source: FakeStore(.threeOfFive), iCloud: .fixed(.deletedInICloud))
+        XCTAssertEqual(model.iCloudStatus, .deletedInICloud)
+
+        let changed = expectation(description: "The status changed")
         withObservationTracking {
             _ = model.iCloudStatus
         } onChange: {
-            changed = true
+            changed.fulfill()
         }
-        sync.status = .signedOut
-        XCTAssertTrue(changed)
-        XCTAssertEqual(model.iCloudStatus, .signedOut)
-    }
-
-    func testResumingAsksICloudSync() async {
-        let sync = FakeICloud(status: .deletedInICloud)
-        let model = AppModel(source: FakeStore(.threeOfFive), iCloud: sync.link)
         await model.resumeICloudSync()
-        XCTAssertEqual(sync.resumes, 1)
-    }
-}
-
-/// iCloud sync's status as an observable value, as `CloudSyncStatusModel`
-/// holds it.
-@MainActor
-@Observable
-private final class FakeICloud {
-    var status: CloudSyncStatus
-    var resumes = 0
-
-    init(status: CloudSyncStatus) {
-        self.status = status
+        await fulfillment(of: [changed], timeout: 1)
+        XCTAssertEqual(model.iCloudStatus, .on)
     }
 
-    var link: AppModel.ICloudSync {
-        AppModel.ICloudSync(status: { self.status }, resumeAfterDeletion: { self.resumes += 1 })
+    func testSwappingICloudSyncRedrawsWhatReadsIt() async {
+        let model = AppModel(source: FakeStore(.threeOfFive), iCloud: .fixed(.starting))
+        let changed = expectation(description: "The status changed")
+        withObservationTracking {
+            _ = model.iCloudStatus
+        } onChange: {
+            changed.fulfill()
+        }
+        model.iCloud = .fixed(.full)
+        await fulfillment(of: [changed], timeout: 1)
+        XCTAssertEqual(model.iCloudStatus, .full)
     }
 }

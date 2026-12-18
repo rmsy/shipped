@@ -57,8 +57,9 @@ changed on another device shows at once.
   (`CloudSync.resumeAfterICloudDeletion`). Anything else shows nothing: a
   different iCloud account is the second-device flow's to ask about (#106).
   Sync never runs on a fixture, so the scenes `settingsICloudOff`,
-  `settingsICloudFull` and `settingsICloudPaused` set the environment's
-  `iCloudStatusStandIn`.
+  `settingsICloudFull` and `settingsICloudPaused` give the model a status
+  that stands still with `.iCloudStatus(_:)` (debug builds only); "Sync
+  again" there turns it on.
 
 Tests: `ShippedTests/Settings/` (row values, the lock check and the iCloud
 note), `ShippedUITests/Settings/` (each page, the warning, the last day, the
