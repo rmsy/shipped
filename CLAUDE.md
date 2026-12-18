@@ -499,12 +499,17 @@ They hold in every session on a checkout that has them, Remote Control included:
   `delete`, `put`, `create`, `update`, `apply`, `execute`, `rollback`, `upload` and the
   rest), including through `npx`, `pnpm exec`, a path or `sh -c`, and `dev --remote`.
 - The worker scripts that wrap them (`deploy:prod`, `db:migrate:prod`, and their
-  staging and remote names), any `api.cloudflare.com` call, and every tool of an MCP
-  server whose name contains Cloudflare.
+  staging and remote names), and any `api.cloudflare.com` call.
+- On an MCP server whose name contains cloudflare, Cloudflare or CloudFlare, the
+  tools that write: names with a write verb (create, delete, update, edit, deploy,
+  upload, write and the rest), the per-endpoint `post_`, `put_` and `patch_` tools, and `d1_database_query`, which
+  runs any SQL. The API server's `execute` runs any API call, so it asks Isaac each
+  time.
 
-Read-only wrangler commands (`whoami`, `tail`, `d1 list`, `d1 migrations list`,
-`versions list`, `secret list`, `kv key get` and so on) and `db:migrate:local` still
-run. The rules read only the command text: a script file that calls wrangler gets
+Read-only wrangler commands (`whoami`, `tail`, `deployments list`, `d1 list`,
+`d1 migrations list`, `versions list`, `secret list`, `kv key get` and so on), the
+MCP servers' list, get, search, docs and observability tools, and `db:migrate:local`
+still run. The rules read only the command text: a script file that calls wrangler gets
 past them, so they back up the rule above rather than replace it. They also refuse a
 commit message or `gh api` body that names one of those commands: write it to a file
 and pass the file (`git commit -F`, `-F body=@file`). Never change these rules to get
