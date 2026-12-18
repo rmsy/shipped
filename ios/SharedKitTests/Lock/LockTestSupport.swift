@@ -45,6 +45,45 @@ enum Lock {
     }
 }
 
+/// `LockEnforcer.run` over a store in a temporary folder, with a fake
+/// shield and scheduler.
+class LockStoreTestCase: StoreTestCase {
+    var store: SharedStore!
+    let shield = FakeShield()
+    let scheduler = FakeScheduler()
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        store = try makeStore()
+    }
+
+    /// A device set up with Isaac's account and an active subscription.
+    func setUpDevice(settings: UserSettings? = nil, subscription: SubscriptionState? = nil) throws {
+        let settings = try settings ?? Lock.settings()
+        let subscription = try subscription ?? Lock.active()
+        try store.write { transaction in
+            try transaction.write(.settings, settings)
+            try transaction.update(.deviceSetup) { device in
+                device.screenTimeAllowed = true
+                device.appSelection = Lock.picks
+            }
+            try transaction.write(.subscription, subscription)
+        }
+        try LockEnforcer.finishSetup(store: store, at: Counting.time("2026-11-01T00:00:00Z"))
+    }
+
+    @discardableResult
+    func run(at time: String, _ trigger: LockEnforcer.Trigger = .appOpen,
+             timeZone: TimeZone? = nil) throws -> LockOutcome {
+        try LockEnforcer.run(trigger, store: store, now: try Counting.time(time),
+                             timeZone: try timeZone ?? Counting.chicago(), shield: shield, scheduler: scheduler)
+    }
+
+    func record(_ day: String) throws -> DayRecord {
+        try store.read(.day(Counting.day(day)))
+    }
+}
+
 /// A shield that records what it was told.
 final class FakeShield: LockShield {
     var reading: PicksReading = .picked

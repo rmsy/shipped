@@ -9,8 +9,10 @@ import Foundation
 ///
 /// Each run, in order:
 /// 1. Holding the store's lock, so two processes apply their decisions in
-///    the order they made them: on a device that is set up (onboarding
-///    finished, `finishSetup`), closes the
+///    the order they made them: if the day end or the time zone isn't the
+///    one the last run used, files today's and the day before's commits
+///    again and works out the closed day before again (`DayRefiler`); on a
+///    device that is set up (onboarding finished, `finishSetup`), closes the
 ///    days that ended without a close (`DayCloser`); decides; applies the
 ///    shield; and saves the outcome for the shield's screen
 ///    (`DeviceMarkers.lastLock`). A failure to close a day doesn't stop the
@@ -103,6 +105,10 @@ public enum LockEnforcer {
             let appsReadable = picks != .unreadable
             let setupFinished = try transaction.read(.lockState).setupFinishedAt != nil
 
+            // Before closing days, so a day that ended under the new day
+            // end closes by it. A failure doesn't stop the decision; the
+            // next run files again.
+            _ = try? DayRefiler.refileIfMoved(transaction, settings: settings, timeZone: timeZone, now: now)
             if LockDecision.setupProblem(device: device, appsReadable: appsReadable, settings: settings,
                                          setupFinished: setupFinished) != .notSetUp {
                 // A failure here doesn't stop the decision; the next run

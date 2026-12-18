@@ -14,9 +14,11 @@ public enum DayEndSchedule {
     /// replaces its schedule.
     public static let activityName = "shipped.dailyReset"
 
-    /// The day end and zone the schedule was last registered for.
+    /// A day end and the zone it is in: the ones the schedule was last
+    /// registered for, or the ones days were last filed by.
     struct Registered: Codable, Equatable, Sendable {
         var dayEnd: DayEnd
+        /// The zone's identifier.
         var timeZone: String
     }
 
@@ -44,6 +46,14 @@ public enum DayEndSchedule {
             throw error
         }
     }
+}
+
+extension StoreKey where Value == DayEndSchedule.Registered? {
+    /// The day end and zone the lock last ran with, on this device: when
+    /// they differ from now, recent days are filed again (`DayRefiler`).
+    /// Saved in the lock's own write, so each change is filed once. `nil`
+    /// before the first run.
+    static var dayFiling: StoreKey { StoreKey(.device, "day-filing.json") { nil } }
 }
 
 /// Registers the day-end schedule with the system. Tests use a fake.

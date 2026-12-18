@@ -4,42 +4,7 @@ import XCTest
 
 /// `LockEnforcer.run` over a store in a temporary folder, with a fake shield
 /// and scheduler. Real shielding is checked on a device (#134).
-final class LockEnforcerTests: StoreTestCase {
-    private var store: SharedStore!
-    private let shield = FakeShield()
-    private let scheduler = FakeScheduler()
-
-    override func setUpWithError() throws {
-        try super.setUpWithError()
-        store = try makeStore()
-    }
-
-    /// A device set up with Isaac's account and an active subscription.
-    private func setUpDevice(settings: UserSettings? = nil, subscription: SubscriptionState? = nil) throws {
-        let settings = try settings ?? Lock.settings()
-        let subscription = try subscription ?? Lock.active()
-        try store.write { transaction in
-            try transaction.write(.settings, settings)
-            try transaction.update(.deviceSetup) { device in
-                device.screenTimeAllowed = true
-                device.appSelection = Lock.picks
-            }
-            try transaction.write(.subscription, subscription)
-        }
-        try LockEnforcer.finishSetup(store: store, at: Counting.time("2026-11-01T00:00:00Z"))
-    }
-
-    @discardableResult
-    private func run(at time: String, _ trigger: LockEnforcer.Trigger = .appOpen,
-                     timeZone: TimeZone? = nil) throws -> LockOutcome {
-        try LockEnforcer.run(trigger, store: store, now: try Counting.time(time),
-                             timeZone: try timeZone ?? Counting.chicago(), shield: shield, scheduler: scheduler)
-    }
-
-    private func record(_ day: String) throws -> DayRecord {
-        try store.read(.day(Counting.day(day)))
-    }
-
+final class LockEnforcerTests: LockStoreTestCase {
     private func add(_ record: DayRecord) throws {
         try store.write { try $0.write(.day(record.day), record) }
     }
