@@ -51,7 +51,7 @@ enum SceneRegistry {
             .goalMet, .goalMetOneCommit, .goalMetThirty, .goalMetFirstDay, .goalMetSeen,
         ]) { RecapScreen() },
         SceneEntry("afterTheGoal", ticket: 113, fixtures: [.goalMet, .goalMetThirty]) { AfterTheGoalScreen() },
-        SceneEntry("share", ticket: 114, fixtures: [.goalMet, .twoAccounts, .firstDay]) {
+        SceneEntry("share", ticket: 114, fixtures: [.goalMet, .twoAccounts, .firstDay, .dayOff, .subscriptionEnded]) {
             ShareScreen(subject: .streak)
         },
         SceneEntry("cards", ticket: 122, fixtures: [.threeOfFive]) { TodayCards() },
