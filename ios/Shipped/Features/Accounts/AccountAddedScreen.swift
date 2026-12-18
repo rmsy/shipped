@@ -42,9 +42,9 @@ struct AccountAddedScreen: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .background(.brand)
-        // Orange in both appearances: a light window keeps the status bar
-        // dark on it.
-        .preferredColorScheme(.light)
+        // The status bar dark on the orange, as on onboarding's orange
+        // steps, with the system's appearance kept inside.
+        .onboardingStatusBar(for: .brand)
         .testMarker("accounts.added")
     }
 }

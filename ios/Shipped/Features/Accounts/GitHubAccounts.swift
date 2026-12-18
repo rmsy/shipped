@@ -28,7 +28,7 @@ extension AppModel {
     /// it was asked stays while the scene runs.
     var gitHubAccounts: GitHubAccounts {
         #if DEBUG
-        if source is FakeStore { return FakeGitHubAccounts.for(self) }
+        if runsOnFixture { return FakeGitHubAccounts.for(self) }
         #endif
         return LiveGitHubAccounts.shared
     }
@@ -86,16 +86,15 @@ final class FakeGitHubAccounts: GitHubAccounts {
         self.removalsFailing = removalsFailing
     }
 
-    /// One fake for each model, kept while it lives.
+    /// The model's fake, kept while the model is the one in use.
     static func `for`(_ model: AppModel) -> FakeGitHubAccounts {
-        let key = ObjectIdentifier(model)
-        if let fake = shared[key], fake.model != nil { return fake }
+        if let current, current.model === model { return current }
         let fake = FakeGitHubAccounts(model: model)
-        shared[key] = fake
+        current = fake
         return fake
     }
 
-    private static var shared: [ObjectIdentifier: FakeGitHubAccounts] = [:]
+    private static var current: FakeGitHubAccounts?
 
     func connect() async -> GitHubConnect.Outcome {
         if !failingFirst.isEmpty { return failingFirst.removeFirst() }
@@ -107,7 +106,11 @@ final class FakeGitHubAccounts: GitHubAccounts {
         if let entry = LinkedAccounts.entry(account.id, in: settings), entry.state == .active {
             return .alreadyLinked(entry)
         }
-        return save { LinkedAccounts.connected(account, by: model.device?.deviceID ?? UUID(), at: model.now, in: &$0) }
+        var entry: LinkedAccount?
+        guard saveSettings({
+            entry = LinkedAccounts.connected(account, by: model.device?.deviceID ?? UUID(), at: model.now, in: &$0)
+        }), let entry else { return .failed(.notSaved) }
+        return .connected(entry)
     }
 
     func reauthorize(_ account: GitHubUserID) async -> GitHubConnect.Outcome {
@@ -124,28 +127,19 @@ final class FakeGitHubAccounts: GitHubAccounts {
             removalsFailing -= 1
             return .failed(.unreachable)
         }
-        guard let model else { return .notSaved }
-        var settings = model.settings
-        LinkedAccounts.removed(account, at: model.now, in: &settings)
-        do {
-            try model.save(.settings(settings))
-        } catch {
+        guard let model, saveSettings({ LinkedAccounts.removed(account, at: model.now, in: &$0) }) else {
             return .notSaved
         }
         reauthorizable.removeAll { $0 == account }
         return .removed
     }
 
-    private func save(_ change: (inout UserSettings) -> LinkedAccount) -> GitHubConnect.Outcome {
-        guard let model else { return .failed(.notSaved) }
+    /// Changes the model's settings and saves them; false if that failed.
+    private func saveSettings(_ change: (inout UserSettings) -> Void) -> Bool {
+        guard let model else { return false }
         var settings = model.settings
-        let entry = change(&settings)
-        do {
-            try model.save(.settings(settings))
-        } catch {
-            return .failed(.notSaved)
-        }
-        return .connected(entry)
+        change(&settings)
+        return (try? model.save(.settings(settings))) != nil
     }
 }
 
