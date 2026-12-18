@@ -18,6 +18,11 @@ Link keys are readable after the first unlock, so the shield's button and backgr
 refresh can catch up while the phone is locked. Keychain items are named by the
 account's numeric ID; a token item by `<id>/<name>`, with `TokenManager`'s names.
 
+Every keychain call goes through `KeychainItems`, which builds the queries and turns
+any answer but success or "not found" into `KeychainError` (#318). `KeychainStore`
+is what's left of 0.1's single token: `PushRegistration` deletes all its items at
+launch.
+
 ## Connecting
 
 `GitHubConnect` (in `Shipped/Services/`) runs the whole step in the system's web

@@ -2,10 +2,21 @@
 import Foundation
 import Security
 
+/// A keychain call answered something other than success or "not found".
+public enum KeychainError: Error, Equatable {
+    case unexpectedStatus(OSStatus)
+}
+
 /// Generic password items of one keychain service, in Shipped's shared
 /// access group, either synced through iCloud Keychain or kept on this
-/// device only. Each item is named by its account string.
-struct KeychainItems: Sendable {
+/// device only. Each item is named by its account string. The one place
+/// that builds keychain queries and reads their answers.
+public struct KeychainItems: Sendable {
+    /// The keychain access group the app and its extensions share. It must
+    /// match the `keychain-access-groups` entitlement byte for byte: iOS
+    /// doesn't add the team prefix for data-protection keychain items.
+    public static let sharedAccessGroup = "N6KVBQWA3D.me.isaacmoore.shipped"
+
     /// Where an item may go.
     enum Reach: Sendable {
         /// Synchronisable: iCloud Keychain carries it to the user's other
@@ -61,9 +72,9 @@ struct KeychainItems: Sendable {
             var attributes = addAttributes(account: account)
             attributes[kSecValueData as String] = data
             let added = SecItemAdd(attributes as CFDictionary, nil)
-            guard added == errSecSuccess else { throw KeychainStore.KeychainError.unexpectedStatus(added) }
+            guard added == errSecSuccess else { throw KeychainError.unexpectedStatus(added) }
         default:
-            throw KeychainStore.KeychainError.unexpectedStatus(status)
+            throw KeychainError.unexpectedStatus(status)
         }
     }
 
@@ -106,14 +117,23 @@ struct KeychainItems: Sendable {
         switch status {
         case errSecSuccess: return result
         case errSecItemNotFound: return nil
-        default: throw KeychainStore.KeychainError.unexpectedStatus(status)
+        default: throw KeychainError.unexpectedStatus(status)
         }
     }
 
     func delete(account: String) throws {
-        let status = SecItemDelete(query(account: account) as CFDictionary)
+        try delete(query(account: account))
+    }
+
+    /// Deletes every item of the service.
+    func deleteAll() throws {
+        try delete(query())
+    }
+
+    private func delete(_ query: [String: Any]) throws {
+        let status = SecItemDelete(query as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
-            throw KeychainStore.KeychainError.unexpectedStatus(status)
+            throw KeychainError.unexpectedStatus(status)
         }
     }
 }
