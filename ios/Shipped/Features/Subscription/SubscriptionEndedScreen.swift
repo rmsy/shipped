@@ -12,16 +12,38 @@ import SharedKit
 /// period) it also offers Apple's payment details, which can settle it
 /// without a new purchase; the board doesn't draw that.
 struct SubscriptionEndedScreen: View {
+    /// Set while a purchase runs or the trial reminder's step shows, so the
+    /// screen stays until they are done.
+    @Binding var isBuying: Bool
+
     @Environment(AppModel.self) private var app
     @State private var model: PaywallModel?
 
+    init(isBuying: Binding<Bool> = .constant(false)) {
+        _isBuying = isBuying
+    }
+
     var body: some View {
         Group {
-            if let model {
+            if let model, model.isAskingForReminder {
+                // A never-subscribed user can still start the yearly
+                // trial here: the paywall's reminder step, as after it.
+                TrialReminderStep(
+                    allow: { Task { _ = await model.allowReminder() } },
+                    skip: { _ = model.skipReminder() }
+                )
+                .transition(.opacity)
+            } else if let model {
                 SubscriptionEndedContent(model: model)
+                    .transition(.opacity)
             } else {
                 Color.brand
             }
+        }
+        .shippedAnimation(Motion.fade, value: model?.isAskingForReminder)
+        .environment(\.onboardingSurface, .brand)
+        .onChange(of: (model?.isBusy ?? false) || (model?.isAskingForReminder ?? false), initial: true) { _, buying in
+            isBuying = buying
         }
         .background(Color.brand.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
@@ -171,9 +193,9 @@ private struct SubscriptionEndedContent: View {
             .buttonStyle(.shippedOnBrand)
             .accessibilityIdentifier("subscription.ended.retry")
         } else {
-            // The notification choice decides only whether a free trial's
-            // reminder asks for permission, which a lapsed subscriber can't
-            // have again; the reminder is scheduled either way.
+            // A free trial (never subscribed before) schedules its
+            // reminder, and asks for permission as the paywall does; the
+            // screen shows that step (`isAskingForReminder`).
             Button { Task { _ = await model.subscribe(choice: app.settings.notifications.value) } } label: {
                 if model.isBusy {
                     ProgressView().tint(Color.brand)
