@@ -102,14 +102,14 @@ final class AccountRefreshTests: IngestTestCase {
 
     func testNoAnswerWhileRenewingTheTokenIsTriedAgainNextTime() async throws {
         for error: Error in [URLError(.notConnectedToInternet),
-                             TokenManagerError.tokenRequestFailed(status: 503, body: nil),
-                             TokenManagerError.tokenRequestFailed(status: 429, body: nil)] {
+                             TokenManagerError.tokenRequestFailed(status: 503, summary: nil),
+                             TokenManagerError.tokenRequestFailed(status: 429, summary: nil)] {
             tokenError = error
             let outcomes = try await run(at: "2026-12-16T12:00:00Z")
             XCTAssertEqual(outcomes, [Counting.isaac: .failed], "\(error)")
             XCTAssertNil(state.refreshedAt[Counting.isaac])
         }
-        XCTAssertTrue(AccountRefresh.stopsTheToken(TokenManagerError.tokenRequestFailed(status: 401, body: nil)))
+        XCTAssertTrue(AccountRefresh.stopsTheToken(TokenManagerError.tokenRequestFailed(status: 401, summary: nil)))
     }
 
     func testNoAnswerIsTriedAgainNextTime() async throws {
