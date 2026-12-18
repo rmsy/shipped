@@ -69,13 +69,13 @@ extension AppModel {
         }
     }
 
-    /// Changes the synced settings and saves them, as `updateDevice` does.
+    /// Changes the synced settings and saves them. The store merges the
+    /// save with what it holds by each setting's latest change, so a stale
+    /// copy never undoes another write and needs no retry.
     func updateSettings(_ change: (inout UserSettings) -> Void) throws {
-        try retryingOnce {
-            var settings = self.settings
-            change(&settings)
-            try save(.settings(settings))
-        }
+        var settings = self.settings
+        change(&settings)
+        try save(.settings(settings))
     }
 
     private func retryingOnce(_ attempt: () throws -> Void) throws {
