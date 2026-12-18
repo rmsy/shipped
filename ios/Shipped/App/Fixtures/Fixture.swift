@@ -284,6 +284,7 @@ private struct FixtureBuilder {
                 expiresAt: calendar.date(daysBeforeToday: -300, hour: 9),
                 checkedAt: now
             ),
+            plan: .yearly,
             device: device,
             deviceMarkers: markers,
             syncedMarkers: SyncedMarkers(),

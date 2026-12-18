@@ -3,6 +3,7 @@
 // and keeping the state in the shared store, where the lock and the
 // extensions read it. RevenueCat runs here, in the main app only.
 import Foundation
+import Observation
 import RevenueCat
 import SharedKit
 import StoreKit
@@ -18,6 +19,31 @@ enum Plan: String, CaseIterable, Sendable {
         guard let plan = Self.allCases.first(where: { $0.productID == productID }) else { return nil }
         self = plan
     }
+}
+
+/// The plan the user's subscription is on, for Settings and the
+/// Subscription page. Not in the contract's `SubscriptionState`: the app
+/// reads it from the store's backend each launch.
+enum CurrentPlan: Equatable, Sendable {
+    case yearly
+    case monthly
+    /// Access that never ends and isn't one of the plans, as testers get
+    /// from a promotional grant.
+    case lifetime
+
+    init(_ plan: Plan) {
+        switch plan {
+        case .yearly: self = .yearly
+        case .monthly: self = .monthly
+        }
+    }
+}
+
+/// One answer from the store's backend: the state, and the plan it is on
+/// (nil for none, or one the backend can't tell).
+struct SubscriptionReading: Equatable, Sendable {
+    var state: SubscriptionState
+    var plan: CurrentPlan?
 }
 
 /// How long a billing period or a free trial lasts, as the store gives it.
@@ -99,26 +125,52 @@ protocol PurchaseBackend: AnyObject {
     /// Yields the state each time the store reports a change, such as a
     /// renewal or an approved Ask to Buy. Each call is a new listener.
     func stateChanges() -> AsyncStream<SubscriptionState>
+    /// `currentState()` with the plan it is on.
+    func currentReading() async throws -> SubscriptionReading
+    /// `stateChanges()` with the plan each state is on.
+    func readingChanges() -> AsyncStream<SubscriptionReading>
+}
+
+extension PurchaseBackend {
+    /// A backend that can't tell the plan reports none.
+    func currentReading() async throws -> SubscriptionReading {
+        SubscriptionReading(state: try await currentState(), plan: nil)
+    }
+
+    func readingChanges() -> AsyncStream<SubscriptionReading> {
+        stateChanges().mapped { SubscriptionReading(state: $0, plan: nil) }
+    }
 }
 
 /// The subscription service the app runs once, at launch. It reads the
 /// state from the store's backend, follows its changes, and keeps it in the
 /// shared store: on every change it writes it, then decides the lock.
-/// Extensions read the store, never RevenueCat.
+/// Extensions read the store, never RevenueCat. It also keeps the plan the
+/// subscription is on, in memory, for screens (`AppModel.plan`).
 @MainActor
+@Observable
 final class Subscriptions {
     static let shared = Subscriptions()
 
+    /// The plan of the newest answer read; nil before the first answer,
+    /// when there's no plan, and in previews, tests and launches on
+    /// fixtures.
+    private(set) var plan: CurrentPlan?
+
     /// Set once `start` has run; nil in previews, tests and launches on
     /// fixtures, which then write nothing.
-    private(set) var backend: PurchaseBackend?
+    @ObservationIgnored private(set) var backend: PurchaseBackend?
     private let open: () throws -> SharedStore
     private let reminder: TrialReminder
     /// When the newest state recorded was read. A slower answer to an older
     /// question (the launch read, finishing after a purchase) must not undo
     /// a newer one. A read is stamped when it was asked; a purchase or a
     /// restore when the App Store answered, since its sheet can stay up.
-    private var newestAsked: Date?
+    @ObservationIgnored private var newestAsked: Date?
+    /// The same, for the plan. Only readings carry it, and the paywall's
+    /// state from a purchase can be stamped after the reading that brings
+    /// its plan, so the plan keeps its own stamp.
+    @ObservationIgnored private var newestPlanAsked: Date?
 
     init(open: @escaping () throws -> SharedStore = { try SharedStore.open() }, reminder: TrialReminder = .current) {
         self.open = open
@@ -140,14 +192,29 @@ final class Subscriptions {
         guard self.backend == nil else { return }
         self.backend = backend
         // Listening first, so a change during the first read isn't lost.
-        let changes = backend.stateChanges()
+        let changes = backend.readingChanges()
         Task { [weak self] in
-            // Offline, the store keeps the last state read.
-            if let state = try? await backend.currentState() { self?.record(state) }
-            for await state in changes {
-                self?.record(state)
+            // Offline, the store keeps the last state read, and the plan
+            // stays unknown.
+            if let reading = try? await backend.currentReading() { self?.record(reading) }
+            for await reading in changes {
+                self?.record(reading)
             }
         }
+    }
+
+    /// Keeps the reading's plan, unless a newer reading's is kept, then its
+    /// state as `record(_:)` of a state does. Returns whether it wrote the
+    /// state.
+    @discardableResult
+    func record(_ reading: SubscriptionReading) -> Bool {
+        guard backend != nil else { return false }
+        let asked = reading.state.checkedAt
+        if newestPlanAsked.map({ asked >= $0 }) ?? true {
+            newestPlanAsked = asked
+            if plan != reading.plan { plan = reading.plan }
+        }
+        return record(reading.state)
     }
 
     /// Keeps `state` in the shared store if its standing changed, then
@@ -226,6 +293,8 @@ struct EntitlementFacts: Equatable, Sendable {
     var expiresAt: Date?
     var billingIssueDetectedAt: Date?
     var unsubscribeDetectedAt: Date?
+    /// The product that grants it: a plan's, or a promotional grant's.
+    var productID: String?
 }
 
 /// What StoreKit says of one subscription in the group, as plain values.
@@ -239,6 +308,9 @@ struct RenewalFacts: Equatable, Sendable {
     var expiresAt: Date?
     var gracePeriodEndsAt: Date?
     var isFreeTrial: Bool
+    /// The subscription's product now: after a change of plan, the new
+    /// one once it has taken effect.
+    var productID: String?
 }
 
 /// The contract's state from each backend's answer. Pure.
@@ -272,11 +344,7 @@ enum SubscriptionMapping {
     /// From StoreKit's statuses for the group: the best standing wins, then
     /// the latest expiry. None at all is never subscribed.
     static func state(_ renewals: [RenewalFacts], checkedAt: Date) -> SubscriptionState {
-        let best = renewals.max { lhs, rhs in
-            if lhs.standing != rhs.standing { return lhs.standing < rhs.standing }
-            return (lhs.expiresAt ?? .distantPast) < (rhs.expiresAt ?? .distantPast)
-        }
-        guard let best else { return SubscriptionState(status: .none, checkedAt: checkedAt) }
+        guard let best = best(renewals) else { return SubscriptionState(status: .none, checkedAt: checkedAt) }
         switch best.standing {
         case .subscribed:
             return SubscriptionState(status: best.isFreeTrial ? .trial : .active,
@@ -293,15 +361,37 @@ enum SubscriptionMapping {
             return SubscriptionState(status: .expired, expiresAt: best.expiresAt, checkedAt: checkedAt)
         }
     }
+
+    /// The plan of RevenueCat's entitlement, whatever its state: its
+    /// product's, or lifetime access for an active entitlement that never
+    /// expires from a product that isn't a plan. Nil if there's none.
+    static func plan(_ entitlement: EntitlementFacts?) -> CurrentPlan? {
+        guard let entitlement else { return nil }
+        if let plan = entitlement.productID.flatMap(Plan.init(productID:)) { return CurrentPlan(plan) }
+        return entitlement.isActive && entitlement.expiresAt == nil ? .lifetime : nil
+    }
+
+    /// The plan of the subscription `state(_:checkedAt:)` reads from
+    /// StoreKit's statuses, whatever its state. Nil if there's none.
+    static func plan(_ renewals: [RenewalFacts]) -> CurrentPlan? {
+        best(renewals)?.productID.flatMap(Plan.init(productID:)).map(CurrentPlan.init)
+    }
+
+    private static func best(_ renewals: [RenewalFacts]) -> RenewalFacts? {
+        renewals.max { lhs, rhs in
+            if lhs.standing != rhs.standing { return lhs.standing < rhs.standing }
+            return (lhs.expiresAt ?? .distantPast) < (rhs.expiresAt ?? .distantPast)
+        }
+    }
 }
 
-/// Hands each listener its own stream of states.
+/// Hands each listener its own stream of values.
 @MainActor
-final class StateBroadcast {
-    private var listeners: [UUID: AsyncStream<SubscriptionState>.Continuation] = [:]
+final class Broadcast<Element: Sendable> {
+    private var listeners: [UUID: AsyncStream<Element>.Continuation] = [:]
 
-    func stream() -> AsyncStream<SubscriptionState> {
-        let (stream, continuation) = AsyncStream<SubscriptionState>.makeStream()
+    func stream() -> AsyncStream<Element> {
+        let (stream, continuation) = AsyncStream<Element>.makeStream()
         let id = UUID()
         listeners[id] = continuation
         continuation.onTermination = { [weak self] _ in
@@ -310,8 +400,22 @@ final class StateBroadcast {
         return stream
     }
 
-    func send(_ state: SubscriptionState) {
-        for listener in listeners.values { listener.yield(state) }
+    func send(_ value: Element) {
+        for listener in listeners.values { listener.yield(value) }
+    }
+}
+
+extension AsyncStream where Element: Sendable {
+    /// This stream's elements as `transform` makes them, until it ends or
+    /// the new stream is dropped.
+    func mapped<T: Sendable>(_ transform: @escaping @Sendable (Element) -> T) -> AsyncStream<T> {
+        let (stream, continuation) = AsyncStream<T>.makeStream()
+        let task = Task {
+            for await element in self { continuation.yield(transform(element)) }
+            continuation.finish()
+        }
+        continuation.onTermination = { _ in task.cancel() }
+        return stream
     }
 }
 
@@ -368,7 +472,7 @@ final class RevenueCatBackend: PurchaseBackend {
         do {
             let result = try await Purchases.shared.purchase(package: package)
             if result.userCancelled { return .cancelled }
-            return .purchased(Self.state(result.customerInfo, checkedAt: Date()))
+            return .purchased(Self.reading(result.customerInfo, checkedAt: Date()).state)
         } catch {
             switch error as? RevenueCat.ErrorCode {
             case .paymentPendingError: return .pending
@@ -381,22 +485,30 @@ final class RevenueCatBackend: PurchaseBackend {
     func restore() async throws -> SubscriptionState {
         do {
             let info = try await Purchases.shared.restorePurchases()
-            return Self.state(info, checkedAt: Date())
+            return Self.reading(info, checkedAt: Date()).state
         } catch let error where (error as? RevenueCat.ErrorCode) == .purchaseCancelledError {
             throw PurchaseError.cancelled
         }
     }
 
     func currentState() async throws -> SubscriptionState {
-        let asked = Date()
-        return Self.state(try await Purchases.shared.customerInfo(), checkedAt: asked)
+        try await currentReading().state
     }
 
     func stateChanges() -> AsyncStream<SubscriptionState> {
-        let (stream, continuation) = AsyncStream<SubscriptionState>.makeStream()
+        readingChanges().mapped { $0.state }
+    }
+
+    func currentReading() async throws -> SubscriptionReading {
+        let asked = Date()
+        return Self.reading(try await Purchases.shared.customerInfo(), checkedAt: asked)
+    }
+
+    func readingChanges() -> AsyncStream<SubscriptionReading> {
+        let (stream, continuation) = AsyncStream<SubscriptionReading>.makeStream()
         let task = Task { @MainActor in
             for await info in Purchases.shared.customerInfoStream {
-                continuation.yield(Self.state(info, checkedAt: Date()))
+                continuation.yield(Self.reading(info, checkedAt: Date()))
             }
             continuation.finish()
         }
@@ -404,17 +516,19 @@ final class RevenueCatBackend: PurchaseBackend {
         return stream
     }
 
-    static func state(_ info: CustomerInfo, checkedAt: Date) -> SubscriptionState {
+    static func reading(_ info: CustomerInfo, checkedAt: Date) -> SubscriptionReading {
         let facts = info.entitlements.all[entitlement].map { entitlement in
             EntitlementFacts(
                 isActive: entitlement.isActive,
                 isTrial: entitlement.periodType == .trial,
                 expiresAt: entitlement.expirationDate,
                 billingIssueDetectedAt: entitlement.billingIssueDetectedAt,
-                unsubscribeDetectedAt: entitlement.unsubscribeDetectedAt
+                unsubscribeDetectedAt: entitlement.unsubscribeDetectedAt,
+                productID: entitlement.productIdentifier
             )
         }
-        return SubscriptionMapping.state(facts, checkedAt: checkedAt)
+        return SubscriptionReading(state: SubscriptionMapping.state(facts, checkedAt: checkedAt),
+                                   plan: SubscriptionMapping.plan(facts))
     }
 
     private static func period(_ period: RevenueCat.SubscriptionPeriod) -> PlanPeriod {
@@ -439,15 +553,21 @@ final class RevenueCatBackend: PurchaseBackend {
 final class StoreKitBackend: PurchaseBackend {
     private(set) var loadedOffers: [PlanOffer]?
     private var products: [Plan: StoreKit.Product] = [:]
-    private let broadcast = StateBroadcast()
+    /// Changes from outside the app, for every listener.
+    private let updates = Broadcast<SubscriptionState>()
+    /// Those changes, and this backend's purchases and restores, with
+    /// their plans, for the service. The paywall acts on its own purchases
+    /// and restores, and must not take them for an approval.
+    private let readings = Broadcast<SubscriptionReading>()
 
     init() {
         // Renewals, refunds and approved Ask to Buy purchases arrive here.
         Task { [weak self] in
             for await result in StoreKit.Transaction.updates {
                 if case .verified(let transaction) = result { await transaction.finish() }
-                guard let self, let state = try? await self.currentState() else { continue }
-                self.broadcast.send(state)
+                guard let self, let reading = try? await self.currentReading() else { continue }
+                self.updates.send(reading.state)
+                self.readings.send(reading)
             }
         }
     }
@@ -487,10 +607,15 @@ final class StoreKitBackend: PurchaseBackend {
             let answered = Date()
             // The purchase went through even if the status can't be read
             // now: the transaction says enough.
-            if let state = try? await state(checkedAt: answered) { return .purchased(state) }
             let isFreeTrial = transaction.offer?.type == .introductory && transaction.offer?.paymentMode == .freeTrial
-            return .purchased(SubscriptionState(status: isFreeTrial ? .trial : .active,
-                                                expiresAt: transaction.expirationDate, checkedAt: answered))
+            let bought = (try? await reading(checkedAt: answered)) ?? SubscriptionReading(
+                state: SubscriptionState(status: isFreeTrial ? .trial : .active,
+                                         expiresAt: transaction.expirationDate, checkedAt: answered),
+                plan: Plan(productID: transaction.productID).map(CurrentPlan.init)
+            )
+            // The paywall records the state alone; the service gets its plan.
+            readings.send(bought)
+            return .purchased(bought.state)
         case .userCancelled:
             return .cancelled
         case .pending:
@@ -506,15 +631,25 @@ final class StoreKitBackend: PurchaseBackend {
         } catch let error where Self.isCancel(error) {
             throw PurchaseError.cancelled
         }
-        return try await state(checkedAt: Date())
+        let restored = try await reading(checkedAt: Date())
+        readings.send(restored)
+        return restored.state
     }
 
     func currentState() async throws -> SubscriptionState {
-        try await state(checkedAt: Date())
+        try await currentReading().state
     }
 
     func stateChanges() -> AsyncStream<SubscriptionState> {
-        broadcast.stream()
+        updates.stream()
+    }
+
+    func currentReading() async throws -> SubscriptionReading {
+        try await reading(checkedAt: Date())
+    }
+
+    func readingChanges() -> AsyncStream<SubscriptionReading> {
+        readings.stream()
     }
 
     private func loadProducts() async throws -> [Plan: StoreKit.Product] {
@@ -529,7 +664,7 @@ final class StoreKitBackend: PurchaseBackend {
         return products
     }
 
-    private func state(checkedAt: Date) async throws -> SubscriptionState {
+    private func reading(checkedAt: Date) async throws -> SubscriptionReading {
         guard let group = try await loadProducts().values.lazy.compactMap({ $0.subscription?.subscriptionGroupID }).first else {
             throw PurchaseError.noPlans
         }
@@ -537,7 +672,8 @@ final class StoreKitBackend: PurchaseBackend {
         let renewals = statuses.compactMap(Self.facts)
         // Statuses that don't verify can't say the subscription ended.
         if renewals.isEmpty, !statuses.isEmpty { throw PurchaseError.unverified }
-        return SubscriptionMapping.state(renewals, checkedAt: checkedAt)
+        return SubscriptionReading(state: SubscriptionMapping.state(renewals, checkedAt: checkedAt),
+                                   plan: SubscriptionMapping.plan(renewals))
     }
 
     private static func facts(_ status: StoreKit.Product.SubscriptionInfo.Status) -> RenewalFacts? {
@@ -554,7 +690,8 @@ final class StoreKitBackend: PurchaseBackend {
         }
         let isFreeTrial = transaction.offer?.type == .introductory && transaction.offer?.paymentMode == .freeTrial
         return RenewalFacts(standing: standing, expiresAt: transaction.revocationDate ?? transaction.expirationDate,
-                            gracePeriodEndsAt: renewal?.gracePeriodExpirationDate, isFreeTrial: isFreeTrial)
+                            gracePeriodEndsAt: renewal?.gracePeriodExpirationDate, isFreeTrial: isFreeTrial,
+                            productID: transaction.productID)
     }
 
     /// The user said no, which StoreKit 2 throws as `userCancelled`.

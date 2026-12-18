@@ -245,8 +245,14 @@
     "How many commits a day?" : {
       "comment" : "Daily goal page: the headline."
     },
+    "Lifetime" : {
+      "comment" : "Settings: the Subscription row's value with access that never ends, as testers get."
+    },
     "Locked apps" : {
       "comment" : "Title of the locked apps page in Settings."
+    },
+    "Monthly" : {
+      "comment" : "Settings: the Subscription row's value on the monthly plan."
     },
     "More commits" : {
       "comment" : "Daily goal page: the plus button."
@@ -310,6 +316,9 @@
     },
     "Which days count?" : {
       "comment" : "Days page: the headline."
+    },
+    "Yearly" : {
+      "comment" : "Settings: the Subscription row's value on the yearly plan."
     },
     "Your apps lock on these days. Days off are part of the plan, and your streak skips them." : {
       "comment" : "Days page: the line under the headline."

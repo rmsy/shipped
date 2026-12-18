@@ -100,6 +100,13 @@ struct SettingsText {
 
     func subscription(_ subscription: SettingsSummary.Subscription) -> Text {
         switch subscription {
+        case .plan(.yearly):
+            return Text("Yearly", tableName: "Settings", comment: "Settings: the Subscription row's value on the yearly plan.")
+        case .plan(.monthly):
+            return Text("Monthly", tableName: "Settings", comment: "Settings: the Subscription row's value on the monthly plan.")
+        case .plan(.lifetime):
+            return Text("Lifetime", tableName: "Settings",
+                        comment: "Settings: the Subscription row's value with access that never ends, as testers get.")
         case .trial:
             return Text("Free trial", tableName: "Settings", comment: "Settings: the Subscription row's value during the trial.")
         case .active:

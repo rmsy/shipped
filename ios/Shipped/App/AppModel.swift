@@ -72,6 +72,10 @@ final class AppModel {
     var settings: UserSettings { snapshot.settings }
     var goal: Int { settings.goal.value }
     var subscription: SubscriptionState? { snapshot.subscription }
+    /// The subscription's plan: a fixture's, or what the subscription
+    /// service last read, which isn't in the store. Nil while unknown, as
+    /// offline before the first answer, and when there's no plan.
+    var plan: CurrentPlan? { snapshot.plan ?? Subscriptions.shared.plan }
     var device: DeviceSetup? { snapshot.device }
     var deviceMarkers: DeviceMarkers { snapshot.deviceMarkers }
     var syncedMarkers: SyncedMarkers { snapshot.syncedMarkers }

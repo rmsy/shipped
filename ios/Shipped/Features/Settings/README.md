@@ -44,11 +44,12 @@ changed on another device shows at once.
 - **What counts** shows "All repos" or "Some repos" until the model carries
   the repo list, which "12 of 14 repos" needs. "Some repos" means some org,
   account or repo is switched off, even if every repo was switched back on
-  one by one. **Subscription** shows how
-  the subscription stands ("Active"), since `SubscriptionState` doesn't
-  say which plan. Whether it has ended comes from the lock's
-  `SubscriptionLapse`: a failed renewal reads "Payment problem" through
-  Apple's grace period and "Ended" after it or in billing retry (#124).
+  one by one. **Subscription** shows the plan ("Yearly", "Monthly",
+  "Lifetime", from `AppModel.plan`) during a trial or while active, and
+  how it stands ("Free trial", "Active") while the plan isn't known.
+  Whether it has ended comes from the lock's `SubscriptionLapse`: a failed
+  renewal reads "Payment problem" through Apple's grace period and "Ended"
+  after it or in billing retry (#124), whatever the plan.
 - **The iCloud note** follows iCloud sync's status (`AppModel.iCloudStatus`,
   from `CloudSyncStatusModel`), mapped by `ICloudNote(_:)`: signed out or
   restricted reads "off" and full reads "full", each with a button to iOS

@@ -10,6 +10,9 @@ struct AppSnapshot: Equatable, Sendable {
     var days: [DayRecord]
     var passUses: [PassUse]
     var subscription: SubscriptionState?
+    /// The subscription's plan, on a fixture only: the store doesn't hold
+    /// it, and in the app `AppModel.plan` reads it from `Subscriptions`.
+    var plan: CurrentPlan?
     /// This device's setup; `nil` before it is made on first launch.
     var device: DeviceSetup?
     var deviceMarkers: DeviceMarkers

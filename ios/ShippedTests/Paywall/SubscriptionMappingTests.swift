@@ -87,6 +87,59 @@ final class SubscriptionMappingTests: XCTestCase {
                        SubscriptionState(status: .active, expiresAt: later, checkedAt: now))
     }
 
+    // MARK: The plan
+
+    private let yearly = "me.isaacmoore.shipped.yearly"
+    private let monthly = "me.isaacmoore.shipped.monthly"
+
+    func testAnEntitlementsPlanIsItsProducts() {
+        let trial = EntitlementFacts(isActive: true, isTrial: true, expiresAt: later, productID: yearly)
+        XCTAssertEqual(SubscriptionMapping.plan(trial), .yearly)
+        let paid = EntitlementFacts(isActive: true, isTrial: false, expiresAt: later, productID: monthly)
+        XCTAssertEqual(SubscriptionMapping.plan(paid), .monthly)
+        // Whatever its state: the screen decides what to show.
+        let ended = EntitlementFacts(isActive: false, isTrial: false, expiresAt: earlier, productID: monthly)
+        XCTAssertEqual(SubscriptionMapping.plan(ended), .monthly)
+    }
+
+    func testLifetimeAccessIsActiveForeverWithoutAPlan() {
+        let promotional = EntitlementFacts(isActive: true, isTrial: false, expiresAt: nil,
+                                           productID: "rc_promo_shipped_lifetime")
+        XCTAssertEqual(SubscriptionMapping.plan(promotional), .lifetime)
+        XCTAssertEqual(SubscriptionMapping.plan(EntitlementFacts(isActive: true, isTrial: false, expiresAt: nil)),
+                       .lifetime)
+        // A plan's product with no end is still that plan.
+        let open = EntitlementFacts(isActive: true, isTrial: false, expiresAt: nil, productID: yearly)
+        XCTAssertEqual(SubscriptionMapping.plan(open), .yearly)
+    }
+
+    func testNoPlanWithoutAnEntitlementOrAPlansProduct() {
+        XCTAssertNil(SubscriptionMapping.plan(nil as EntitlementFacts?))
+        // A grant that ends isn't lifetime access.
+        let weekLong = EntitlementFacts(isActive: true, isTrial: false, expiresAt: later,
+                                        productID: "rc_promo_shipped_weekly")
+        XCTAssertNil(SubscriptionMapping.plan(weekLong))
+        let endedGrant = EntitlementFacts(isActive: false, isTrial: false, expiresAt: nil,
+                                          productID: "rc_promo_shipped_lifetime")
+        XCTAssertNil(SubscriptionMapping.plan(endedGrant))
+    }
+
+    func testTheBestSubscriptionsPlan() {
+        XCTAssertNil(SubscriptionMapping.plan([RenewalFacts]()))
+        let expired = RenewalFacts(standing: .expired, expiresAt: later, gracePeriodEndsAt: nil, isFreeTrial: false,
+                                   productID: monthly)
+        let active = RenewalFacts(standing: .subscribed, expiresAt: earlier, gracePeriodEndsAt: nil, isFreeTrial: false,
+                                  productID: yearly)
+        XCTAssertEqual(SubscriptionMapping.plan([expired, active]), .yearly)
+        XCTAssertEqual(SubscriptionMapping.plan([expired]), .monthly)
+        let trial = RenewalFacts(standing: .subscribed, expiresAt: later, gracePeriodEndsAt: nil, isFreeTrial: true,
+                                 productID: yearly)
+        XCTAssertEqual(SubscriptionMapping.plan([trial]), .yearly)
+        let unknown = RenewalFacts(standing: .subscribed, expiresAt: later, gracePeriodEndsAt: nil, isFreeTrial: false,
+                                   productID: "me.isaacmoore.shipped.weekly")
+        XCTAssertNil(SubscriptionMapping.plan([unknown]))
+    }
+
     // MARK: Standing
 
     func testTheSameStandingIgnoresWhenItWasRead() {

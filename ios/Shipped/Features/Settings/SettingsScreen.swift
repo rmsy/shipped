@@ -66,8 +66,9 @@ struct SettingsScreen: View {
             row(Text("Emergency pass", tableName: "Settings", comment: "Settings: the row that opens Emergency pass."),
                 value: SettingsSummary.pass(model.pass).map(text.pass), to: .emergencyPass, id: "emergencyPass")
             row(Text("Subscription", tableName: "Settings", comment: "Settings: the row that opens Subscription."),
-                value: SettingsSummary.subscription(model.subscription, now: model.now).map(text.subscription), to: .subscription,
-                id: "subscription")
+                value: SettingsSummary.subscription(model.subscription, plan: model.plan, now: model.now)
+                    .map(text.subscription),
+                to: .subscription, id: "subscription")
             row(Text("Help and feedback", tableName: "Settings", comment: "Settings: the row that opens Help and feedback."),
                 value: nil, to: .help, id: "help")
         }
