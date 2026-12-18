@@ -64,9 +64,9 @@ final class LiveGitHubAccounts: GitHubAccounts {
 #if DEBUG
 /// Stands in for GitHub and the Worker on fixture data, writing through the
 /// model as the connect step writes the store. Adding links "mona-oss" (an
-/// account no fixture has), then says it is already linked; reconnecting
-/// works for the account asked for; reauthorizing takes the account off
-/// `reauthorizable`; removing marks it removed. `failingFirst` answers the
+/// account no fixture has), then says it is already linked; reauthorizing
+/// makes the account work again, here and for GitHub; removing marks it
+/// removed. `failingFirst` answers the
 /// first connects or reauthorizes, in order, before those succeed.
 @MainActor
 @Observable
@@ -98,19 +98,10 @@ final class FakeGitHubAccounts: GitHubAccounts {
 
     func connect() async -> GitHubConnect.Outcome {
         if !failingFirst.isEmpty { return failingFirst.removeFirst() }
-        guard let model else { return .failed(.notSaved) }
-        let settings = model.settings
-        // Reconnecting: GitHub vouches for the account that needed it.
-        let account = LinkedAccounts.linked(settings).first { $0.state == .needsReconnect }
-            .map { WireAccount(id: $0.id, login: $0.login, state: .active) } ?? Self.added
-        if let entry = LinkedAccounts.entry(account.id, in: settings), entry.state == .active {
+        if let model, let entry = LinkedAccounts.entry(Self.added.id, in: model.settings) {
             return .alreadyLinked(entry)
         }
-        var entry: LinkedAccount?
-        guard saveSettings({
-            entry = LinkedAccounts.connected(account, by: model.device?.deviceID ?? UUID(), at: model.now, in: &$0)
-        }), let entry else { return .failed(.notSaved) }
-        return .connected(entry)
+        return link(Self.added)
     }
 
     func reauthorize(_ account: GitHubUserID) async -> GitHubConnect.Outcome {
@@ -119,6 +110,17 @@ final class FakeGitHubAccounts: GitHubAccounts {
             return .failed(.notLinked)
         }
         reauthorizable.removeAll { $0 == account }
+        // GitHub vouches for it again.
+        return link(WireAccount(id: entry.id, login: entry.login, state: .active))
+    }
+
+    /// Records `account` as the connect step does.
+    private func link(_ account: WireAccount) -> GitHubConnect.Outcome {
+        guard let model else { return .failed(.notSaved) }
+        var entry: LinkedAccount?
+        guard saveSettings({
+            entry = LinkedAccounts.connected(account, by: model.device?.deviceID ?? UUID(), at: model.now, in: &$0)
+        }), let entry else { return .failed(.notSaved) }
         return .connected(entry)
     }
 

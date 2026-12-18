@@ -84,55 +84,71 @@ final class AccountsListTests: XCTestCase {
 
     // MARK: Outcomes
 
+    private let linked: Set<GitHubUserID> = [1001, 1002]
+
+    private func after(_ outcome: GitHubConnect.Outcome, for action: AccountAction) -> AccountsResult {
+        AccountsResult.after(outcome, for: action, linkedBefore: linked)
+    }
+
     func testAddingAnAccountShowsItAdded() {
         let added = account(1003, "mona-oss")
-        XCTAssertEqual(AccountsResult.after(.connected(added), for: .add), AccountsResult(added: added))
+        XCTAssertEqual(after(.connected(added), for: .add), AccountsResult(added: added))
     }
 
     func testAddingALinkedAccountSaysSo() {
-        let linked = account(1001, "mona")
-        XCTAssertEqual(AccountsResult.after(.alreadyLinked(linked), for: .add),
-                       AccountsResult(notice: .alreadyLinked(login: "mona")))
+        let mona = account(1001, "mona")
+        XCTAssertEqual(after(.alreadyLinked(mona), for: .add), AccountsResult(notice: .alreadyLinked(login: "mona")))
         XCTAssertFalse(AccountsNotice.alreadyLinked(login: "mona").canRetry)
     }
 
-    func testReconnectingOrReauthorizingTheAccountShowsNothingMore() {
-        let mona = account(1001, "mona")
-        XCTAssertEqual(AccountsResult.after(.connected(mona), for: .reconnect(1001)), .nothing)
-        XCTAssertEqual(AccountsResult.after(.connected(mona), for: .reauthorize(1001, login: "mona")), .nothing)
+    func testAddingALinkedAccountThatNeededFixingIsNotAdded() {
+        // The connect step answers "connected" for a linked account it
+        // reconnected, or gave this device a key for.
+        XCTAssertEqual(after(.connected(account(1002, "mona-at-acme")), for: .add), .nothing)
     }
 
-    func testReconnectingAsAnotherNewAccountAddsIt() {
+    func testReconnectingOrReauthorizingTheAccountShowsNothingMore() {
+        let acme = account(1002, "mona-at-acme")
+        XCTAssertEqual(after(.connected(acme), for: .reconnect(1002, login: "mona-at-acme")), .nothing)
+        XCTAssertEqual(after(.connected(acme), for: .reauthorize(1002, login: "mona-at-acme")), .nothing)
+    }
+
+    func testReconnectingThroughTheConnectStepAsANewAccountAddsIt() {
         let other = account(1003, "mona-oss")
-        XCTAssertEqual(AccountsResult.after(.connected(other), for: .reconnect(1001)), AccountsResult(added: other))
-        XCTAssertEqual(AccountsResult.after(.alreadyLinked(other), for: .reconnect(1001)),
-                       AccountsResult(notice: .alreadyLinked(login: "mona-oss")))
+        XCTAssertEqual(after(.connected(other), for: .reconnect(1002, login: "mona-at-acme")),
+                       AccountsResult(added: other))
+        XCTAssertEqual(after(.alreadyLinked(account(1001, "mona")), for: .reconnect(1002, login: "mona-at-acme")),
+                       AccountsResult(notice: .alreadyLinked(login: "mona")))
     }
 
     func testCancellingShowsNothing() {
-        XCTAssertEqual(AccountsResult.after(.cancelled, for: .add), .nothing)
-        XCTAssertEqual(AccountsResult.after(.cancelled, for: .reauthorize(1001, login: "mona")), .nothing)
+        XCTAssertEqual(after(.cancelled, for: .add), .nothing)
+        XCTAssertEqual(after(.cancelled, for: .reauthorize(1001, login: "mona")), .nothing)
     }
 
     func testEachConnectFailureSaysWhyAndCanBeTriedAgain() {
         let failures: [GitHubConnect.Failure] = [.offline, .gitHubRefused, .signInFailed, .otherAccount, .tryLater,
                                                  .server, .notSaved]
         for failure in failures {
-            let result = AccountsResult.after(.failed(failure), for: .add)
+            let result = after(.failed(failure), for: .add)
             XCTAssertEqual(result, AccountsResult(notice: .connectFailed(failure, login: nil)), "\(failure)")
             XCTAssertTrue(result.notice?.canRetry == true, "\(failure)")
         }
-        XCTAssertEqual(AccountsResult.after(.appNotInstalled, for: .add), AccountsResult(notice: .appNotInstalled))
+        XCTAssertEqual(after(.appNotInstalled, for: .add), AccountsResult(notice: .appNotInstalled))
         XCTAssertTrue(AccountsNotice.appNotInstalled.canRetry)
     }
 
-    func testReauthorizingAsAnotherAccountNamesTheOneToSignInAs() {
-        XCTAssertEqual(AccountsResult.after(.failed(.otherAccount), for: .reauthorize(1002, login: "mona-at-acme")),
-                       AccountsResult(notice: .connectFailed(.otherAccount, login: "mona-at-acme")))
+    func testSigningInAsAnotherAccountNamesTheOneToSignInAs() {
+        let actions: [AccountAction] = [.reauthorize(1002, login: "mona-at-acme"),
+                                        .reconnect(1002, login: "mona-at-acme")]
+        for action in actions {
+            XCTAssertEqual(after(.failed(.otherAccount), for: action),
+                           AccountsResult(notice: .connectFailed(.otherAccount, login: "mona-at-acme")), "\(action)")
+        }
     }
 
     func testAnAccountRemovedMeanwhileIsNotTriedAgain() {
-        let result = AccountsResult.after(.failed(.notLinked), for: .reauthorize(1002, login: "mona-at-acme"))
+        let result = after(.failed(.notLinked), for: .reauthorize(1002, login: "mona-at-acme"))
         XCTAssertEqual(result.notice?.canRetry, false)
     }
 
@@ -157,10 +173,10 @@ final class AccountsListTests: XCTestCase {
         XCTAssertEqual(model.accounts.count, 3)
     }
 
-    func testTheFakeReconnectsTheAccountThatNeedsIt() async {
+    func testTheFakeReauthorizingAnAccountToReconnectFixesIt() async {
         let model = AppModel(source: FakeStore(.accountToReconnect, timeZone: zone))
         let fake = FakeGitHubAccounts(model: model)
-        guard case .connected(let entry) = await fake.connect() else { return XCTFail("Not reconnected") }
+        guard case .connected(let entry) = await fake.reauthorize(1002) else { return XCTFail("Not reconnected") }
         XCTAssertEqual(entry.id, 1002)
         XCTAssertEqual(model.accounts.map(\.state), [.active, .active])
     }
