@@ -30,8 +30,9 @@ Time off, then no GitHub account, then every account to reconnect) and shows
 - **Screen Time** (`ScreenTimeAccessCheck`, applied by `RootView`): on open and on
   each return to the foreground, once setup finished, iOS's answer is saved in
   `DeviceSetup.screenTimeAllowed` when it differs, and the save decides the lock
-  again. Access that seems gone is read again after a second, since iOS can say
-  "not determined" for a moment. iOS may keep saying "approved" to a running app
+  again. Access that seems gone is read again three times over about seven
+  seconds, and saved as off only if every read agrees, since iOS can say "not
+  determined" for a while after launch. iOS may keep saying "approved" to a running app
   after access is turned off in Settings, until it is relaunched; only a device
   can show it (#134).
 
