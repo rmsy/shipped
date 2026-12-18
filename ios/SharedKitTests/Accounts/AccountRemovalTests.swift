@@ -79,7 +79,7 @@ final class AccountRemovalTests: IngestTestCase {
     }
 
     func testAnUnreadableKeychainChangesNothing() async throws {
-        keys.readError = KeychainStore.KeychainError.unexpectedStatus(-25308)
+        keys.readError = KeychainError.unexpectedStatus(-25308)
 
         let outcome = try await remove(at: "2026-12-16T15:00:00Z")
 

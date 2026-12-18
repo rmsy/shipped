@@ -20,7 +20,7 @@ public struct GitHubTokenStore: GitHubTokenStoring {
     let items: KeychainItems
 
     /// `accessGroup` is `nil` only in tests, which run unsigned.
-    public init(accessGroup: String? = KeychainStore.defaultAccessGroup) {
+    public init(accessGroup: String? = KeychainItems.sharedAccessGroup) {
         items = KeychainItems(service: Self.service, accessGroup: accessGroup, reach: .thisDevice)
     }
 
