@@ -57,6 +57,26 @@ approval). Offline at launch the plan stays
 unknown until an answer comes (RevenueCat answers from its cache; StoreKit
 doesn't), and Settings shows how the subscription stands instead.
 
+### The trial reminder
+
+One local notification two days before a free trial ends (`TrialReminder`).
+The service schedules it whenever the state it records is a trial with an
+end date, however the trial got here: bought on the paywall, an Ask to Buy
+approved after a relaunch, restored on another device, an offer code
+redeemed outside the app (#287). It names the price the trial goes on to
+when the plan is known, and says only when the trial ends until then; once
+the plan arrives it is scheduled again with the price. A refresh of the same
+trial doesn't schedule it again, a new end date moves it, and a state that
+isn't a trial (it ended or converted) removes it. Until a launch has
+recorded a state (offline, say), the reminder is left as it is. Updates run
+one after another, so a removal never lands before an add already under way.
+
+It is scheduled only with notifications allowed, and scheduling never asks:
+with permission not granted nothing is scheduled. The service tries again
+each time the app becomes active (notifications allowed in Settings) and
+when the paywall's 12c step gets permission. A new launch on the same trial
+schedules it once more, replacing the one before (same identifier).
+
 ## The paywall
 
 `PaywallScreen` draws boards 12 and 12b from `PaywallModel`: the plans come
@@ -73,11 +93,12 @@ can still have it included). Yearly is selected to start.
   for an Ask to Buy approval, so the restored state, which RevenueCat's
   stream reports again, is never taken for the approval: no trial reminder
   and no 12c follow it (#336). One that finds nothing keeps the wait.
-- **The trial reminder** (`TrialReminder`): when a yearly trial starts, one
-  local notification is scheduled two days before it ends. If the user chose
-  Never for notifications and iOS hasn't been asked, board 12c asks, for
-  this reminder only. Back from 12c returns to the paywall. The reminder is
-  removed once the state is no longer a trial.
+- **The trial reminder's permission** (board 12c): after a purchase or an
+  approval that starts a free trial, if the user chose Never for
+  notifications and iOS hasn't been asked, 12c asks, for this reminder only.
+  If iOS allows it, the service schedules the reminder then. Back from 12c
+  returns to the paywall. The paywall never schedules the reminder itself
+  (see "The trial reminder" above).
 - Terms is Apple's standard EULA and Privacy is the Worker's `/privacy`,
   until #42 gives Shipped its own pages.
 

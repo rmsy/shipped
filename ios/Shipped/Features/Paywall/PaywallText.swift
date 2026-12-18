@@ -108,8 +108,13 @@ enum PaywallText {
                       comment: "Paywall: the main button, for a plan with a free trial other than a week.")
     }
 
-    /// The trial reminder's notification.
-    static func reminderBody(_ offer: PlanOffer) -> String {
+    /// The trial reminder's notification, with the price the trial goes on
+    /// to when the plan's offer is known.
+    static func reminderBody(_ offer: PlanOffer?) -> String {
+        guard let offer else {
+            return String(localized: "Your free trial ends in \(TrialReminder.daysBefore) days.", table: "Paywall",
+                          comment: "The trial reminder notification when the plan's price isn't known. The number is how many days are left.")
+        }
         let billed = billed(offer)
         return String(localized: "Your free trial ends in \(TrialReminder.daysBefore) days. Then it’s \(billed).",
                       table: "Paywall",

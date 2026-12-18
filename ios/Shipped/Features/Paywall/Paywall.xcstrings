@@ -469,6 +469,39 @@
     "Your apps lock until you hit your goal" : {
       "comment" : "Paywall: the first thing the subscription brings."
     },
+    "Your free trial ends in %lld days." : {
+      "comment" : "The trial reminder notification when the plan's price isn't known. The number is how many days are left.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your free trial ends in %#@days@."
+          },
+          "substitutions" : {
+            "days" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg day"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg days"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Your free trial ends in %lld days. Then it’s %@." : {
       "comment" : "The trial reminder notification. The number is how many days are left; then the plan's billed price, as '$29.99 a year'.",
       "localizations" : {

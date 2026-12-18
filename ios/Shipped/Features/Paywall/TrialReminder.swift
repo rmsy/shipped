@@ -1,6 +1,6 @@
 // TrialReminder.swift
-// The one local notification that says the yearly trial is about to end,
-// scheduled on the phone when the trial starts.
+// The one local notification that says the free trial is about to end.
+// The subscription service schedules it for whatever trial it records.
 import Foundation
 import UserNotifications
 
@@ -34,11 +34,11 @@ struct TrialReminder: Sendable {
         return date
     }
 
-    /// Schedules the reminder for `offer`'s trial, ending at `trialEndsAt`.
-    /// It is kept even without permission: iOS shows it if notifications
-    /// are allowed by then.
+    /// Schedules the reminder for a trial ending at `trialEndsAt`, naming
+    /// `offer`'s price when it is known. The caller checks permission
+    /// first: this never asks.
     @MainActor
-    func schedule(trialEndsAt: Date, offer: PlanOffer, now: Date) async {
+    func schedule(trialEndsAt: Date, offer: PlanOffer?, now: Date) async {
         guard let date = Self.date(trialEndsAt: trialEndsAt, now: now) else { return }
         await add(date, PaywallText.reminderBody(offer))
     }
