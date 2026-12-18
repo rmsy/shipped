@@ -155,7 +155,7 @@ struct AccountsScreen: View {
     private func fix(_ row: AccountRow) -> (title: Text, action: AccountAction)? {
         switch row.status {
         case .shipped: return nil
-        case .reconnect: return (AccountsText.reconnect, .reconnect(row.id))
+        case .reconnect: return (AccountsText.reconnect, .reconnect(row.id, login: row.login))
         case .reauthorize: return (AccountsText.reauthorize, .reauthorize(row.id, login: row.login))
         }
     }
@@ -188,16 +188,21 @@ struct AccountsScreen: View {
         guard running == nil else { return }
         running = action
         failed = nil
+        let linked = Set(model.accounts.map(\.id))
         Task {
             let result: AccountsResult
             switch action {
-            case .add, .reconnect:
-                // Reconnecting runs the whole connect step too: GitHub
-                // stopped answering for the account, and the step can
-                // install the App again.
-                result = .after(await accounts.connect(), for: action)
+            case .add:
+                result = .after(await accounts.connect(), for: action, linkedBefore: linked)
+            case .reconnect(let account, _):
+                // The sign-in for that account, which can't link another by
+                // mistake. If the App is no longer installed for it, the
+                // whole connect step, which installs it.
+                var outcome = await accounts.reauthorize(account)
+                if outcome == .appNotInstalled { outcome = await accounts.connect() }
+                result = .after(outcome, for: action, linkedBefore: linked)
             case .reauthorize(let account, _):
-                result = .after(await accounts.reauthorize(account), for: action)
+                result = .after(await accounts.reauthorize(account), for: action, linkedBefore: linked)
             case .remove(let account, let login):
                 result = .after(await accounts.remove(account), removing: login)
             }
