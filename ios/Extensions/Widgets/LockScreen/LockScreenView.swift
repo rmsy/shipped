@@ -45,7 +45,9 @@ struct LockScreenCircular: View {
                 LockScreenCopy.appName
             } currentValueLabel: {
                 Text(counted, format: .number)
-                    .fontWeight(.heavy)
+                    .shippedFont(.ringNumber)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
             }
             .gaugeStyle(.accessoryCircularCapacity)
             .widgetAccentable()
@@ -57,7 +59,7 @@ struct LockScreenCircular: View {
                         GridMarkView(.primary)
                             .frame(width: smallMarkSide, height: smallMarkSide)
                         WidgetCopy.dayOff
-                            .font(.caption2.weight(.semibold))
+                            .shippedFont(.axisLabel)
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
                     }
@@ -89,16 +91,16 @@ struct LockScreenRectangular: View {
                         .frame(width: markSide, height: markSide)
                     LockScreenCopy.appName
                 }
-                .font(.footnote.weight(.bold))
+                .shippedFont(.widgetLabel)
                 .foregroundStyle(.secondary)
             }
             lines.primary
-                .font(.headline.weight(.heavy))
+                .shippedFont(.widgetLine)
                 .lineLimit(lines.secondary == nil ? 2 : 1)
                 .widgetAccentable()
             if let secondary = lines.secondary {
                 secondary
-                    .font(.footnote.weight(.semibold))
+                    .shippedFont(.widgetDetail)
                     .foregroundStyle(.secondary)
             }
         }

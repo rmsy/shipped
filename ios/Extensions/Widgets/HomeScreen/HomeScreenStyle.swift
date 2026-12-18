@@ -113,19 +113,19 @@ private struct Appearance: ViewModifier {
 }
 
 /// The big number of a widget, in the design system's `numeral` style, or
-/// that style at another size where the board draws it larger. It scales
-/// with Dynamic Type up to the style's cap, takes the height left under
-/// what's above it, sits at its foot, and shrinks to fit there.
+/// `numeralLarge` where the board draws it larger. It scales with Dynamic
+/// Type up to the style's cap, takes the height left under what's above it,
+/// sits at its foot, and shrinks to fit there.
 struct HomeScreenNumeral: View {
     let value: Int
     let color: Color
     let style: ShippedTextStyle
     @Environment(\.locale) private var locale
 
-    init(_ value: Int, color: Color, size: CGFloat = ShippedTextStyle.numeral.size) {
+    init(_ value: Int, color: Color, style: ShippedTextStyle = .numeral) {
         self.value = value
         self.color = color
-        style = ShippedTextStyle.numeral.sized(size)
+        self.style = style
     }
 
     var body: some View {
@@ -186,7 +186,7 @@ struct HomeScreenNumberStack: View {
             } else {
                 HomeScreenNumeral(number, color: header.colors.number)
                 caption
-                    .font(.subheadline.weight(.heavy))
+                    .shippedFont(.numeralUnit)
                     .foregroundStyle(header.colors.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -202,7 +202,7 @@ struct HomeScreenMessage: View {
 
     var body: some View {
         text
-            .font(.headline.weight(.heavy))
+            .shippedFont(.widgetLine)
             .foregroundStyle(colors.primary)
             .lineLimit(3)
             .minimumScaleFactor(0.7)
