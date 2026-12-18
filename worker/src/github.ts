@@ -458,7 +458,11 @@ export async function deliver(
   outgoing: Outgoing,
 ): Promise<void> {
   const changed = outgoing.rows.filter((r) => r.changed);
-  const accountIds = new Set(changed.map((r) => r.account_id));
+  // Devices are looked up by every row's account, not only the changed
+  // ones: a device's `accountIds` are only the accounts asked for, and a
+  // commit is merged from all of its accounts' rows, as `GET /log` does.
+  // `payloadFor` then leaves out a device whose rows didn't change.
+  const accountIds = new Set(outgoing.rows.map((r) => r.account_id));
   if (outgoing.uncounted !== undefined) {
     accountIds.add(outgoing.uncounted.account);
   }
