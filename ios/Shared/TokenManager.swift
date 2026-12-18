@@ -25,22 +25,24 @@ public struct Tokens: Sendable, Equatable, Codable {
     }
 }
 
+/// Each `summary` is `TokenManager.summary(of:)` of the response body: safe to
+/// log or report, because it never carries a token.
 public enum TokenManagerError: Error, Equatable, CustomStringConvertible {
     case notSignedIn
-    case tokenRequestFailed(status: Int, body: String?)
+    case tokenRequestFailed(status: Int, summary: String?)
     case oauthError(code: String, description: String?)
-    case invalidResponse(body: String?)
+    case invalidResponse(summary: String?)
 
     public var description: String {
         switch self {
         case .notSignedIn:
             return "not signed in"
-        case .tokenRequestFailed(let status, let body):
-            return "token request HTTP \(status): \(body ?? "<no body>")"
+        case .tokenRequestFailed(let status, let summary):
+            return "token request HTTP \(status): \(summary ?? "<no body>")"
         case .oauthError(let code, let description):
             return "GitHub OAuth error: \(code)\(description.map { " — \($0)" } ?? "")"
-        case .invalidResponse(let body):
-            return "invalid response from GitHub: \(body ?? "<no body>")"
+        case .invalidResponse(let summary):
+            return "invalid response from GitHub: \(summary ?? "<no body>")"
         }
     }
 }
@@ -175,7 +177,7 @@ public actor TokenManager {
         guard let refreshToken = response.refresh_token else {
             // GitHub's PKCE exchange always returns a refresh token when
             // "Expire user authorization tokens" is enabled for the App.
-            throw TokenManagerError.invalidResponse(body: nil)
+            throw TokenManagerError.invalidResponse(summary: nil)
         }
         return Tokens(accessToken: response.access_token,
                       refreshToken: refreshToken,
@@ -200,24 +202,21 @@ public actor TokenManager {
         req.httpBody = try JSONEncoder().encode(json)
         await authorizer?(&req)
         #if DEBUG
-        let redacted = json.keys.sorted().map { k -> String in
-            let v = json[k] ?? ""
-            let hidden: Set<String> = ["code", "code_verifier", "refresh_token"]
-            return hidden.contains(k) ? "\(k)=<\(v.count)ch>" : "\(k)=\(v)"
-        }.joined(separator: ",")
-        print("[TokenManager] POST \(url.absoluteString) body={\(redacted)}")
+        print("[TokenManager] POST \(url.absoluteString) body=\(Self.fields(json, showing: Self.loggableRequestKeys))")
         #endif
         let (data, response) = try await session.data(for: req)
+        let http = response as? HTTPURLResponse
         #if DEBUG
-        print("[TokenManager] response body: \(String(data: data, encoding: .utf8) ?? "<binary>")")
+        let status = http.map { "HTTP \($0.statusCode)" } ?? "not HTTP"
+        print("[TokenManager] response \(status): \(Self.summary(of: data) ?? "<no body>")")
         #endif
-        guard let http = response as? HTTPURLResponse else {
-            throw TokenManagerError.invalidResponse(body: String(data: data, encoding: .utf8))
+        guard let http else {
+            throw TokenManagerError.invalidResponse(summary: Self.summary(of: data))
         }
         guard (200..<300).contains(http.statusCode) else {
             throw TokenManagerError.tokenRequestFailed(
                 status: http.statusCode,
-                body: String(data: data, encoding: .utf8)
+                summary: Self.summary(of: data)
             )
         }
         // GitHub returns OAuth errors as 200 + JSON {error, error_description}.
@@ -229,8 +228,52 @@ public actor TokenManager {
         do {
             return try JSONDecoder().decode(TokenResponse.self, from: data)
         } catch {
-            throw TokenManagerError.invalidResponse(body: String(data: data, encoding: .utf8))
+            throw TokenManagerError.invalidResponse(summary: Self.summary(of: data))
         }
+    }
+
+    // MARK: - Token-free logging
+
+    /// The response keys whose values may appear in a log or an error: the
+    /// OAuth error fields, which GitHub sends and the Worker's OAuth routes
+    /// use for their own errors too. Every other value, a token above all,
+    /// shows only its length, so a key added later stays hidden until it is
+    /// listed here. `code` stays hidden: it names the authorization code.
+    static let loggableResponseKeys: Set<String> = ["error", "error_description", "error_uri"]
+
+    /// The request keys whose values the debug log shows. The rest (the
+    /// authorization code, the PKCE verifier, the refresh token) show only
+    /// their length.
+    static let loggableRequestKeys: Set<String> = ["redirect_uri"]
+
+    /// A response body as it may be logged or carried in an error: a JSON
+    /// object as `fields(_:showing:)` with `loggableResponseKeys`; anything
+    /// else shows only its size, since GitHub answers form-encoded
+    /// (`access_token=…&…`) when it doesn't honour `Accept`. Nil for an
+    /// empty body.
+    static func summary(of data: Data) -> String? {
+        guard !data.isEmpty else { return nil }
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return "<\(data.count) bytes, not a JSON object>"
+        }
+        return fields(object, showing: loggableResponseKeys)
+    }
+
+    /// A JSON object's fields, sorted by key: a string or number in full when
+    /// its key is in `shown`, otherwise a string's length and nothing of any
+    /// other value.
+    static func fields(_ object: [String: Any], showing shown: Set<String>) -> String {
+        let fields = object.keys.sorted().map { key -> String in
+            switch object[key] {
+            case let string as String:
+                return shown.contains(key) ? "\(key)=\"\(string)\"" : "\(key)=<\(string.count)ch>"
+            case let number as NSNumber where shown.contains(key):
+                return "\(key)=\(number.stringValue)"
+            default:
+                return "\(key)=<hidden>"
+            }
+        }
+        return "{\(fields.joined(separator: ", "))}"
     }
 
     private func load() throws -> Tokens? {
