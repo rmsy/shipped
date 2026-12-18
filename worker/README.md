@@ -14,10 +14,12 @@ access").
 
 ## Endpoints
 
-Every route but the webhook needs App Check (`X-Firebase-AppCheck`). The
-`/accounts`, `/device` and `/log` routes validate with the contract's schemas
-and answer errors with the contract's error body (`contract/README.md`,
-"Errors").
+Every route but the webhook needs App Check (`X-Firebase-AppCheck`), checked
+by the one middleware in `src/app-check.ts`. The `/accounts`, `/device` and
+`/log` routes validate with the contract's schemas and answer errors with the
+contract's error body (`contract/README.md`, "Errors"; `contractError` in
+`src/errors.ts`), App Check failures included. The `/oauth` routes still answer
+validation and App Check errors in 0.1's shape, `{ "error": "..." }`.
 
 | Method | Path                    | Description                                                                                                                                                                                                                                             |
 | ------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

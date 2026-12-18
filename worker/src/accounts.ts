@@ -13,11 +13,10 @@
  * errors with the contract's error body.
  */
 
-import { Hono, type Context, type MiddlewareHandler } from "hono";
-import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { Hono, type Context } from "hono";
 import type { z } from "zod";
 
-import { verifyAppCheckJwt, FIREBASE_APPCHECK_HEADER } from "./app-check";
+import { requireAppCheckContract, type AppCheckEnv } from "./app-check";
 import {
   LINK_KEYS_HEADER,
   connectRequestSchema,
@@ -25,12 +24,12 @@ import {
   refreshRequestSchema,
   type Account,
   type ConnectResponse,
-  type ErrorBody,
   type ErrorCode,
   type RefreshResponse,
 } from "./contract";
 import { emailHashes } from "./email-hash";
 import type { Env } from "./env";
+import { contractError } from "./errors";
 import {
   fetchAccessibleInstallationIds,
   fetchUser,
@@ -44,62 +43,17 @@ import {
   newLinkKey,
 } from "./link-keys";
 
-interface AccountsEnv {
-  Bindings: Env;
-}
-type Ctx = Context<AccountsEnv>;
+type Ctx = Context<AppCheckEnv>;
 
-// ---------------------------------------------------------------------------
-// Contract errors
-// ---------------------------------------------------------------------------
-
-/** The status each contract error code is sent with (contract/README.md). */
-const ERROR_STATUS: Record<ErrorCode, ContentfulStatusCode> = {
-  invalidRequest: 400,
-  appCheckFailed: 401,
-  badLinkKey: 401,
-  githubTokenInvalid: 401,
-  notFound: 404,
-  needsReconnect: 409,
-  appNotInstalled: 422,
-  rateLimited: 429,
-  internal: 500,
-  githubUnreachable: 502,
-};
-
-/** An error in the contract's body. `message` is for logs, never shown. */
-export function contractError(
-  c: Context,
-  code: ErrorCode,
-  message?: string,
-): Response {
-  const body: ErrorBody = message === undefined ? { code } : { code, message };
-  return c.json(body, ERROR_STATUS[code]);
-}
-
-/**
- * App Check, answered in the contract's error body. The same verification as
- * `requireAppCheck`, which still answers the OAuth routes in their 0.1 shape.
- */
-export const requireAppCheckContract: MiddlewareHandler<AccountsEnv> = async (
-  c,
-  next,
-) => {
-  const token = c.req.header(FIREBASE_APPCHECK_HEADER);
-  if (!token) return contractError(c, "appCheckFailed", "missing");
-  const result = await verifyAppCheckJwt(token, c.env);
-  if (!result.ok) {
-    console.warn(`app_check_invalid: ${result.reason}`);
-    return contractError(c, "appCheckFailed", "invalid");
-  }
-  await next();
-};
+// devices.ts and log.ts still import these from here; #291 moves them to
+// errors.ts and app-check.ts, then this re-export goes.
+export { contractError, requireAppCheckContract };
 
 // ---------------------------------------------------------------------------
 // Routes
 // ---------------------------------------------------------------------------
 
-export const accounts = new Hono<AccountsEnv>();
+export const accounts = new Hono<AppCheckEnv>();
 
 accounts.use("*", requireAppCheckContract);
 
