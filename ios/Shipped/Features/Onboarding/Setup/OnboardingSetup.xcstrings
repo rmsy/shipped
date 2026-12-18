@@ -24,9 +24,6 @@
         }
       }
     },
-    "Allow it to choose the apps that lock." : {
-      "comment" : "Screen Time step, after Apple's prompt was declined: what the user can do."
-    },
     "Allow Screen Time access" : {
       "comment" : "Screen Time step: the button that shows Apple's Screen Time prompt."
     },
@@ -115,6 +112,9 @@
     },
     "Try again" : {
       "comment" : "Screen Time step, after access was declined: shows Apple's prompt again."
+    },
+    "We need it to lock your apps." : {
+      "comment" : "Screen Time step, after Apple's prompt was declined: why access is needed."
     },
     "Which apps should lock?" : {
       "comment" : "Choose apps step's headline."
