@@ -165,6 +165,39 @@
         }
       }
     },
+    "%lld of %lld repos" : {
+      "comment" : "Settings: the What counts row's value, how many of the listed repos count, as '12 of 14 repos'.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$#@repos@"
+          },
+          "substitutions" : {
+            "repos" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg repo"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg repos"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld websites" : {
       "comment" : "Settings: in the Locked apps row's value, the number of websites, as '3 websites'.",
       "localizations" : {
@@ -193,9 +226,6 @@
     },
     "Active" : {
       "comment" : "Settings: the Subscription row's value while subscribed."
-    },
-    "All repos" : {
-      "comment" : "Settings: the What counts row's value when every repo counts."
     },
     "Big moments" : {
       "comment" : "Settings: the Notifications row's value."
@@ -292,9 +322,6 @@
     },
     "Shipped %@" : {
       "comment" : "Settings: at the bottom, the app's name and version, as 'Shipped 1.0'."
-    },
-    "Some repos" : {
-      "comment" : "Settings: the What counts row's value when some repos or orgs are switched off."
     },
     "Subscription" : {
       "comment" : "Settings: the row that opens Subscription."

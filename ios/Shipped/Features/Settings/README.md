@@ -45,10 +45,11 @@ changed on another device shows at once.
   Done (a dimmed button fails the contrast audit), since no picks would
   lock nothing. The picker's own unlabelled elements are exempt from the
   audit (#295).
-- **What counts** shows "All repos" or "Some repos" until the model carries
-  the repo list, which "12 of 14 repos" needs. "Some repos" means some org,
-  account or repo is switched off, even if every repo was switched back on
-  one by one. **Subscription** shows the plan ("Yearly", "Monthly",
+- **What counts** shows how many of the synced repo list's repos count
+  ("12 of 14 repos"), by counting's own rule (`Filters.includes`), so a
+  repo switched back on inside an org that is off counts. It shows no value
+  while the list is empty, before any device has read it from GitHub.
+  **Subscription** shows the plan ("Yearly", "Monthly",
   "Lifetime", from `AppModel.plan`) during a trial or while active, and
   how it stands ("Free trial", "Active") while the plan isn't known.
   Whether it has ended comes from the lock's `SubscriptionLapse`: a failed

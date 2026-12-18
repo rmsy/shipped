@@ -60,7 +60,8 @@ struct SettingsScreen: View {
             row(Text("GitHub accounts", tableName: "Settings", comment: "Settings: the row that opens GitHub accounts."),
                 value: text.accounts(model.accounts.count), to: .accounts, id: "accounts")
             row(Text("What counts", tableName: "Settings", comment: "Settings: the row that opens What counts."),
-                value: text.whatCounts(SettingsSummary.whatCounts(model.settings)), to: .whatCounts, id: "whatCounts")
+                value: SettingsSummary.repos(model.settings, catalog: model.snapshot.repoCatalog).map(text.repos),
+                to: .whatCounts, id: "whatCounts")
             row(Text("Notifications", tableName: "Settings", comment: "Settings: the row that opens Notifications."),
                 value: text.notifications(model.settings.notifications.value), to: .notifications, id: "notifications")
             row(Text("Emergency pass", tableName: "Settings", comment: "Settings: the row that opens Emergency pass."),

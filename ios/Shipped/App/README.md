@@ -28,7 +28,9 @@ lines in `SceneRegistry.swift`.
   day (`todayKind`: counting, day off or lapsed), by the rule that closes a
   day (`DayProgress.kind`) and the lock's reading of the subscription
   (`SubscriptionLapse`); screens read it rather than check the counting days or the subscription
-  themselves. Today adds to the streak only while it is a counting day. The live source,
+  themselves. Today adds to the streak only while it is a counting day.
+  The synced repo list GitHub gave (`snapshot.repoCatalog`, empty until a
+  device reads it) is in the snapshot too, for Settings and What counts. The live source,
   `StoreSource`, reads and writes the shared store (`SharedStore`) and
   reloads the model on its `didChange`, from the app or an extension. A
   save of settings or synced markers merges into what the store holds by
@@ -45,6 +47,7 @@ lines in `SceneRegistry.swift`.
   [Features/Recap/README.md](../Features/Recap/README.md).
 - **Fixtures** (`Shipped/App/Fixtures/`, debug builds only): named data for
   every state a screen draws, all on Thursday, December 17, 2026 at 2:00 PM.
+  Every set-up fixture lists 14 repos, and `twoAccounts` switches two off.
   A ticket that needs another state adds a case to `Fixture`.
 - **Cards on Today**: see
   [Features/Today/README.md](../Features/Today/README.md).
