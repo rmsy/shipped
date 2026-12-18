@@ -43,6 +43,12 @@ enum AuditExemptions {
             reason: "The big count stops growing at its maximum size, on purpose (#87).",
             issue: 210
         ),
+        AuditExemption(
+            scene: "today", type: .contrast, element: #"You pushed them, .*"#,
+            reason: "At the largest size the didn't-count card runs below the fold, under the debug controls, "
+                + "which the audit measures it against. It passes in the cards scene.",
+            issue: 321
+        ),
 
         // Recap
         AuditExemption(

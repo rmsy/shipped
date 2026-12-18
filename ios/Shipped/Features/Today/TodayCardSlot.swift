@@ -30,12 +30,15 @@ struct TodayCardOffer: Identifiable {
 }
 
 /// Where Today's cards come from. Each feature with a card on Today adds one
-/// line here: a function from the model to its offer, or `nil` when it has
-/// nothing to show. The commits-that-didn't-count card and the outage
-/// banner come with #122, the problem cards with #123, the payment card
-/// with #124.
+/// line here: a function from the model and Remote Config to its offer, or
+/// `nil` when it has nothing to show. The problem cards come with #123, the
+/// payment card with #124.
 enum TodayCardSources {
-    @MainActor static let all: [@MainActor (AppModel) -> TodayCardOffer?] = []
+    @MainActor static let all: [@MainActor (AppModel, RemoteFlags) -> TodayCardOffer?] = [
+        UncountedCardRule.offer,
+        OutageBanner.offer,
+        MessageBanner.offer,
+    ]
 }
 
 /// The stacking rule: one card at a time, the most urgent; between equally
@@ -51,9 +54,10 @@ enum TodayCardStack {
 /// nothing.
 struct TodayCardSlot: View {
     @Environment(AppModel.self) private var model
+    @Environment(RemoteFlags.self) private var flags
 
     var body: some View {
-        if let offer = TodayCardStack.top(of: TodayCardSources.all.compactMap { $0(model) }) {
+        if let offer = TodayCardStack.top(of: TodayCardSources.all.compactMap { $0(model, flags) }) {
             offer.card
                 .id(offer.id)
                 .shippedTransition(.rise)

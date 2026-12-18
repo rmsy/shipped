@@ -163,6 +163,8 @@ Each part documents itself in a `README.md` in its own folder.
 - [Recap](Shipped/Features/Recap/README.md): when the recap plays, and the
   pages after the goal.
 - [Today](Shipped/Features/Today/README.md): cards on Today.
+- [Cards](Shipped/Features/Cards/README.md): commits that didn't count, the
+  GitHub outage banner and messages for every user, from Remote Config.
 - [Settings](Shipped/Features/Settings/README.md): its pages, how a change
   is saved, and the warning before one that locks apps again.
 - [Notifications](Shipped/Features/Notifications/README.md): the style,

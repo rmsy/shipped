@@ -1,8 +1,61 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Cards" : {
-      "comment" : "Placeholder for the cards on Today, shown until they are built."
+    "%lld commits didn’t count" : {
+      "comment" : "Today's card when pushed commits were made with an email that isn't on the user's GitHub account: its title.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld commit didn’t count"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld commits didn’t count"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Dismiss" : {
+      "comment" : "A message for every user on Today: hides it for good, on every device."
+    },
+    "Don’t show again" : {
+      "comment" : "Commits didn't count card: turns the card off for good."
+    },
+    "GitHub is having problems" : {
+      "comment" : "Today's banner while GitHub has an outage: its title."
+    },
+    "Learn more" : {
+      "comment" : "A message for every user on Today: its link, when the message doesn't name it."
+    },
+    "New commits may take a while to show up. They’ll count once GitHub is back." : {
+      "comment" : "Today's banner while GitHub has an outage: what it means for commits."
+    },
+    "Not my email" : {
+      "comment" : "Commits didn't count card: hides the card for the email it names, for good."
+    },
+    "Not my emails" : {
+      "comment" : "Commits didn't count card, naming two or three emails: hides it for those emails, for good."
+    },
+    "Open GitHub email settings" : {
+      "comment" : "Commits didn't count card: the link to the page on GitHub where the user adds an email to their account."
+    },
+    "Some commits didn’t count" : {
+      "comment" : "Commits didn't count card's title when it can't say how many: some were made with an email the user already said isn't theirs."
+    },
+    "You pushed them, but they were made with an email that isn’t on your GitHub account: %@. Add it on GitHub and they’ll count." : {
+      "comment" : "Commits didn't count card: why, with the email in bold. The email is filled in."
+    },
+    "You pushed them, but they were made with emails that aren’t on your GitHub account: %@. Add them on GitHub and they’ll count." : {
+      "comment" : "Commits didn't count card: why, with two or three emails in bold, as a list. The list is filled in."
     }
   },
   "version" : "1.0"
