@@ -70,18 +70,18 @@ enum SettingsSummary {
         try JSONEncoder().encode(selection)
     }
 
-    /// Whether every repo counts, or some are switched off. The number of
-    /// repos ("12 of 14") needs the repo list, which the model doesn't
-    /// carry yet.
-    enum WhatCounts: Equatable {
-        case allRepos
-        case someRepos
+    /// How many of the listed repos count, by the rule counting uses
+    /// (`Filters.includes`): a repo's own switch wins over its org's.
+    struct Repos: Equatable {
+        var counting: Int
+        var listed: Int
     }
 
-    static func whatCounts(_ settings: UserSettings) -> WhatCounts {
-        let ownerOff = settings.ownerSwitches.values.contains { $0.value == false }
-        let repoOff = settings.repoSwitches.values.contains { $0.value == false }
-        return ownerOff || repoOff ? .someRepos : .allRepos
+    /// `nil` while the list is empty, as before any device has read it.
+    static func repos(_ settings: UserSettings, catalog: RepoCatalog) -> Repos? {
+        guard !catalog.repos.isEmpty else { return nil }
+        let counting = catalog.repos.count(where: { Filters.includes(repo: $0.fullName, settings: settings) })
+        return Repos(counting: counting, listed: catalog.repos.count)
     }
 
     /// The emergency pass's row value.

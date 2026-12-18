@@ -38,11 +38,15 @@ final class StoreSourceTests: XCTestCase {
         try store.write { transaction in
             try transaction.update(.settings) { $0.goal = Stamped(3, changedAt: self.t0) }
             try transaction.update(.day(day)) { $0.commits = [commit] }
+            try transaction.update(.repoCatalog) {
+                $0.repos = [RepoCatalog.Repo(fullName: "rmsy/shipped", isPrivate: false)]
+            }
         }
 
         let snapshot = try source.load()
         XCTAssertEqual(snapshot.settings.goal.value, 3)
         XCTAssertEqual(snapshot.days.map(\.day), [day])
+        XCTAssertEqual(snapshot.repoCatalog.repos.map(\.fullName), ["rmsy/shipped"])
         XCTAssertEqual(snapshot.device?.deviceID, try store.read(.deviceSetup).deviceID)
         XCTAssertFalse(snapshot.setupFinished)
     }

@@ -63,14 +63,9 @@ struct SettingsText {
              comment: "Settings: the GitHub accounts row's value, the number of linked accounts, as '2 accounts'.")
     }
 
-    func whatCounts(_ value: SettingsSummary.WhatCounts) -> Text {
-        switch value {
-        case .allRepos:
-            return Text("All repos", tableName: "Settings", comment: "Settings: the What counts row's value when every repo counts.")
-        case .someRepos:
-            return Text("Some repos", tableName: "Settings",
-                        comment: "Settings: the What counts row's value when some repos or orgs are switched off.")
-        }
+    func repos(_ repos: SettingsSummary.Repos) -> Text {
+        Text("\(repos.counting) of \(repos.listed) repos", tableName: "Settings",
+             comment: "Settings: the What counts row's value, how many of the listed repos count, as '12 of 14 repos'.")
     }
 
     func notifications(_ choice: NotificationChoice) -> Text {

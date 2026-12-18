@@ -60,6 +60,7 @@ final class StoreSource: AppDataSource {
                 }
             },
             passUses: try store.read(.passUses),
+            repoCatalog: try store.read(.repoCatalog),
             subscription: try store.read(.subscription),
             device: try store.read(.deviceSetup),
             deviceMarkers: try store.read(.deviceMarkers),
