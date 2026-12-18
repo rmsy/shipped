@@ -5,9 +5,7 @@
  * One push per device for everything one webhook brought it: the commits
  * that count for the accounts the device hears, the "commits didn't count"
  * notice when it hears the pusher, and the accounts whose state changed
- * (#92). A device hears only its own accounts: a commit's `accounts` and
- * `coAuthors` are cut to them, as the log does for the keys a device
- * presents.
+ * (#92). A device hears only its own accounts' log rows (`commitsForDevice`).
  */
 
 import {
@@ -20,27 +18,47 @@ import {
   type PushPayload,
   type UncountedNotice,
 } from "./contract";
+import { mergeRows, type CommitLogRow, type LogCommit } from "./log";
+
+/** A commit as a push brought it. */
+export interface PushedCommit {
+  readonly id: string;
+  /** For the push only, never in the log. */
+  readonly message?: string | undefined;
+  /** The accounts whose rows of it the push brought. */
+  readonly accounts: readonly number[];
+}
 
 /**
- * The commits a device hears, with their accounts cut to the device's.
- * A commit none of whose accounts the device hears is left out.
+ * The commits a device hears, each merged from its own accounts' log rows
+ * only, as `GET /log` merges them for the keys a device presents: a
+ * commit's repo, branches, times, weight, accounts and co-authors are what
+ * those rows say. Another account's row of the same commit ID never reaches
+ * the device, whether it is the same commit pushed to a repo the device
+ * doesn't hear or another commit whose ID starts the same. A commit with no
+ * row of the device's accounts is left out.
+ *
+ * In the push's order (`pushed`); a commit the push didn't bring comes
+ * last. A commit has the push's message line only for a device that hears
+ * an account the push brought it for: a row of another of the device's
+ * accounts may be another commit whose ID starts the same.
  */
 export function commitsForDevice(
-  commits: readonly Commit[],
+  rows: readonly CommitLogRow[],
   deviceAccounts: readonly number[],
+  pushed: readonly PushedCommit[],
 ): Commit[] {
   const hears = new Set(deviceAccounts);
-  const out: Commit[] = [];
-  for (const c of commits) {
-    const accounts = c.accounts.filter((id) => hears.has(id));
-    if (accounts.length === 0) continue;
-    out.push({
-      ...c,
-      accounts,
-      coAuthors: c.coAuthors.filter((id) => hears.has(id)),
+  const order = new Map(pushed.map((c, index) => [c.id, { index, c }]));
+  const position = (c: LogCommit) => order.get(c.id)?.index ?? pushed.length;
+  return mergeRows(rows.filter((r) => hears.has(r.account_id)))
+    .sort((a, b) => position(a) - position(b))
+    .map((c) => {
+      const p = order.get(c.id)?.c;
+      return p?.message !== undefined && p.accounts.some((a) => hears.has(a))
+        ? { ...c, message: p.message }
+        : c;
     });
-  }
-  return out;
 }
 
 /**

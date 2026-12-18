@@ -282,8 +282,8 @@ export interface SquashArrival {
 
 /**
  * Writes one push's counted rows and answers every row of those commits as
- * the log now holds them, merged per commit: what the push sends is what a
- * catch-up would read.
+ * the log now holds them, every account's, unmerged: each device is sent
+ * the merge of its own accounts' rows (payload.ts, `commitsForDevice`).
  *
  * `squash` is the push's only commit when it is new on the default branch.
  * If a merged pull request noted it as pending, the pending row becomes a
@@ -297,7 +297,7 @@ export async function writeCounted(
   db: D1Database,
   rows: readonly LogWrite[],
   squash?: SquashArrival,
-): Promise<LogCommit[]> {
+): Promise<CommitLogRow[]> {
   const ids = [
     ...new Set([...rows.map((r) => r.id), ...(squash ? [squash.id] : [])]),
   ];
@@ -332,7 +332,7 @@ export async function writeCounted(
   statements.push(db.prepare(SELECT_ROWS).bind(idsJson));
 
   const results = await db.batch<CommitLogRow>(statements);
-  return mergeRows(results.at(-1)?.results ?? []);
+  return results.at(-1)?.results ?? [];
 }
 
 /**
@@ -371,12 +371,12 @@ export interface MergedPullRequest {
  * Credits a merged pull request's squash, in either order of arrival:
  *
  * - **Before its push** (the usual order): the pull request is noted as a
- *   pending row, for `writeCounted` to complete. Answers null.
+ *   pending row, for `writeCounted` to complete. Answers no rows.
  * - **After its push**: if that push brought the merge commit alone, every
  *   row of the commit takes the pull request's commit count as its weight,
- *   the author gets a row too, and the merged commit is answered, to send
- *   again. Otherwise (a merge commit or a rebase, or a push that counted
- *   for no one) answers null.
+ *   the author gets a row too, and the commit's rows are answered, as
+ *   `writeCounted` answers them, to send again. Otherwise (a merge commit
+ *   or a rebase, or a push that counted for no one) answers none.
  *
  * "Alone" is read from the log, which keeps no record of a push itself: the
  * commit arrived first on the default branch, and no other commit in the
@@ -387,7 +387,7 @@ export interface MergedPullRequest {
 export async function notePullRequest(
   db: D1Database,
   pr: MergedPullRequest,
-): Promise<LogCommit | null> {
+): Promise<CommitLogRow[]> {
   const [, found] = await db.batch<CommitLogRow>([
     db
       .prepare(
@@ -403,7 +403,7 @@ export async function notePullRequest(
   ]);
   const rows = found?.results ?? [];
   const [commit] = mergeRows(rows);
-  if (commit === undefined) return null;
+  if (commit === undefined) return [];
 
   const landed = commit.landedAt;
   if (
@@ -411,7 +411,7 @@ export async function notePullRequest(
     commit.receivedAt !== landed ||
     commit.branch !== commit.defaultBranch
   ) {
-    return null;
+    return [];
   }
   const sameArrival = await db
     .prepare(
@@ -422,7 +422,7 @@ export async function notePullRequest(
     )
     .bind(pr.id, commit.repo, landed)
     .first();
-  if (sameArrival !== null) return null;
+  if (sameArrival !== null) return [];
 
   const raise = (account: number, coAuthor: boolean): LogWrite => ({
     account,
@@ -440,8 +440,7 @@ export async function notePullRequest(
   if (!rows.some((r) => r.account_id === pr.author)) {
     writes.push(raise(pr.author, false));
   }
-  const [raised] = await writeCounted(db, writes);
-  return raised ?? null;
+  return writeCounted(db, writes);
 }
 
 /**

@@ -10,6 +10,7 @@ import {
   type Commit,
 } from "../src/contract";
 import { buildSilentPushPayload } from "../src/apns";
+import { mergeRows, type CommitLogRow } from "../src/log";
 import { buildPushPayload, commitsForDevice } from "../src/payload";
 
 const T = 1_797_446_912;
@@ -31,24 +32,199 @@ function commit(n: number, over: Partial<Commit> = {}): Commit {
   };
 }
 
+/** A log row of commit `n` for `account`, as `writeCounted` answers it. */
+function row(
+  n: number,
+  account: number,
+  over: Partial<CommitLogRow> = {},
+): CommitLogRow {
+  return {
+    account_id: account,
+    commit_id: n.toString(16).padStart(12, "0"),
+    repo: "octo-shipper/hello-world",
+    branch: "main",
+    default_branch: "main",
+    received_at: T,
+    landed_at: T,
+    weight: 1,
+    squash: 0,
+    co_author: 0,
+    ...over,
+  };
+}
+
+const OCTO = 5550001;
+const MONA = 5550002;
+const OCTO_WORK = 5550003;
+
 describe("commitsForDevice", () => {
-  it("cuts accounts and co-authors to the device's, and drops commits it doesn't hear", () => {
-    const commits = [
-      commit(1, { accounts: [1, 2, 3], coAuthors: [2, 3] }),
-      commit(2, { accounts: [3], coAuthors: [] }),
-    ];
-    expect(commitsForDevice(commits, [1, 2])).toEqual([
-      { ...commits[0], accounts: [1, 2], coAuthors: [2] },
+  // One commit ID in two accounts' rows, from different repos, ordered by
+  // received_at as the log answers them. Octo's row is the earlier one.
+  const private1 = row(1, OCTO, {
+    repo: "octo-shipper/private-plans",
+    branch: "secret-launch",
+    received_at: T,
+    landed_at: null,
+  });
+
+  it("merges only the device's accounts' rows: the same commit pushed to another account's repo", () => {
+    // Mona co-authored it and pushed it to her fork a minute later.
+    const fork = row(1, MONA, {
+      repo: "mona-pair/hello-fork",
+      branch: "main",
+      received_at: T + 60,
+      landed_at: T + 60,
+      co_author: 1,
+    });
+    const rows = [private1, fork];
+
+    expect(commitsForDevice(rows, [MONA], [])).toEqual([
+      {
+        id: "000000000001",
+        repo: "mona-pair/hello-fork",
+        branch: "main",
+        defaultBranch: "main",
+        receivedAt: T + 60,
+        landedAt: T + 60,
+        weight: 1,
+        squash: false,
+        accounts: [MONA],
+        coAuthors: [MONA],
+      },
     ]);
+    expect(commitsForDevice(rows, [OCTO], [])).toEqual([
+      {
+        id: "000000000001",
+        repo: "octo-shipper/private-plans",
+        branch: "secret-launch",
+        defaultBranch: "main",
+        receivedAt: T,
+        weight: 1,
+        squash: false,
+        accounts: [OCTO],
+        coAuthors: [],
+      },
+    ]);
+  });
+
+  it("merges only the device's accounts' rows: another commit whose ID starts the same", () => {
+    // Mona's own commit, in her own repo, sharing the 12-character ID of
+    // Octo's: none of Octo's repo, branch, times, weight or squash reaches
+    // her device, and none of hers reaches his.
+    const squashed = { ...private1, weight: 5, squash: 1 };
+    const collision = row(1, MONA, {
+      repo: "mona-pair/lookalike",
+      branch: "trap",
+      received_at: T + 3600,
+      landed_at: null,
+    });
+    const rows = [squashed, collision];
+
+    const pushed = [
+      { id: "000000000001", message: "Mona's commit", accounts: [MONA] },
+    ];
+    const [toMona] = commitsForDevice(rows, [MONA], pushed);
+    expect(toMona).toEqual({
+      id: "000000000001",
+      repo: "mona-pair/lookalike",
+      branch: "trap",
+      defaultBranch: "main",
+      receivedAt: T + 3600,
+      weight: 1,
+      squash: false,
+      accounts: [MONA],
+      coAuthors: [],
+      message: "Mona's commit",
+    });
+    expect(JSON.stringify(toMona)).not.toMatch(/octo|secret/);
+
+    // Nor her message line, on his own commit.
+    const [toOcto] = commitsForDevice(rows, [OCTO], pushed);
+    expect(toOcto).not.toHaveProperty("message");
+    expect(toOcto).toMatchObject({
+      repo: "octo-shipper/private-plans",
+      branch: "secret-launch",
+      receivedAt: T,
+      weight: 5,
+      squash: true,
+      accounts: [OCTO],
+    });
+  });
+
+  it("merges every row of a device that hears both accounts, as the log does", () => {
+    const fork = row(1, MONA, {
+      repo: "mona-pair/hello-fork",
+      received_at: T + 60,
+      landed_at: T + 60,
+    });
+    const rows = [private1, fork];
+    expect(commitsForDevice(rows, [OCTO, MONA], [])).toEqual(mergeRows(rows));
+  });
+
+  it("drops commits with no row of the device's accounts", () => {
+    const rows = [row(1, OCTO), row(2, MONA)];
+    expect(commitsForDevice(rows, [OCTO], []).map((c) => c.id)).toEqual([
+      "000000000001",
+    ]);
+    expect(commitsForDevice(rows, [OCTO_WORK], [])).toEqual([]);
   });
 
   it("sends a commit seen under two of one user's accounts once", () => {
     const out = commitsForDevice(
-      [commit(1, { accounts: [1, 2], coAuthors: [2] })],
-      [1, 2],
+      [row(1, OCTO), row(1, OCTO_WORK, { co_author: 1 })],
+      [OCTO, OCTO_WORK],
+      [],
     );
     expect(out).toHaveLength(1);
-    expect(out[0]).toMatchObject({ accounts: [1, 2], coAuthors: [2] });
+    expect(out[0]).toMatchObject({
+      accounts: [OCTO, OCTO_WORK],
+      coAuthors: [OCTO_WORK],
+    });
+  });
+
+  it("puts commits in the push's order with their message lines, and one the push didn't bring last", () => {
+    // In the log's order: received_at, then commit ID.
+    const rows = [row(1, OCTO), row(2, OCTO), row(3, OCTO)];
+    const out = commitsForDevice(
+      rows,
+      [OCTO],
+      [
+        { id: "000000000003", message: "Third", accounts: [OCTO] },
+        { id: "000000000001", accounts: [OCTO] },
+      ],
+    );
+    expect(out.map((c) => [c.id, c.message])).toEqual([
+      ["000000000003", "Third"],
+      ["000000000001", undefined],
+      ["000000000002", undefined],
+    ]);
+    expect(out[1]).not.toHaveProperty("message");
+  });
+
+  it("builds the same payload, byte for byte, when the device's accounts hold the only rows", () => {
+    // A push of two commits for Octo and his work account, the second
+    // first logged earlier from a branch, and a squash it completed.
+    const rows = [
+      row(2, OCTO, { branch: "feature", received_at: T - 600 }),
+      row(1, OCTO, { received_at: T }),
+      row(1, OCTO_WORK, { received_at: T, co_author: 1 }),
+      row(2, OCTO_WORK, { received_at: T, co_author: 1 }),
+      row(9, OCTO, { received_at: T, weight: 5, squash: 1 }),
+    ];
+    const pushed = [
+      { id: "000000000001", message: "Ship it", accounts: [OCTO, OCTO_WORK] },
+      { id: "000000000002", message: "Land it", accounts: [OCTO, OCTO_WORK] },
+    ];
+    const payload = buildPushPayload(
+      commitsForDevice(rows, [OCTO, OCTO_WORK], pushed),
+    );
+    expect(JSON.stringify(payload)).toBe(
+      `{"v":1,"commits":[` +
+        `{"id":"000000000001","repo":"octo-shipper/hello-world","branch":"main","defaultBranch":"main","receivedAt":${T},"landedAt":${T},"weight":1,"squash":false,"accounts":[${OCTO},${OCTO_WORK}],"coAuthors":[${OCTO_WORK}],"message":"Ship it"},` +
+        `{"id":"000000000002","repo":"octo-shipper/hello-world","branch":"feature","defaultBranch":"main","receivedAt":${T - 600},"landedAt":${T},"weight":1,"squash":false,"accounts":[${OCTO},${OCTO_WORK}],"coAuthors":[${OCTO_WORK}],"message":"Land it"},` +
+        `{"id":"000000000009","repo":"octo-shipper/hello-world","branch":"main","defaultBranch":"main","receivedAt":${T},"landedAt":${T},"weight":5,"squash":true,"accounts":[${OCTO}],"coAuthors":[]}` +
+        `],"more":false}`,
+    );
   });
 });
 

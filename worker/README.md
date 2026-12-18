@@ -180,14 +180,21 @@ disagrees with it.
   always keeps weight 1, in either order: the push can't tell squashes from
   merge commits or rebases, whose pull request weight would count twice.
 - **The push**: one silent push per device, holding every commit of the
-  delivery whose accounts include one the device hears, with `accounts` and
-  `coAuthors` cut to the device's own, and the notice if it hears the pusher.
+  delivery whose accounts include one the device hears, and the notice if it
+  hears the pusher. Each commit is merged from the log rows of the device's
+  own accounts only, as `GET /log` merges them, so its repo, branches, times,
+  weight, `accounts` and `coAuthors` are what those rows say. Another
+  account's row of the same commit ID can name a repo the device doesn't
+  hear: the same commit pushed elsewhere, or another commit whose SHA starts
+  the same (#392).
   Commits are added in the push's order until the next would take the payload
   over the contract's 3,584 bytes or 20 commits; then `more` tells the device
   to catch up from the log. A push that tells devices of changed accounts (see
   "Lost access") is measured the same way, accounts first; one left out also
   sets `more`, and the log's answer carries each account's state. The first line of each message (at most 100 bytes)
-  is passed through and never written to the database or to logs.
+  is passed through and never written to the database or to logs. It goes
+  only to devices that hear an account the push brought the commit for (the
+  accounts it counted for, and a squash merge's pull request author).
 - **Order of work**: the log is written before the webhook answers, so a
   failure is a 500 that GitHub shows on the delivery and can redeliver. The
   pushes go out after the answer (`waitUntil`). A redelivery is harmless: the

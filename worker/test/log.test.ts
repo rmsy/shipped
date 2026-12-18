@@ -11,7 +11,13 @@ import {
 import type { Env } from "../src/env";
 import { unixNow } from "../src/errors";
 import { newLinkKey } from "../src/link-keys";
-import { LOG_OVERLAP_SECONDS, mergeRows, readLog } from "../src/log";
+import {
+  LOG_OVERLAP_SECONDS,
+  mergeRows,
+  readLog,
+  writeCounted,
+  type LogWrite,
+} from "../src/log";
 import {
   appCheckJwksHandler,
   envWithFakeLimiters,
@@ -386,5 +392,58 @@ describe("mergeRows", () => {
   it("leaves landedAt out until a row has one", () => {
     const [only] = mergeRows([{ ...base, account_id: 1 }]);
     expect(only).not.toHaveProperty("landedAt");
+  });
+});
+
+describe("writeCounted", () => {
+  const write = (over: Partial<LogWrite> & { account: number }): LogWrite => ({
+    id: "abcdefabcdef",
+    repo: "rmsy/shipped",
+    branch: "main",
+    defaultBranch: "main",
+    receivedAt: 100,
+    weight: 1,
+    squash: false,
+    coAuthor: false,
+    ...over,
+  });
+
+  it("answers every account's rows of the commit, unmerged, each with its own repo and branch", async () => {
+    await seedAccount(ALICE);
+    await seedAccount(BOB);
+    // Alice's earlier row of the ID, from her private repo.
+    await seedLog({
+      account: ALICE,
+      id: "abcdefabcdef",
+      repo: "alice/private-plans",
+      branch: "secret-launch",
+      receivedAt: 100,
+    });
+
+    // Bob's push of the same ID, in his own repo.
+    const rows = await writeCounted(env.DB, [
+      write({
+        account: BOB,
+        repo: "bob/lookalike",
+        branch: "trap",
+        receivedAt: 200,
+        landedAt: 200,
+      }),
+    ]);
+
+    expect(
+      rows.map((r) => [r.account_id, r.repo, r.branch, r.received_at]),
+    ).toEqual([
+      [ALICE, "alice/private-plans", "secret-launch", 100],
+      [BOB, "bob/lookalike", "trap", 200],
+    ]);
+    // Read as Bob's device reads the log, his row alone.
+    expect(await readLog(env.DB, { accountIds: [BOB], now: 300 })).toEqual(
+      mergeRows(rows.filter((r) => r.account_id === BOB)),
+    );
+  });
+
+  it("answers nothing for nothing to write", async () => {
+    expect(await writeCounted(env.DB, [])).toEqual([]);
   });
 });
