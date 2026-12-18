@@ -97,9 +97,8 @@ enum OnboardingSurface: Hashable, Sendable {
         }
     }
 
-    /// The appearance the window asks for while the step shows, so the
-    /// status bar reads on it: light on the orange, which draws it dark;
-    /// the system's own on the screen's background.
+    /// What the status bar sits on: light for the orange, so its type is
+    /// dark in dark mode too; the system's own on the screen's background.
     var statusBarScheme: ColorScheme? {
         switch self {
         case .brand: return .light
