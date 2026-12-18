@@ -16,11 +16,11 @@ final class ShareFactsTests: XCTestCase {
         fixture.snapshot(now: Fixture.now(in: timeZone), timeZone: timeZone).days
     }
 
-    private func facts(_ fixture: Fixture, subject: ShareSubject = .streak, counted: Int, streak: Int = 10,
-                       firstWeekday: Weekday = .monday,
+    private func facts(_ fixture: Fixture, subject: ShareSubject = .streak, counted: Int,
+                       todayKind: DayKind = .counting, streak: Int = 10, firstWeekday: Weekday = .monday,
                        adjust: (inout AppSnapshot) -> Void = { _ in }) -> ShareFacts {
-        ShareFacts.fixture(fixture, subject: subject, counted: counted, streak: streak,
-                               firstWeekday: firstWeekday, timeZone: timeZone, adjust: adjust)
+        ShareFacts.fixture(fixture, subject: subject, counted: counted, todayKind: todayKind, streak: streak,
+                           firstWeekday: firstWeekday, timeZone: timeZone, adjust: adjust)
     }
 
     func testAMetDayHasAllThreeCards() throws {
@@ -39,7 +39,7 @@ final class ShareFactsTests: XCTestCase {
     func testTheYearGridEndsWithThisWeek() throws {
         // The fixtures' today is a Thursday; yesterday shipped 6 of 5.
         let fromMonday = try XCTUnwrap(facts(.goalMet, counted: 5, firstWeekday: .monday).year).cells
-        XCTAssertEqual(fromMonday[thursday], ShareFacts.Year.Cell(level: .met, isGoalMet: true, kind: nil))
+        XCTAssertEqual(fromMonday[thursday], ShareFacts.Year.Cell(level: .met, isGoalMet: true, kind: .counting))
         XCTAssertEqual(fromMonday[thursday - 1], ShareFacts.Year.Cell(level: .met, isGoalMet: true, kind: .counting))
         XCTAssertEqual(Array(fromMonday[(thursday + 1)...]), Array(repeating: .empty, count: 3))
 
@@ -50,7 +50,15 @@ final class ShareFactsTests: XCTestCase {
 
     func testTodayShortOfTheGoalHasNoGoalMark() throws {
         let cells = try XCTUnwrap(facts(.goalMet, counted: 3).year).cells
-        XCTAssertEqual(cells[thursday], ShareFacts.Year.Cell(level: .partial, isGoalMet: false, kind: nil))
+        XCTAssertEqual(cells[thursday], ShareFacts.Year.Cell(level: .partial, isGoalMet: false, kind: .counting))
+    }
+
+    func testADayOffOrLapsedTodayGetsItsMarkAndNeverMeetsTheGoal() throws {
+        // Today has the goal's worth of commits, but isn't held to it.
+        for kind in [DayKind.dayOff, .lapsed] {
+            let cells = try XCTUnwrap(facts(.goalMet, counted: 5, todayKind: kind).year).cells
+            XCTAssertEqual(cells[thursday], ShareFacts.Year.Cell(level: .met, isGoalMet: false, kind: kind), "\(kind)")
+        }
     }
 
     func testADayOffOrLapsedDayKeepsItsShadeButNeverMeetsTheGoal() throws {
@@ -180,11 +188,12 @@ final class ShareFactsTests: XCTestCase {
 }
 
 extension ShareFacts {
-    /// The facts for a fixture on its Thursday, with today's count and the
-    /// streak given, against a goal of 5. `adjust` changes the fixture's
+    /// The facts for a fixture on its Thursday, with today's count, kind and
+    /// the streak given, against a goal of 5. `adjust` changes the fixture's
     /// records or settings first.
-    static func fixture(_ fixture: Fixture, subject: ShareSubject = .streak, counted: Int, streak: Int = 10,
-                        firstWeekday: Weekday = .monday, timeZone: TimeZone,
+    static func fixture(_ fixture: Fixture, subject: ShareSubject = .streak, counted: Int,
+                        todayKind: DayKind = .counting, streak: Int = 10, firstWeekday: Weekday = .monday,
+                        timeZone: TimeZone,
                         adjust: (inout AppSnapshot) -> Void = { _ in }) -> ShareFacts {
         let calendar = FixtureCalendar(timeZone: timeZone)
         var snapshot = fixture.snapshot(now: Fixture.now(in: timeZone), timeZone: timeZone)
@@ -193,6 +202,7 @@ extension ShareFacts {
             subject: subject,
             days: snapshot.days,
             today: Stats.Today(day: calendar.day(daysBeforeToday: 0), counted: counted, goal: 5),
+            todayKind: todayKind,
             streak: streak,
             firstWeekday: firstWeekday,
             settings: snapshot.settings,

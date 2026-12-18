@@ -28,8 +28,8 @@ struct ShareFacts: Equatable, Sendable {
             /// Whether the day was held to its goal and met it: never a day
             /// off or a lapsed day, whatever its shade.
             var isGoalMet: Bool
-            /// How a past day ended, for its mark; `nil` for today and for a
-            /// day with no record.
+            /// How a past day ended, or what kind of day today is, for its
+            /// mark; `nil` for a day with no record.
             var kind: DayKind?
 
             static let empty = Cell(level: .empty, isGoalMet: false, kind: nil)
@@ -87,14 +87,17 @@ extension ShareFacts {
     ///
     /// - Parameters:
     ///   - today: The day it is and its progress so far.
+    ///   - todayKind: What kind of day today is, as `AppModel.todayKind`
+    ///     has it: a day off or a lapsed today never meets its goal.
     ///   - streak: The current streak, as `AppModel` has it.
     ///   - firstWeekday: The locale's first day of the week, where each
     ///     column of the year grid starts.
     ///   - settings: The settings in effect now, which decide which of the
     ///     day's commits counted and so which repos the day card names.
     ///   - timeZone: The time zone the day is in.
-    static func make(subject: ShareSubject, days: [DayRecord], today: Stats.Today, streak: Int,
-                     firstWeekday: Weekday, settings: UserSettings, timeZone: TimeZone) -> ShareFacts {
+    static func make(subject: ShareSubject, days: [DayRecord], today: Stats.Today, todayKind: DayKind,
+                     streak: Int, firstWeekday: Weekday, settings: UserSettings,
+                     timeZone: TimeZone) -> ShareFacts {
         var dayKey = today.day
         var yearNumber = today.day.year
         switch subject {
@@ -105,7 +108,7 @@ extension ShareFacts {
         return ShareFacts(
             streak: max(streak, 0),
             day: day(dayKey, days: days, today: today, settings: settings, timeZone: timeZone),
-            year: year(yearNumber, days: days, today: today, firstWeekday: firstWeekday)
+            year: year(yearNumber, days: days, today: today, todayKind: todayKind, firstWeekday: firstWeekday)
         )
     }
 
@@ -128,7 +131,8 @@ extension ShareFacts {
 
     /// The year's total, and its last 26 weeks as a grid: from the start of
     /// the week 25 weeks before the one with the year's last day so far.
-    private static func year(_ year: Int, days: [DayRecord], today: Stats.Today, firstWeekday: Weekday) -> Year? {
+    private static func year(_ year: Int, days: [DayRecord], today: Stats.Today, todayKind: DayKind,
+                             firstWeekday: Weekday) -> Year? {
         guard let first = DayKey(year: year, month: 1, day: 1),
               let december31 = DayKey(year: year, month: 12, day: 31) else { return nil }
         let last = min(december31, today.day)
@@ -138,7 +142,9 @@ extension ShareFacts {
               let gridEnd = weekStart.adding(days: 6) else { return nil }
 
         // One pass over the grid and the rest of the year before it.
-        let grid = Stats.grid(days: days, from: min(first, gridStart), through: gridEnd, today: today)
+        var grid = Stats.grid(days: days, from: min(first, gridStart), through: gridEnd, today: today)
+        // `Stats.grid` gives today no kind: it is the one AppModel has.
+        if let index = grid.lastIndex(where: { $0.day == today.day }) { grid[index].kind = todayKind }
         let thisYear = grid.filter { $0.day >= first && $0.day <= last }
         let total = thisYear.reduce(0) { $0 + ($1.count ?? 0) }
         guard total > 0 else { return nil }
@@ -150,15 +156,15 @@ extension ShareFacts {
 }
 
 extension ShareFacts.Year.Cell {
-    /// The cell for a day of `Stats.grid`. Today has no kind there yet, so
-    /// it is read as a counting day until #238.
+    /// The cell for a day of `Stats.grid`.
     init(_ day: Stats.GridDay) {
         self.init(level: day.level, isGoalMet: Self.isGoalMet(day), kind: day.kind)
     }
 
-    /// Whether a day that counted met its goal, as `DayClose.met` says.
+    /// Whether a day that counted met its goal, as `DayClose.met` says. A
+    /// day with no kind is never met.
     private static func isGoalMet(_ day: Stats.GridDay) -> Bool {
-        guard (day.kind ?? .counting) == .counting, let count = day.count, let goal = day.goal else { return false }
+        guard day.kind == .counting, let count = day.count, let goal = day.goal else { return false }
         return count >= goal
     }
 }
