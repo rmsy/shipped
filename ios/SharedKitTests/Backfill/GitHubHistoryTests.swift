@@ -53,6 +53,12 @@ final class GitHubHistoryTests: XCTestCase {
                        .rateLimited(until: now.addingTimeInterval(60)))
     }
 
+    func testASecondaryLimitWithNoTimeWaitsAMinute() throws {
+        let body = Data(#"{"message":"You have exceeded a secondary rate limit."}"#.utf8)
+        XCTAssertEqual(GitHubHistory.failure(try response(403), body: body, now: now),
+                       .rateLimited(until: now.addingTimeInterval(60)))
+    }
+
     func testAnyOtherRefusalIsRefused() throws {
         XCTAssertEqual(GitHubHistory.failure(try response(403, ["X-RateLimit-Remaining": "12"]), now: now),
                        .refused(status: 403))
@@ -143,6 +149,44 @@ final class GitHubHistoryTests: XCTestCase {
         let history = GitHubHistory(budget: RequestBudget(5), now: { [now] in now }) { _ in throw URLError(.notConnectedToInternet) }
         do {
             _ = try await history.installations(token: "t")
+            XCTFail("expected unreachable")
+        } catch {
+            XCTAssertEqual(error as? GitHubHistory.Failure, .unreachable)
+        }
+    }
+}
+
+/// Getting an account's token for a run.
+final class GitHubAccessTests: XCTestCase {
+    private func access(_ token: @escaping @Sendable (GitHubUserID) async throws -> String) -> GitHubAccess {
+        GitHubAccess(heldAccounts: { [Counting.isaac] }, accessToken: token, now: { Date() },
+                     transport: { _ in throw URLError(.notConnectedToInternet) })
+    }
+
+    func testARefusedRenewalIsAskedOnceMore() async throws {
+        // Another renewal may have just replaced the token.
+        let asks = Calls<GitHubUserID>()
+        let token = try await access { account in
+            asks.record(account)
+            if asks.requests.count == 1 { throw TokenManagerError.oauthError(code: "bad_refresh_token", description: nil) }
+            return "ghu_new"
+        }.token(for: Counting.isaac)
+        XCTAssertEqual(token, "ghu_new")
+        XCTAssertEqual(asks.requests.count, 2)
+    }
+
+    func testATokenRefusedTwiceHasStopped() async {
+        do {
+            _ = try await access(expiredToken).token(for: Counting.isaac)
+            XCTFail("expected tokenStopped")
+        } catch {
+            XCTAssertEqual(error as? GitHubHistory.Failure, .tokenStopped)
+        }
+    }
+
+    func testNoAnswerWhileRenewingIsUnreachable() async {
+        do {
+            _ = try await access { _ in throw TokenManagerError.invalidResponse(summary: nil) }.token(for: Counting.isaac)
             XCTFail("expected unreachable")
         } catch {
             XCTAssertEqual(error as? GitHubHistory.Failure, .unreachable)

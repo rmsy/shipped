@@ -18,7 +18,7 @@ public enum Baseline {
     public static let timeLimit: TimeInterval = 5
     /// The most recently pushed repos it reads, at most.
     static let maxRepos = 30
-    /// The most requests one read makes.
+    /// The most requests one read makes for each account.
     static let maxRequests = 60
     /// How many repos it reads at once.
     static let parallel = 6
@@ -69,17 +69,24 @@ public enum Baseline {
     /// Each commit found, by SHA, with when it was committed.
     static func commitTimes(_ accounts: [LinkedAccount], access: GitHubAccess, since: Date,
                             until: Date) async throws -> [String: Date] {
-        let history = access.history(requests: maxRequests)
         var times: [String: Date] = [:]
         for account in accounts {
+            let history = access.history(requests: maxRequests)
             let token = try await access.token(for: account.id)
             let repos = try await history.reachable(token: token).repos
                 .filter { ($0.pushedAt ?? .distantFuture) >= since }
                 .sorted { ($0.pushedAt ?? .distantFuture) > ($1.pushedAt ?? .distantFuture) }
                 .prefix(maxRepos)
+            // A repo GitHub won't list (an empty one answers 409), or one past
+            // the request budget, counts nothing; the rest still count.
             let read: @Sendable (GitHubHistory.Repo) async throws -> [GitHubHistory.Commit] = { repo in
-                try await history.commits(in: repo.fullName, author: account.login, since: since, until: until,
-                                          token: token)
+                do {
+                    return try await history.commits(in: repo.fullName, author: account.login, since: since,
+                                                     until: until, token: token)
+                } catch GitHubHistory.Failure.refused, GitHubHistory.Failure.unreadable,
+                        GitHubHistory.Failure.outOfRequests {
+                    return []
+                }
             }
             // At most `parallel` at once, the next starting as each ends.
             try await withThrowingTaskGroup(of: [GitHubHistory.Commit].self) { group in

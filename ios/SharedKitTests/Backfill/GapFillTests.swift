@@ -220,6 +220,32 @@ final class GapFillTests: IngestTestCase {
         XCTAssertTrue(state.gaps.isEmpty)
     }
 
+    func testOneAccountsStoppedTokenLeavesTheOthersRead() async throws {
+        try store.update(.settings) { $0.accounts.append(try Counting.account(Counting.work)) }
+        github.installations([(1, "rmsy", false)])
+        let outcome = try await run(held: [Counting.isaac, Counting.work]) { account in
+            if account == Counting.work { throw TokenManagerError.notSignedIn }
+            return "ghu_token"
+        }
+
+        XCTAssertEqual(outcome, .added)
+        XCTAssertEqual(try ids("2026-12-03"), [try Counting.id(1)])
+        // Kept for the account that wasn't read, with Isaac's repos done.
+        XCTAssertEqual(state.gaps.count, 1)
+        XCTAssertEqual(state.gaps.first?.done, ["\(Counting.isaac)/rmsy/shipped"])
+    }
+
+    func testADayFromANewerAppIsSkipped() async throws {
+        let newer = fileURL(.day(try Counting.day("2026-12-10")))
+        try FileManager.default.createDirectory(at: newer.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(#"{"format":99,"value":{}}"#.utf8).write(to: newer)
+
+        let outcome = try await run()
+
+        XCTAssertEqual(outcome, .added)
+        XCTAssertEqual(try ids("2026-12-03"), [try Counting.id(1)])
+    }
+
     // MARK: Message lines
 
     func testTheFirstLineIsKeptWithinTheContractsLimit() {
