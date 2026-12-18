@@ -46,7 +46,7 @@ enum SceneRegistry {
             SecondDeviceFlow().iCloudStatus(.differentAccount)
         },
         SceneEntry("iCloudWait", ticket: 106, fixtures: [.notSetUp], inNavigationStack: false) {
-            ICloudWaitScene(answer: .dataAfter(.seconds(2)))
+            ICloudWaitScene(answer: .dataAfter(.seconds(3)))
         },
         SceneEntry("iCloudWaitNothing", ticket: 106, fixtures: [.notSetUp], inNavigationStack: false) {
             ICloudWaitScene(answer: .never)
