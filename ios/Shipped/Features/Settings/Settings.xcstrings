@@ -293,6 +293,9 @@
     "Subscription" : {
       "comment" : "Settings: the row that opens Subscription."
     },
+    "Sync again" : {
+      "comment" : "Settings: under the iCloud paused note, the button that turns iCloud sync back on."
+    },
     "Turn on iCloud" : {
       "comment" : "Settings: under the iCloud off note, the button that opens iOS Settings."
     },
@@ -322,6 +325,12 @@
     },
     "iCloud is off, so your settings and history stay on this iPhone and won’t reach your other devices." : {
       "comment" : "Settings: the note when iCloud is off, on an iPhone."
+    },
+    "iCloud sync is paused, so your settings and history stay on this iPad and won’t reach your other devices." : {
+      "comment" : "Settings: the note after the user deleted Shipped's data from iCloud, on an iPad."
+    },
+    "iCloud sync is paused, so your settings and history stay on this iPhone and won’t reach your other devices." : {
+      "comment" : "Settings: the note after the user deleted Shipped's data from iCloud, on an iPhone."
     }
   },
   "version" : "1.0"
