@@ -60,7 +60,7 @@ final class StoreSource: AppDataSource {
                 }
             },
             passUses: try store.read(.passUses),
-            repoCatalog: try store.read(.repoCatalog),
+            repoCatalog: try readRepoCatalog(store),
             subscription: try store.read(.subscription),
             device: try store.read(.deviceSetup),
             deviceMarkers: try store.read(.deviceMarkers),
@@ -69,6 +69,17 @@ final class StoreSource: AppDataSource {
         )
         loadedDevice = snapshot.device
         return snapshot
+    }
+
+    /// The repo list, or an empty one while it is from a newer version of
+    /// the app: it only fills in values on screens, so it doesn't fail the
+    /// load.
+    private func readRepoCatalog(_ store: SharedStore) throws -> RepoCatalog {
+        do {
+            return try store.read(.repoCatalog)
+        } catch SharedStoreError.newerFormat {
+            return RepoCatalog()
+        }
     }
 
     /// Each change is written under the store's lock, so a screen's copy,

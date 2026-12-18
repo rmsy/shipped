@@ -174,6 +174,17 @@ final class StoreSourceTests: XCTestCase {
         XCTAssertEqual(snapshot.days.map(\.day), [today])
     }
 
+    func testARepoListFromANewerVersionLoadsAsEmpty() throws {
+        let (source, store) = try makeSource()
+        try store.update(.settings) { $0.goal = Stamped(2, changedAt: self.t0) }
+        let newer = directory.appendingPathComponent("synced/repo-catalog.json")
+        try Data(#"{"format":99,"value":{}}"#.utf8).write(to: newer)
+
+        let snapshot = try source.load()
+        XCTAssertEqual(snapshot.settings.goal.value, 2)
+        XCTAssertEqual(snapshot.repoCatalog, RepoCatalog())
+    }
+
     func testTellsTheWorkerAfterASettingsChangeOnly() async throws {
         let store = try SharedStore.open(directory: directory)
         let reported = expectation(description: "reported the state")
