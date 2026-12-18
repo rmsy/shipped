@@ -211,10 +211,16 @@ final class LargestTextLayoutTests: XCTestCase {
     }
 
     func testArrowButtonLabelsKeepEachWordWhole() {
-        // At the largest size "notifications" is wider than the whole
-        // button, so the label has to shrink to keep it whole.
-        XCTAssertGreaterThan(singleLineWidth("notifications", .button), narrowWidth - 2 * Spacing.screen,
-                             "fixture should be wider than the button")
+        // At the largest size "notifications" is wider than the text's
+        // space in the button (the button's inside less the arrow), so the
+        // label has to shrink to keep it whole.
+        let arrow = UIImage(systemName: "arrow.right",
+                            withConfiguration: UIImage.SymbolConfiguration(font: ShippedTextStyle.button.uiFont(at: largest)))
+        let arrowWidth = arrow?.size.width ?? 0
+        XCTAssertGreaterThan(arrowWidth, 0, "arrow should have a width")
+        let textWidth = narrowWidth - 2 * Spacing.screen - Spacing.s - arrowWidth
+        XCTAssertGreaterThan(singleLineWidth("notifications", .button), textWidth,
+                             "fixture should be wider than the label's space")
         for label in arrowLabels {
             for word in label.split(separator: " ").map(String.init) {
                 assertOneLine(CGSize(width: 0, height: arrowButtonTextHeight(word)), .button,
