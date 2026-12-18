@@ -340,9 +340,9 @@ pnpm --filter worker dev                     # wrangler dev
 Non-secret config (`APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID`,
 `GITHUB_CLIENT_ID`, `FIREBASE_PROJECT_NUMBER`) lives in `wrangler.toml` under
 `[vars]` and is committed, as are the two rate limiting bindings. Edit it
-directly.
+directly, in both environments (see "Environments").
 
-Only true secrets go through `wrangler secret put`:
+Only true secrets go through `wrangler secret put`, once per environment:
 
 ```bash
 pnpm --filter worker exec wrangler secret put GITHUB_WEBHOOK_SECRET
@@ -358,39 +358,140 @@ every stored email hash unmatchable until each account refreshes.
 Builds from Xcode register as `sandbox` and TestFlight and App Store builds as
 `production`, so one Worker serves both; there is no APNs host to switch.
 
-### Create the real D1 database
+## Environments
 
-The `wrangler.toml` ships with a placeholder `database_id`. Create a real D1
-and paste the returned id into `wrangler.toml`:
+`wrangler.toml` has two. The top level is production; `--env staging` selects
+`[env.staging]`.
+
+|                 | Production                            | Staging                                       |
+| --------------- | ------------------------------------- | --------------------------------------------- |
+| Worker          | `shipped`                             | `shipped-staging`                             |
+| Address         | `https://shipped.rmsy.workers.dev`    | `https://shipped-staging.rmsy.workers.dev`    |
+| D1 database     | `shipped-devices`                     | `shipped-devices-staging`                     |
+| GitHub App      | Shipped (`shipped-earn-your-scroll`)  | Shipped Staging, installed only on test repos |
+| App builds      | Release: TestFlight and the App Store | Debug: builds from Xcode                      |
+| Package scripts | `deploy:prod`, `db:migrate:prod`      | `deploy:staging`, `db:migrate:staging`        |
+
+Staging has its own database, GitHub App, webhook secret, GitHub client secret
+and `EMAIL_HASH_KEY`. It shares the Apple push key, since each device's pushes
+already go to Apple's production or sandbox host by the environment it
+registered with, and the Firebase project, so App Check's debug tokens work
+against both. Rate limits are the same, in namespaces of their own. An
+environment doesn't inherit vars, D1 databases or rate limits, so
+`[env.staging]` declares each again, and `test/config.test.ts` fails when
+either environment is missing one. The app picks its environment in
+`ios/Shared/Backend/Environment.swift`.
+
+**Every release goes to staging first.** Only Isaac creates, migrates, deploys
+or sets secrets in either environment. Agents write the change and give him the
+commands.
+
+### Setting up staging
+
+Once, in order:
+
+1. Create the database, and paste the `database_id` it prints into
+   `[[env.staging.d1_databases]]` in `wrangler.toml`:
+
+   ```bash
+   pnpm --filter worker exec wrangler d1 create shipped-devices-staging
+   ```
+
+2. Create the GitHub App "Shipped Staging" in Isaac's account settings, with the
+   permissions and events in "The GitHub App", and:
+   - Webhook URL `https://shipped-staging.rmsy.workers.dev/github/webhook`, with a
+     new secret (`openssl rand -hex 32`), never production's.
+   - The same Callback URL and Setup URL as the production App: the app's own
+     `shipped://` addresses.
+   - Installed only on test repos.
+
+   Paste its client ID into `GITHUB_CLIENT_ID` under `[env.staging.vars]`, and
+   its client ID and slug into `ios/Shared/Backend/Environment.swift`. Generate a
+   client secret for step 3.
+
+3. Set staging's secrets. The first asks to create the `shipped-staging` Worker:
+   answer yes.
+
+   ```bash
+   pnpm --filter worker exec wrangler secret put GITHUB_WEBHOOK_SECRET --env staging
+   pnpm --filter worker exec wrangler secret put GITHUB_CLIENT_SECRET --env staging
+   pnpm --filter worker exec wrangler secret put APNS_AUTH_KEY_P8 --env staging   # the same .p8 as production
+   pnpm --filter worker exec wrangler secret put EMAIL_HASH_KEY --env staging     # a new key: openssl rand -base64 32
+   ```
+
+4. Release to staging, below.
+5. Run a Debug build on a phone: connect GitHub with the staging App, push a
+   commit to a test repo, and see it count.
+
+### Releasing to staging
 
 ```bash
-pnpm --filter worker exec wrangler d1 create shipped-devices
+pnpm --filter worker exec wrangler d1 migrations list shipped-devices-staging --remote --env staging
+pnpm --filter worker db:migrate:staging     # only when the list shows a migration
+pnpm --filter worker deploy:staging         # builds the landing page first
 ```
 
-Then apply migrations against the remote DB:
+Then check it:
 
 ```bash
-pnpm --filter worker db:migrate:prod
+STAGING=https://shipped-staging.rmsy.workers.dev
+
+# The router, App Check and the contract's errors load: 401 with appCheckFailed.
+curl -sS -i "$STAGING/log"
+
+# The webhook answers and has the right secret: 200 {"ok":true}.
+# STAGING_WEBHOOK_SECRET is the secret set in step 3 above.
+body='{"zen":"staging check","hook_id":0}'
+sig=$(printf '%s' "$body" | openssl dgst -sha256 -hmac "$STAGING_WEBHOOK_SECRET" | sed 's/^.* //')
+curl -sS -X POST "$STAGING/github/webhook" \
+  -H 'Content-Type: application/json' \
+  -H 'X-GitHub-Event: ping' \
+  -H "X-GitHub-Delivery: staging-check-$(date +%s)" \
+  -H "X-Hub-Signature-256: sha256=$sig" \
+  --data-binary "$body"
 ```
+
+`migrations list` should now show none to apply. Then push a commit to a test
+repo with a Debug build connected, see it count, and watch
+`pnpm --filter worker exec wrangler tail --env staging` for errors. Go on to
+production only if all of it passes. A smoke script (#374) and a deploy
+workflow (#378) take over these steps later.
+
+### Releasing to production
+
+Release to staging first, and check it. Then:
+
+```bash
+pnpm --filter worker db:migrate:prod     # only when production has a migration to apply
+pnpm --filter worker deploy:prod
+```
+
+The v1 release's full runbook is #133's.
 
 ### Tail logs
 
 ```bash
-pnpm --filter worker exec wrangler tail
+pnpm --filter worker exec wrangler tail                 # production
+pnpm --filter worker exec wrangler tail --env staging   # staging
 ```
 
 ## Scripts
 
-| Script             | What it does                          |
-| ------------------ | ------------------------------------- |
-| `pnpm dev`         | `wrangler dev` (local Miniflare loop) |
-| `pnpm deploy:prod` | `wrangler deploy` to production       |
-| `pnpm test`        | Vitest (Workers pool) with coverage   |
-| `pnpm lint`        | `eslint .` (root config)              |
-| `pnpm typecheck`   | `tsc --noEmit`                        |
+| Script                    | What it does                                            |
+| ------------------------- | ------------------------------------------------------- |
+| `pnpm dev`                | `wrangler dev` (local Miniflare loop)                   |
+| `pnpm deploy:prod`        | `wrangler deploy` to production (Isaac only)            |
+| `pnpm deploy:staging`     | `wrangler deploy --env staging` to staging (Isaac only) |
+| `pnpm db:migrate:local`   | Applies the migrations to the local database            |
+| `pnpm db:migrate:prod`    | Applies the migrations to production's database (Isaac) |
+| `pnpm db:migrate:staging` | Applies the migrations to staging's database (Isaac)    |
+| `pnpm test`               | Vitest (Workers pool) with coverage                     |
+| `pnpm lint`               | `eslint .` (root config)                                |
+| `pnpm typecheck`          | `tsc --noEmit`                                          |
 
 `vitest.config.ts` gives the tests the Worker's bindings, the two rate
-limiters included, as in `wrangler.toml`. A route test that checks a limit
+limiters included, as in `wrangler.toml`, and both of its environments as
+wrangler reads them, for `test/config.test.ts`. A route test that checks a limit
 swaps in fakes with `envWithFakeLimiters` from `test/helpers.ts`, which also
 holds `seedAccount` and `expectError`.
 

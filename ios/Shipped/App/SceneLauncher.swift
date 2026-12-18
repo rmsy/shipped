@@ -4,6 +4,7 @@
 // localised.
 #if DEBUG
 import SwiftUI
+import SharedKit
 
 /// `-scene <name> [-fixture <name>]`.
 struct SceneLauncher: View {
@@ -131,6 +132,13 @@ struct SceneList: View {
                         // Every "scene/fixture" pair, for the accessibility audit.
                         .accessibilityIdentifier("scenes.manifest")
                         .accessibilityValue(Text(verbatim: SceneRegistry.manifest.joined(separator: " ")))
+                    // Which Worker and GitHub App this build talks to.
+                    LabeledContent {
+                        Text(verbatim: BackendEnvironment.current.workerURL.host() ?? "")
+                    } label: {
+                        Text(verbatim: "Backend: \(BackendEnvironment.current.rawValue)")
+                    }
+                    .accessibilityIdentifier("scenes.backend")
                 }
                 ForEach(SceneRegistry.all) { entry in
                     Section {

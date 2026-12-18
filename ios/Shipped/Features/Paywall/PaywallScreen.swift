@@ -427,8 +427,9 @@ private struct PaywallLinks: View {
 
     /// Apple's standard Terms of Use until Shipped has its own page (#42).
     static let terms = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
-    /// Where #42 puts the privacy policy.
-    static let privacy = BackendClient.baseURL.appendingPathComponent("privacy")
+    /// Where #42 puts the privacy policy. Production's site in every build:
+    /// it is a public page, not a call to the Worker.
+    static let privacy = BackendEnvironment.production.workerURL.appendingPathComponent("privacy")
 }
 
 /// A button label with the boards' arrow at its end.

@@ -179,6 +179,8 @@ Each part documents itself in a `README.md` in its own folder.
   catch-up from the Worker's log and background refresh.
 - [Accounts](Shared/Accounts/README.md): connecting GitHub, link keys and
   tokens, registering this device, refreshing and removing an account.
+- [Backend](Shared/Backend/README.md): which Worker and GitHub App a build
+  talks to, and App Check's debug tokens.
 - [Widgets](Extensions/Widgets/README.md).
 - [iCloud sync](Shared/Sync/README.md): records, merge rules and
   `CloudSync`.
