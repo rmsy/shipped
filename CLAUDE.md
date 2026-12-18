@@ -86,8 +86,9 @@ bundle exec fastlane beta   # TestFlight
 
 - **Two Worker environments** (#137): production (`shipped`) at the top of
   `worker/wrangler.toml` and staging (`shipped-staging`, its own D1 and GitHub
-  App) under `[env.staging]`. Debug builds of the app talk to staging, Release
-  builds to production; `ios/Shared/Backend/Environment.swift`
+  App) under `[env.staging]`. Debug builds of the app are to talk to staging,
+  Release builds to production, but every build stays on production until
+  `BackendEnvironment.debugBuildsUseStaging` is on; `ios/Shared/Backend/Environment.swift`
   (`BackendEnvironment`) is the one place the app names the Worker's address
   and the GitHub App. Every release goes to staging first. See "Environments"
   in `worker/README.md`.

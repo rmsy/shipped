@@ -410,7 +410,8 @@ against both. Rate limits are the same, in namespaces of their own. An
 environment doesn't inherit vars, D1 databases or rate limits, so
 `[env.staging]` declares each again, and `test/config.test.ts` fails when
 either environment is missing one. The app picks its environment in
-`ios/Shared/Backend/Environment.swift`.
+`ios/Shared/Backend/Environment.swift`; Debug builds stay on production until
+its `debugBuildsUseStaging` is on.
 
 **Every release goes to staging first.** Only Isaac creates, migrates, deploys
 or sets secrets in either environment. Agents write the change and give him the
@@ -450,7 +451,7 @@ Once, in order:
    ```
 
 4. Release to staging, below.
-5. Run a Debug build on a phone: connect GitHub with the staging App, push a
+5. Once Debug builds use staging, run one on a phone: connect GitHub with the staging App, push a
    commit to a test repo, and see it count.
 
 ### Releasing to staging

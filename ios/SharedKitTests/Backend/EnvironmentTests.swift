@@ -3,18 +3,20 @@ import XCTest
 @testable import SharedKit
 
 final class EnvironmentTests: XCTestCase {
-    func testDebugBuildUsesStaging() {
-        XCTAssertEqual(BackendEnvironment.forBuild(debug: true), .staging)
+    func testDebugBuildUsesStagingOnceItIsOn() {
+        XCTAssertEqual(BackendEnvironment.forBuild(debug: true, stagingOn: true), .staging)
+        XCTAssertEqual(BackendEnvironment.forBuild(debug: true, stagingOn: false), .production)
     }
 
     func testReleaseBuildUsesProduction() {
-        XCTAssertEqual(BackendEnvironment.forBuild(debug: false), .production)
+        XCTAssertEqual(BackendEnvironment.forBuild(debug: false, stagingOn: true), .production)
+        XCTAssertEqual(BackendEnvironment.forBuild(debug: false, stagingOn: false), .production)
     }
 
     /// Tests run in a Debug build.
     func testThisBuildIsItsConfigurations() {
         #if DEBUG
-        XCTAssertEqual(BackendEnvironment.current, .staging)
+        XCTAssertEqual(BackendEnvironment.current, BackendEnvironment.debugBuildsUseStaging ? .staging : .production)
         #else
         XCTAssertEqual(BackendEnvironment.current, .production)
         #endif

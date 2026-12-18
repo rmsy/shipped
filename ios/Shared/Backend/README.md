@@ -8,7 +8,11 @@ sent), and which Worker a build talks to.
 
 `Environment.swift` (`BackendEnvironment`) is the one place that names the
 Worker's address and the GitHub App's slug and client ID. Debug builds (from
-Xcode) use staging, Release builds (TestFlight and the App Store) production.
+Xcode) are to use staging, Release builds (TestFlight and the App Store)
+production. Until `debugBuildsUseStaging` is on, every build uses production:
+a Debug build shares the keychain, and iCloud Keychain, with TestFlight and App
+Store builds, so staging needs its own link key and token items first, and a
+registration that notices the Worker changed.
 `BackendEnvironment.current` is this build's; nothing chooses at run time, and
 there is no `ios/project.yml` setting. The `-scenes` list in a debug build names
 the environment in its first section. The privacy and support links stay on
