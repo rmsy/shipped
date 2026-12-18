@@ -170,6 +170,9 @@ bundle exec fastlane beta   # TestFlight
   trial reminder for any trial it records, and removes it when the trial
   ends (#287). Extensions read the store, never RevenueCat. See
   `ios/Shipped/Features/Paywall/README.md`.
+  While it has ended by the lock's rule (`SubscriptionLapse`; billing retry
+  after the grace period counts), the app shows "Subscription ended" in
+  place of the tabs (#124, `ios/Shipped/Features/Subscription/`).
 - **Linked accounts (#102)** (`ios/Shared/Accounts/`). "Connect GitHub"
   (`GitHubConnect`) installs the GitHub App, runs Shipped's own PKCE sign-in and
   links the account with the Worker. Its link key is a synchronisable keychain

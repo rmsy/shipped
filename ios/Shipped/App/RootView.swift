@@ -4,7 +4,8 @@ import SharedKit
 
 /// The app's root: onboarding, the second-device flow, or the three tabs,
 /// as `AppModel.screen` decides; a problem screen in place of the tabs while
-/// one applies.
+/// one applies, and "Subscription ended" in place of both while the
+/// subscription has ended (#124).
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(RemoteFlags.self) private var flags
@@ -34,11 +35,14 @@ struct RootView: View {
         case .secondDevice:
             SecondDeviceFlow().testMarker("root.secondDevice")
         case .tabs:
-            if let problem = model.problem {
-                ProblemScreen(problem: problem).testMarker("root.problem")
-            } else {
-                MainTabs()
+            Group {
+                if let problem = model.problem {
+                    ProblemScreen(problem: problem).testMarker("root.problem")
+                } else {
+                    MainTabs()
+                }
             }
+            .showsSubscriptionEnded()
         }
     }
 }

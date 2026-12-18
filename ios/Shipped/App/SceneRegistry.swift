@@ -45,7 +45,7 @@ enum SceneRegistry {
         // Every day
         SceneEntry("today", ticket: 112, fixtures: [
             .firstDay, .threeOfFive, .goalMet, .sevenOfFive, .dayOff, .streakEnded, .passRunning,
-            .appsUnreadable, .registrationFailing,
+            .appsUnreadable, .registrationFailing, .paymentProblem,
         ]) { TodayScreen() },
         SceneEntry("recap", ticket: 113, fixtures: [
             .goalMet, .goalMetOneCommit, .goalMetThirty, .goalMetFirstDay, .goalMetSeen,
@@ -98,7 +98,7 @@ enum SceneRegistry {
         SceneEntry("emergencyPass", ticket: 101, fixtures: [.threeOfFive, .passRunning, .passUsed]) {
             EmergencyPassScreen()
         },
-        SceneEntry("subscription", ticket: 124, fixtures: [.threeOfFive, .subscriptionEnded]) {
+        SceneEntry("subscription", ticket: 124, fixtures: [.threeOfFive, .paymentProblem, .lifetime, .subscriptionEnded]) {
             SubscriptionScreen()
         },
         // Mail is off in Help's scenes, so "Send feedback" opens the copy
@@ -112,6 +112,8 @@ enum SceneRegistry {
         SceneEntry("helpCopy", ticket: 67, fixtures: [.threeOfFive, .twoAccounts]) { HelpCopyScene() },
 
         // When something is off
+        SceneEntry("subscriptionEnded", ticket: 124, fixtures: [.subscriptionEnded, .billingRetry],
+                   inNavigationStack: false) { SubscriptionEndedScreen() },
         SceneEntry("reconnectGitHub", ticket: 123, fixtures: [.reconnectGitHub]) {
             ProblemScreen(problem: .reconnectGitHub)
         },
