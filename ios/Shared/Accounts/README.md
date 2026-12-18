@@ -29,14 +29,17 @@ sheet:
 2. Runs Shipped's own sign-in with PKCE and a random state, and exchanges the code
    for tokens through the Worker's `/oauth/exchange`. Adding a second account asks
    GitHub for its account picker.
-3. `POST /accounts/connect` with the token: the Worker checks it with GitHub and
-   answers with the account and a new link key.
-4. Keeps the key in iCloud Keychain, the token on this device, and the account in
-   the synced settings (`LinkedAccounts.connected`), then registers again.
+3. `POST /accounts/connect` with the token and every link key this device holds
+   (at most 10, by account ID): the Worker checks the token with
+   GitHub and answers with the account, and a new link key unless one of the keys
+   sent is already that account's (#317).
+4. Keeps a new key in iCloud Keychain (or the key it has, when the answer has
+   none), the token on this device, and the account in the synced settings
+   (`LinkedAccounts.connected`), then registers again.
 
-Its outcomes: `connected`, `alreadyLinked` (linked and working here: only this
-device's token is kept, and the key the Worker just made goes unused, since the
-contract has no call to drop one key, #317), `cancelled`, `appNotInstalled`, and `failed` with a reason the screen can
+Its outcomes: `connected`, `alreadyLinked` (linked and working here, and the
+Worker made no key: only this device's token is kept), `cancelled`,
+`appNotInstalled`, and `failed` with a reason the screen can
 show (`offline`, `gitHubRefused`, `signInFailed`, `otherAccount`, `tryLater`,
 `server`, `notSaved`, `notLinked`). The screens are #110 (onboarding) and #104
 (Settings).
