@@ -2,10 +2,11 @@
 import Foundation
 
 /// Which Worker and GitHub App a build talks to. Debug builds (from Xcode)
-/// use staging, Release builds (TestFlight and the App Store) production, so
-/// a build in development never reaches real users' data. The Worker's half
-/// is `[env.staging]` in `worker/wrangler.toml`; `worker/README.md`,
-/// "Environments", has both.
+/// are to use staging, Release builds (TestFlight and the App Store)
+/// production, so a build in development never reaches real users' data.
+/// Until `debugBuildsUseStaging` is on, every build uses production. The
+/// Worker's half is `[env.staging]` in `worker/wrangler.toml`;
+/// `worker/README.md`, "Environments", has both.
 ///
 /// Not named `Environment`, which would hide SwiftUI's in every file that
 /// imports both.
@@ -16,9 +17,16 @@ public enum BackendEnvironment: String, CaseIterable, Sendable {
     /// This build's.
     public static let current = forBuild(debug: isDebugBuild)
 
-    /// Staging for a Debug build, production for a Release build.
-    public static func forBuild(debug: Bool) -> BackendEnvironment {
-        debug ? .staging : .production
+    /// Whether Debug builds talk to staging yet. Off until staging keeps its
+    /// own keychain items and registration: a Debug build shares the
+    /// keychain, and iCloud Keychain, with TestFlight and App Store builds,
+    /// so a staging link key would replace production's on every device.
+    public static let debugBuildsUseStaging = false
+
+    /// Staging for a Debug build (once `debugBuildsUseStaging` is on),
+    /// production for a Release build.
+    public static func forBuild(debug: Bool, stagingOn: Bool = debugBuildsUseStaging) -> BackendEnvironment {
+        debug && stagingOn ? .staging : .production
     }
 
     /// Where the Worker answers.
