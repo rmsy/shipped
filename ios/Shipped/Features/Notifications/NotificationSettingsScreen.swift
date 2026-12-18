@@ -6,8 +6,9 @@ import UIKit
 /// Notifications in Settings, from its boards: the style (Every commit,
 /// Only big moments, Never) and "Notify on this iPhone". Each change saves
 /// at once through `NotificationService`, which asks iOS first when the
-/// change calls for it. When notifications are off in iOS, the style reads
-/// Never and a quiet note offers iOS Settings in place of the choices.
+/// change calls for it. When notifications are off in iOS, the choices stay
+/// as they are and a quiet note under them says this device won't get
+/// notifications, with a button to iOS Settings.
 ///
 /// The board's "Your other devices" list is left out: no device knows the
 /// others' switches (#120's pull request has the follow-up).
@@ -37,17 +38,12 @@ struct NotificationSettingsScreen: View {
                         .foregroundStyle(.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
-                    if permission == .denied {
-                        ShippedList {
-                            ValueRow(styleTitle, value: choiceTitle(choice))
-                                .accessibilityIdentifier("notifications.style")
-                        }
+                    choices
                         .padding(.top, Spacing.card)
+                    if offInIOS {
                         OffInIOSNote()
                             .padding(.top, Spacing.m)
-                    } else {
-                        choices
-                            .padding(.top, Spacing.card)
+                            .transition(.opacity)
                     }
                     if saveFailed {
                         Text("Couldn’t save. Try again.", tableName: "Notifications",
@@ -68,17 +64,25 @@ struct NotificationSettingsScreen: View {
         }
         .background(.canvas)
         .shippedAnimation(Motion.fade, value: saveFailed)
-        .shippedAnimation(Motion.fade, value: permission)
+        .shippedAnimation(Motion.fade, value: offInIOS)
         .notificationPrompts(service.system)
         .onChange(of: scenePhase, initial: true) { _, phase in
-            // Back from iOS Settings, the page follows what changed there.
+            // Back from iOS Settings, the note follows what changed there.
             guard phase == .active else { return }
-            Task { permission = await service.follow() }
+            Task { permission = await service.permission() }
         }
         .testMarker("notifications")
     }
 
     private var choice: NotificationChoice { model.settings.notifications.value }
+
+    private var notifiesHere: Bool { switchSaving ?? model.device?.notifyOnThisDevice ?? false }
+
+    private var offInIOS: Bool {
+        guard let permission else { return false }
+        return NotificationRules.flagsOffInIOS(choice: choice, notifyOnThisDevice: notifiesHere,
+                                               permission: permission)
+    }
 
     private var choices: some View {
         ShippedList {
@@ -98,7 +102,7 @@ struct NotificationSettingsScreen: View {
             .accessibilityIdentifier("notifications.style")
             if model.device != nil {
                 ToggleRow(thisDeviceTitle, isOn: Binding(
-                    get: { switchSaving ?? model.device?.notifyOnThisDevice ?? false },
+                    get: { notifiesHere },
                     set: { setSwitch($0) }
                 ))
                 .disabled(busy)
@@ -161,15 +165,15 @@ struct NotificationSettingsScreen: View {
     }
 }
 
-/// The quiet note when notifications are off in iOS, with a button to
-/// Shipped's notification settings there.
+/// The quiet note when notifications are off in iOS but would otherwise
+/// show on this device, with a button to Shipped's notification settings
+/// there.
 private struct OffInIOSNote: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xxs) {
-            Text("Notifications for Shipped are off in iOS Settings.", tableName: "Notifications",
-                 comment: "Notifications: the note when notifications are turned off for Shipped in iOS.")
+            note
                 .shippedFont(.message)
                 .foregroundStyle(.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -190,6 +194,17 @@ private struct OffInIOSNote: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .testMarker("notifications.offInIOS")
+    }
+
+    private var note: Text {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            return Text("This iPad won’t get notifications until you turn them on in iOS Settings.",
+                        tableName: "Notifications",
+                        comment: "Notifications: under the choices, when notifications for Shipped are off in iOS on this iPad.")
+        }
+        return Text("This iPhone won’t get notifications until you turn them on in iOS Settings.",
+                    tableName: "Notifications",
+                    comment: "Notifications: under the choices, when notifications for Shipped are off in iOS on this iPhone.")
     }
 }
 

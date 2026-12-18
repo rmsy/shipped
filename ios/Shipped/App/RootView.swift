@@ -16,7 +16,6 @@ struct RootView: View {
             .routePresentations(router)
             .environment(router)
             .task { await model.watchChanges() }
-            .followsNotificationPermission()
             .onChange(of: scenePhase, initial: true) { _, phase in
                 guard phase == .active else { return }
                 Task {

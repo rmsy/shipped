@@ -1,8 +1,8 @@
 // Notifications.swift
 // The one place that knows whether iOS lets Shipped notify, asks for it,
-// keeps the notification choice in step with it, and tells the Worker this
-// device's push mode whenever the choice, this device's switch or the
-// permission changes.
+// and tells the Worker this device's push mode whenever the choice or this
+// device's switch changes. iOS turning notifications off changes nothing
+// saved: it silences this device only, through the push mode.
 import SharedKit
 import SwiftUI
 import UserNotifications
@@ -28,9 +28,6 @@ protocol NotificationSystem: AnyObject, Sendable {
     /// Tells the Worker this device's state, push mode included, if it
     /// changed since the Worker last accepted it. Quiet when it fails.
     func reportState() async
-    /// The permission as this device last saw it, kept on this device, so
-    /// iOS turning notifications off is acted on once, when it happens.
-    var lastSeen: NotificationPermission? { get set }
 }
 
 /// The rules, without iOS or the store.
@@ -42,26 +39,25 @@ enum NotificationRules {
         choice != .never && notifyOnThisDevice && permission == .notAsked
     }
 
-    /// The choice to save in place of the current one when iOS has just
-    /// turned notifications off, or `nil` to leave it: Never, when this
-    /// device's switch is on and it last saw them on (or never looked).
-    /// Only once: the choice is synced, so a style picked on another device
-    /// afterwards stays. A device whose switch is off doesn't notify anyway,
-    /// so it leaves the choice to the user's other devices. Turning
-    /// notifications back on in iOS leaves Never as it is.
-    static func choiceAfterIOS(_ choice: NotificationChoice, notifyOnThisDevice: Bool,
-                               permission: NotificationPermission,
-                               lastSeen: NotificationPermission?) -> NotificationChoice? {
-        permission == .denied && lastSeen != .denied && notifyOnThisDevice && choice != .never ? .never : nil
+    /// Whether Notifications flags that this device won't get notifications:
+    /// iOS has them off, and the choice and this device's switch would
+    /// otherwise notify here. Nothing saved changes: the choice is synced,
+    /// and the user's other devices keep notifying.
+    static func flagsOffInIOS(choice: NotificationChoice, notifyOnThisDevice: Bool,
+                              permission: NotificationPermission) -> Bool {
+        permission == .denied && choice != .never && notifyOnThisDevice
     }
 }
 
 /// Changes the notification choice and this device's switch, asking iOS
-/// first when they call for it, and follows iOS when notifications are
-/// turned off there. The Worker hears this device's push mode after each
-/// change: a settings save reports it through `StoreSource`, and the switch
-/// and the trial reminder's ask report it here. Screens make one from the
-/// model; nothing here is kept between calls.
+/// first when they call for it, and saves what the user picked whatever iOS
+/// answers: with notifications off in iOS, this device's push mode is
+/// Never, and Notifications says so. The Worker hears this device's push
+/// mode after each change: a settings save reports it through
+/// `StoreSource`, the switch and the trial reminder's ask report it here,
+/// and the catch-up on each foreground reports a change made in iOS
+/// Settings. Screens make one from the model; nothing here is kept between
+/// calls.
 @MainActor
 struct NotificationService {
     let model: AppModel
@@ -74,54 +70,36 @@ struct NotificationService {
 
     private var notifiesHere: Bool { model.device?.notifyOnThisDevice ?? false }
 
-    /// Reads what iOS allows now. If it turned notifications off on a device
-    /// that notifies, the choice quietly becomes Never. Runs on each open
-    /// and return to the foreground, and when Notifications shows. Reports
-    /// nothing itself: the catch-up on foreground already does, and a
-    /// permission change matters to the push mode only through that save.
-    @discardableResult
-    func follow() async -> NotificationPermission {
-        let permission = await system.permission()
-        if let choice = NotificationRules.choiceAfterIOS(model.settings.notifications.value,
-                                                        notifyOnThisDevice: notifiesHere, permission: permission,
-                                                        lastSeen: system.lastSeen) {
-            // Quiet: if it fails, the change isn't marked seen, so the next
-            // open tries again.
-            guard (try? model.setSetting(\.notifications, to: choice)) != nil else { return permission }
-        }
-        system.lastSeen = permission
-        return permission
+    /// What iOS allows now.
+    func permission() async -> NotificationPermission {
+        await system.permission()
     }
 
     /// Saves `choice`. A choice that notifies shows Apple's prompt first if
     /// iOS hasn't asked yet and this device's switch is on; declining it
-    /// saves Never. Returns the permission after.
+    /// still saves the choice, which keeps notifying the user's other
+    /// devices. Returns the permission after.
     @discardableResult
     func choose(_ choice: NotificationChoice) async throws -> NotificationPermission {
-        let before = await system.permission()
         let permission = await currentPermission(askingIf: {
             NotificationRules.asks(for: choice, notifyOnThisDevice: notifiesHere, permission: $0)
         })
-        let declined = before == .notAsked && permission == .denied
-        let saved = declined ? .never : choice
         // The store reports a settings save to the Worker.
-        try model.setSetting(\.notifications, to: saved)
+        try model.setSetting(\.notifications, to: choice)
         return permission
     }
 
     /// Turns "Notify on this device" on or off. Turning it on with a choice
-    /// that notifies shows Apple's prompt first if iOS hasn't asked yet;
-    /// declining it, or notifications already off in iOS, leaves the switch
-    /// off. Returns the permission after.
+    /// that notifies shows Apple's prompt first if iOS hasn't asked yet; the
+    /// switch saves as set whatever the answer. Returns the permission after.
     @discardableResult
     func setNotifyOnThisDevice(_ on: Bool) async throws -> NotificationPermission {
         let permission = await currentPermission(askingIf: {
             on && NotificationRules.asks(for: model.settings.notifications.value, notifyOnThisDevice: true,
                                          permission: $0)
         })
-        let saved = on && permission != .denied
-        if saved != notifiesHere {
-            try model.changeDevice { $0.notifyOnThisDevice = saved }
+        if on != notifiesHere {
+            try model.changeDevice { $0.notifyOnThisDevice = on }
         }
         await system.reportState()
         return permission
@@ -141,9 +119,7 @@ struct NotificationService {
     private func currentPermission(askingIf asks: (NotificationPermission) -> Bool) async -> NotificationPermission {
         let permission = await system.permission()
         guard asks(permission) else { return permission }
-        let answer: NotificationPermission = await system.ask() ? .allowed : .denied
-        system.lastSeen = answer
-        return answer
+        return await system.ask() ? .allowed : .denied
     }
 }
 
@@ -188,34 +164,6 @@ final class LiveNotificationSystem: NotificationSystem {
         guard let store = try? SharedStore.open() else { return }
         await Ingest.reportState(store: store)
     }
-
-    private static let lastSeenKey = "notifications.lastSeenPermission"
-
-    var lastSeen: NotificationPermission? {
-        get { UserDefaults.standard.string(forKey: Self.lastSeenKey).flatMap(NotificationPermission.init(rawValue:)) }
-        set { UserDefaults.standard.set(newValue?.rawValue, forKey: Self.lastSeenKey) }
-    }
-}
-
-extension View {
-    /// Follows iOS each time the app comes to the foreground: if
-    /// notifications were turned off there, the choice quietly becomes
-    /// Never, and the Worker hears the push mode. The root view runs it.
-    func followsNotificationPermission() -> some View {
-        modifier(FollowNotificationPermission())
-    }
-}
-
-private struct FollowNotificationPermission: ViewModifier {
-    @Environment(AppModel.self) private var model
-    @Environment(\.scenePhase) private var scenePhase
-
-    func body(content: Content) -> some View {
-        content.onChange(of: scenePhase, initial: true) { _, phase in
-            guard phase == .active else { return }
-            Task { await NotificationService(model: model).follow() }
-        }
-    }
 }
 
 #if DEBUG
@@ -226,7 +174,6 @@ private struct FollowNotificationPermission: ViewModifier {
 @Observable
 final class FakeNotificationSystem: NotificationSystem {
     private(set) var current: NotificationPermission
-    @ObservationIgnored var lastSeen: NotificationPermission?
     /// Whether the demo prompt is up.
     private(set) var isAsking = false
     @ObservationIgnored private var waiting: CheckedContinuation<Bool, Never>?
