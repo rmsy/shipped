@@ -9,6 +9,9 @@ struct AppSnapshot: Equatable, Sendable {
     /// Every day record kept, oldest first.
     var days: [DayRecord]
     var passUses: [PassUse]
+    /// The orgs, accounts and repos GitHub listed for the linked accounts,
+    /// synced; empty until a device first reads it.
+    var repoCatalog: RepoCatalog
     var subscription: SubscriptionState?
     /// The subscription's plan, on a fixture only: the store doesn't hold
     /// it, and in the app `AppModel.plan` reads it from `Subscriptions`.
@@ -25,6 +28,7 @@ struct AppSnapshot: Equatable, Sendable {
         settings: .initial,
         days: [],
         passUses: [],
+        repoCatalog: RepoCatalog(),
         subscription: nil,
         device: nil,
         deviceMarkers: DeviceMarkers(),

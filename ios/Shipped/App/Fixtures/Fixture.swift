@@ -39,7 +39,8 @@ enum Fixture: String, CaseIterable, Sendable {
     case dayOff
     /// Yesterday missed the goal; the end of the streak not seen yet.
     case streakEnded
-    /// Two linked accounts, today's commits from both.
+    /// Two linked accounts, today's commits from both. Two of the 14 repos
+    /// are switched off.
     case twoAccounts
     /// The emergency pass started 20 minutes ago.
     case passRunning
@@ -190,6 +191,10 @@ private struct FixtureBuilder {
         case .twoAccounts:
             var snapshot = setUp(today: 3, history: history(missed: [14]))
             snapshot.settings.accounts.append(account(Self.monaAtWork, "mona-at-acme"))
+            let switched = calendar.date(daysBeforeToday: 30, hour: 9)
+            for repo in ["mona/old-blog", "acme/legacy-portal"] {
+                snapshot.settings.repoSwitches[repo] = Stamped(false, changedAt: switched)
+            }
             let today = snapshot.days.count - 1
             snapshot.days[today].commits = commits(daysBeforeToday: 0, count: 2, account: Self.mona)
                 + commits(daysBeforeToday: 0, count: 2, account: Self.monaAtWork, repo: "acme/web", from: 2)
@@ -284,8 +289,8 @@ private struct FixtureBuilder {
         }
     }
 
-    /// A device that finished setup, with one account, a goal of 5 and an
-    /// active yearly subscription.
+    /// A device that finished setup, with one account, a goal of 5, an
+    /// active yearly subscription and 14 repos listed.
     private func setUp(goal: Int = 5, today: Int = 0, history: [DayRecord] = [],
                        connectedBy: UUID = FixtureBuilder.thisDevice) -> AppSnapshot {
         var settings = UserSettings.initial
@@ -310,6 +315,7 @@ private struct FixtureBuilder {
             settings: settings,
             days: history + [todayRecord],
             passUses: [],
+            repoCatalog: repoCatalog(),
             subscription: SubscriptionState(
                 status: .active,
                 expiresAt: calendar.date(daysBeforeToday: -300, hour: 9),
@@ -320,6 +326,19 @@ private struct FixtureBuilder {
             deviceMarkers: markers,
             syncedMarkers: SyncedMarkers(),
             setupFinished: true
+        )
+    }
+
+    /// Seven repos of mona's and seven of acme's, the org mona-at-acme
+    /// works in, listed this morning at 9:41 AM.
+    private func repoCatalog() -> RepoCatalog {
+        let names = ["hello-world", "dotfiles", "site", "notes", "old-blog", "sketches", "advent-2025"]
+            .map { "mona/\($0)" }
+            + ["web", "api", "ios", "design-system", "infra", "docs", "legacy-portal"].map { "acme/\($0)" }
+        return RepoCatalog(
+            owners: [.init(login: "mona", isOrganization: false), .init(login: "acme", isOrganization: true)],
+            repos: names.map { RepoCatalog.Repo(fullName: $0, isPrivate: $0.hasPrefix("acme/")) },
+            updatedAt: calendar.date(daysBeforeToday: 0, hour: 9, minute: 41)
         )
     }
 
