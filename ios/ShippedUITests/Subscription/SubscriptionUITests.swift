@@ -57,6 +57,7 @@ final class SubscriptionUITests: XCTestCase {
         XCTAssertTrue(headline.waitForExistence(timeout: 15))
         XCTAssertEqual(headline.label, "Your payment didn’t go through.")
         XCTAssertTrue(app.staticTexts["subscription.detail"].label.contains("December 26"))
+        XCTAssertTrue(element(app, "subscription.plan").exists)
         XCTAssertTrue(element(app, "subscription.updatePayment").exists)
         XCTAssertTrue(app.buttons["subscription.manage"].exists)
         XCTAssertTrue(app.buttons["subscription.restore"].exists)
@@ -71,6 +72,7 @@ final class SubscriptionUITests: XCTestCase {
         let headline = app.staticTexts["subscription.headline"]
         XCTAssertTrue(headline.waitForExistence(timeout: 15))
         XCTAssertEqual(headline.label, "You have lifetime access.")
+        XCTAssertFalse(element(app, "subscription.plan").exists)
         XCTAssertFalse(app.buttons["subscription.manage"].exists)
         XCTAssertFalse(element(app, "subscription.updatePayment").exists)
     }
