@@ -35,8 +35,10 @@ SubEnded) shows in their place, and in place of a problem screen too, since
 nothing locks. It sells the two plans through `PaywallModel.forSubscription`,
 the paywall's model and backend. A purchase, a restore, or a payment Apple
 collects later reaches the store through the subscription service, which
-runs the lock decision; the screen then goes, and the tabs come back on
-Today. Before the purchase, a line says when resubscribing locks the apps
+runs the lock decision; the screen then goes, closing anything presented
+over the tabs, and the tabs come back on Today. It stays while a purchase
+runs, and while a never-subscribed user who just started the yearly trial
+sees the paywall's trial reminder step (`TrialReminderStep`). Before the purchase, a line says when resubscribing locks the apps
 again (`SubscriptionEndedRules`, the lock's own decision with a subscription
 that works).
 
