@@ -256,6 +256,103 @@ final class DayBoundaryTests: XCTestCase {
         }
     }
 
+    // MARK: Clock times
+
+    /// Minutes after `day`'s midnight that the clock shows at `time`, read
+    /// back the way `Stats` reads a finish.
+    private func minutes(at time: Date, on day: DayKey, in zone: TimeZone) throws -> Int {
+        try XCTUnwrap(Stats.minutesIntoDay(of: time, on: day, timeZone: zone))
+    }
+
+    func testAClockTimeIsOnTheDaysDate() throws {
+        let chicago = try Counting.chicago()
+        let day = try Counting.day("2026-12-16")
+        XCTAssertEqual(day.time(minutesAfterMidnight: 0, in: chicago), try Counting.time("2026-12-16T06:00:00Z"))
+        XCTAssertEqual(day.time(minutesAfterMidnight: 18 * 60 + 10, in: chicago),
+                       try Counting.time("2026-12-17T00:10:00Z"))
+        XCTAssertEqual(day.time(minutesAfterMidnight: 12 * 60, in: chicago), day.noon(in: chicago))
+    }
+
+    func testAClockTimePastMidnightIsTheNextMorning() throws {
+        let chicago = try Counting.chicago()
+        let day = try Counting.day("2026-12-31")
+        let time = day.time(minutesAfterMidnight: 24 * 60 + 90, in: chicago)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = chicago
+        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: time)
+        XCTAssertEqual([parts.year, parts.month, parts.day, parts.hour, parts.minute], [2027, 1, 1, 1, 30])
+        XCTAssertEqual(try minutes(at: time, on: day, in: chicago), 24 * 60 + 90)
+    }
+
+    func testAClockTimeTheClockSkipsHappensAtTheJump() throws {
+        let chicago = try Counting.chicago()
+        // 2:30 AM doesn't exist on March 14, 2027: 2:00 CST becomes 3:00
+        // CDT at 08:00 UTC.
+        let jump = try Counting.time("2027-03-14T08:00:00Z")
+        let day = try Counting.day("2027-03-14")
+        XCTAssertEqual(day.time(minutesAfterMidnight: 2 * 60 + 30, in: chicago), jump)
+        // The same time, counted from the day before.
+        let before = try Counting.day("2027-03-13")
+        XCTAssertEqual(before.time(minutesAfterMidnight: 24 * 60 + 2 * 60 + 30, in: chicago), jump)
+        // Read back, the clock shows 1:59:59, then 3:00.
+        let justBefore = try XCTUnwrap(DayBoundary.clock(at: jump.addingTimeInterval(-1), in: chicago))
+        XCTAssertEqual(justBefore.dayNumber, day.dayNumber)
+        XCTAssertEqual(justBefore.seconds, 2 * 3600 - 1)
+        XCTAssertEqual(DayBoundary.clock(at: jump, in: chicago)?.seconds, 3 * 3600)
+        XCTAssertEqual(day.time(minutesAfterMidnight: 3 * 60, in: chicago), jump)
+    }
+
+    func testAClockTimeTheClockShowsTwiceIsTheFirst() throws {
+        let chicago = try Counting.chicago()
+        // 1:30 AM on November 7, 2027 happens at 06:30 UTC (CDT) and again
+        // at 07:30 UTC (CST).
+        let day = try Counting.day("2027-11-07")
+        let first = try Counting.time("2027-11-07T06:30:00Z")
+        let second = try Counting.time("2027-11-07T07:30:00Z")
+        XCTAssertEqual(day.time(minutesAfterMidnight: 90, in: chicago), first)
+        // Both read as 1:30 on that date.
+        for time in [first, second] {
+            let clock = try XCTUnwrap(DayBoundary.clock(at: time, in: chicago))
+            XCTAssertEqual(clock.dayNumber, day.dayNumber)
+            XCTAssertEqual(clock.seconds, 90 * 60)
+        }
+    }
+
+    /// Across a year, in zones with odd offsets and changes at midnight,
+    /// a clock time reads back as itself and shows that time on Foundation's
+    /// calendar; a time the clock skips is the jump.
+    func testClockTimesRoundTripInEveryZone() throws {
+        let zones = ["America/Chicago", "Europe/London", "Australia/Lord_Howe", "America/Santiago",
+                     "America/Sao_Paulo", "Asia/Kolkata", "Pacific/Chatham", "UTC"]
+        let first = try Counting.day("2018-01-01")
+        let last = try Counting.day("2018-12-31")
+        for identifier in zones {
+            let zone = try Counting.zone(identifier)
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = zone
+            var day = first
+            while day <= last {
+                for asked in stride(from: 0, to: 48 * 60, by: 47) {
+                    let time = day.time(minutesAfterMidnight: asked, in: zone)
+                    let read = try minutes(at: time, on: day, in: zone)
+                    if read == asked {
+                        let shown = try XCTUnwrap(day.adding(days: asked / (24 * 60)))
+                        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: time)
+                        XCTAssertEqual([parts.year, parts.month, parts.day, parts.hour, parts.minute],
+                                       [shown.year, shown.month, shown.day, asked % (24 * 60) / 60, asked % 60],
+                                       "\(identifier) \(day) \(asked)")
+                    } else {
+                        // Skipped: the first moment that reads later.
+                        XCTAssertGreaterThan(read, asked, "\(identifier) \(day) \(asked)")
+                        XCTAssertLessThan(try minutes(at: time.addingTimeInterval(-1), on: day, in: zone), asked,
+                                          "\(identifier) \(day) \(asked)")
+                    }
+                }
+                day = try XCTUnwrap(day.adding(days: 1))
+            }
+        }
+    }
+
     // MARK: The calendar's ends
 
     func testATimeOutsideTheCalendarThrows() throws {

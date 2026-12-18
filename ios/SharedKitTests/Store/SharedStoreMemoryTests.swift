@@ -35,14 +35,8 @@ final class SharedStoreMemoryTests: StoreTestCase {
 
     /// The 365 days up to December 15, 2026.
     private func yearOfDays() throws -> [DayKey] {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
-        let last = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 15)))
-        return try (0..<365).reversed().map { offset in
-            let date = try XCTUnwrap(calendar.date(byAdding: .day, value: -offset, to: last))
-            let parts = calendar.dateComponents([.year, .month, .day], from: date)
-            return try XCTUnwrap(DayKey(year: parts.year ?? 0, month: parts.month ?? 0, day: parts.day ?? 0))
-        }
+        let last = try XCTUnwrap(DayKey(year: 2026, month: 12, day: 15))
+        return try (0..<365).reversed().map { try XCTUnwrap(last.adding(days: -$0)) }
     }
 
     /// This process's memory footprint, as the system counts it against the

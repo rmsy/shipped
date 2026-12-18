@@ -162,13 +162,4 @@ final class RecapContentTests: XCTestCase {
             XCTAssertEqual(hasStreak, hasMilestone, "\(fixture)")
         }
     }
-
-    func testCalendarTimesPastMidnightBelongToTheNextMorning() throws {
-        let day = try XCTUnwrap(DayKey(year: 2026, month: 12, day: 31))
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zone
-        let time = RecapCalendar(timeZone: zone).time(minutes: 24 * 60 + 90, on: day)
-        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: time)
-        XCTAssertEqual([parts.year, parts.month, parts.day, parts.hour, parts.minute], [2027, 1, 1, 1, 30])
-    }
 }

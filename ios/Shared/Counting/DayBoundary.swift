@@ -62,8 +62,12 @@ public enum DayBoundary {
     /// date's midnight on the clock (0 up to 86,400). `nil` for a time
     /// further than a day outside the years `DayKey` can name; a day past
     /// either end is allowed, since a day end can carry a time over into
-    /// the calendar.
-    static func clock(at time: Date, in timeZone: TimeZone) -> (dayNumber: Int, seconds: Double)? {
+    /// the calendar. The reverse of `DayKey.time(minutesAfterMidnight:in:)`.
+    ///
+    /// A time the clock shows twice reads the same both times: 1:30 AM on
+    /// the night clocks fall back is 5,400 seconds after midnight whether it
+    /// is the first 1:30 or the second.
+    public static func clock(at time: Date, in timeZone: TimeZone) -> (dayNumber: Int, seconds: Double)? {
         let wall = time.timeIntervalSince1970 + Double(timeZone.secondsFromGMT(for: time))
         // Checked before converting, since a Double too large for an Int
         // would trap.
@@ -99,7 +103,7 @@ public enum DayBoundary {
     fileprivate static func time(minutesAfterMidnight minutes: Int, onDayNumber dayNumber: Int,
                                  timeZone: TimeZone) -> Date {
         // The wall-clock time, as if the zone were UTC.
-        let wall = Double(dayNumber) * secondsPerDay + Double(minutes * 60)
+        let wall = Double(dayNumber) * secondsPerDay + Double(minutes) * 60
         func offset(_ seconds: Double) -> Int {
             timeZone.secondsFromGMT(for: Date(timeIntervalSince1970: seconds))
         }
@@ -145,6 +149,16 @@ extension DayKey {
     /// date a zone skips whole (Samoa's December 30, 2011), the moment the
     /// clock jumped over it.
     public func noon(in timeZone: TimeZone) -> Date {
-        DayBoundary.time(minutesAfterMidnight: 12 * 60, onDayNumber: dayNumber, timeZone: timeZone)
+        time(minutesAfterMidnight: 12 * 60, in: timeZone)
+    }
+
+    /// The moment the clock in `timeZone` shows `minutes` after midnight at
+    /// the start of this date, counted as `Stats` counts a finish: 1530 is
+    /// 1:30 AM the next morning. A time the clock skips (2:30 AM when 2:00
+    /// jumps to 3:00) happens at the jump; a time it shows twice (1:30 AM
+    /// when 2:00 falls back to 1:00), the first time. The reverse of
+    /// `DayBoundary.clock(at:in:)`, apart from the skipped times.
+    public func time(minutesAfterMidnight minutes: Int, in timeZone: TimeZone) -> Date {
+        DayBoundary.time(minutesAfterMidnight: minutes, onDayNumber: dayNumber, timeZone: timeZone)
     }
 }
