@@ -464,7 +464,7 @@ export async function deliver(
   }
   const devices = await linkedDevices(env.DB, [...accountIds]);
   const sends = devices.flatMap((device) => {
-    const payload = payloadFor(device, outgoing);
+    const payload = payloadFor(device, outgoing, changed);
     return payload === null
       ? []
       : [pushToDevice(env, device, buildSilentPushPayload(payload))];
@@ -522,17 +522,19 @@ async function linkedDevices(
 }
 
 /**
- * A device's push: the commits of which the delivery changed a row of one
- * of the device's accounts, each merged from all of its accounts' rows (see
+ * A device's push: the commits of which the delivery changed a row
+ * (`changed`, the outgoing rows marked so) of one of the device's accounts, each merged from all of its accounts' rows (see
  * `commitsForDevice`), and the notice if it hears the pusher. Null for
  * nothing to send.
  */
-function payloadFor(device: LinkedDevice, outgoing: Outgoing) {
+function payloadFor(
+  device: LinkedDevice,
+  outgoing: Outgoing,
+  changed: readonly WrittenRow[],
+) {
   const hears = new Set(device.accountIds);
   const changedIds = new Set(
-    outgoing.rows
-      .filter((r) => r.changed && hears.has(r.account_id))
-      .map((r) => r.commit_id),
+    changed.filter((r) => hears.has(r.account_id)).map((r) => r.commit_id),
   );
   const commits = commitsForDevice(
     outgoing.rows.filter((r) => changedIds.has(r.commit_id)),

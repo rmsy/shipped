@@ -245,18 +245,33 @@ interface RowKey {
 
 const keyOf = (r: RowKey) => `${r.account_id}:${r.commit_id}`;
 
+/** A statement of a write's batch; `writes` when it ends in `RETURNING_KEYS`. */
+interface Step {
+  readonly statement: D1PreparedStatement;
+  readonly writes: boolean;
+}
+
 /**
- * `rows`, each marked `changed` when one of `writes` (the answers of
- * statements ending in `RETURNING_KEYS`) names it.
+ * Runs `steps` and then reads the real rows of the commits `ids` (the JSON
+ * array `SELECT_ROWS` takes), in one batch. Answers those rows, each marked
+ * `changed` when one of the steps that `writes` named it.
  */
-function markWritten(
-  rows: readonly CommitLogRow[],
-  writes: readonly D1Result<unknown>[],
-): WrittenRow[] {
+async function writeThenRead(
+  db: D1Database,
+  steps: readonly Step[],
+  ids: string,
+): Promise<WrittenRow[]> {
+  const results = await db.batch([
+    ...steps.map((s) => s.statement),
+    db.prepare(SELECT_ROWS).bind(ids),
+  ]);
   const changed = new Set(
-    writes.flatMap((w) => (w.results as RowKey[]).map(keyOf)),
+    steps.flatMap((s, i) =>
+      s.writes ? ((results[i]?.results ?? []) as RowKey[]).map(keyOf) : [],
+    ),
   );
-  return rows.map((r) => ({ ...r, changed: changed.has(keyOf(r)) }));
+  const found = (results.at(-1)?.results ?? []) as CommitLogRow[];
+  return found.map((r) => ({ ...r, changed: changed.has(keyOf(r)) }));
 }
 
 /**
@@ -363,10 +378,11 @@ export async function writeCounted(
   ];
   if (ids.length === 0) return [];
   const idsJson = JSON.stringify(ids);
-  const statements: D1PreparedStatement[] = [];
+  const steps: Step[] = [];
   if (squash) {
-    statements.push(
-      db
+    steps.push({
+      writes: true,
+      statement: db
         .prepare(
           `UPDATE commit_log
               SET repo = ?2, branch = ?3, default_branch = ?3,
@@ -375,14 +391,17 @@ export async function writeCounted(
            ${RETURNING_KEYS}`,
         )
         .bind(squash.id, squash.repo, squash.branch, squash.receivedAt),
-    );
+    });
   }
   if (rows.length > 0) {
     const json = rowsJson(rows);
-    statements.push(
-      db
-        .prepare(
-          `DELETE FROM commit_log
+    steps.push(
+      {
+        // Pending rows are in no read, so their deletion sends nothing.
+        writes: false,
+        statement: db
+          .prepare(
+            `DELETE FROM commit_log
             WHERE commit_id IN (SELECT value FROM json_each(?2))
               AND ${PENDING}
               AND EXISTS (SELECT 1 FROM json_each(?1) AS w
@@ -392,18 +411,14 @@ export async function writeCounted(
                                     = commit_log.repo COLLATE NOCASE
                                   OR json_extract(w.value, '$.account')
                                     = commit_log.account_id))`,
-        )
-        .bind(json, idsJson),
-      db.prepare(UPSERT_ROWS).bind(json),
+          )
+          .bind(json, idsJson),
+      },
+      { writes: true, statement: db.prepare(UPSERT_ROWS).bind(json) },
     );
   }
-  if (squash) statements.push(spreadSquash(db, squash));
-  statements.push(db.prepare(SELECT_ROWS).bind(idsJson));
-
-  // Every statement but the last answers the keys it wrote, or nothing.
-  const results = await db.batch(statements);
-  const found = (results.at(-1)?.results ?? []) as CommitLogRow[];
-  return markWritten(found, results.slice(0, -1));
+  if (squash) steps.push({ writes: true, statement: spreadSquash(db, squash) });
+  return writeThenRead(db, steps, idsJson);
 }
 
 /**
@@ -536,14 +551,17 @@ export async function notePullRequest(
   }
   // Only into rows of the repo: an author's row of the ID in another repo,
   // written since the read above, is left as it is.
-  const [raised, written] = await db.batch([
-    db.prepare(UPSERT_SAME_REPO).bind(rowsJson(writes)),
-    db.prepare(SELECT_ROWS).bind(JSON.stringify([pr.id])),
-  ]);
-  const inRepo = ((written?.results ?? []) as CommitLogRow[]).filter((r) =>
-    sameRepo(r.repo, pr.repo),
+  const written = await writeThenRead(
+    db,
+    [
+      {
+        writes: true,
+        statement: db.prepare(UPSERT_SAME_REPO).bind(rowsJson(writes)),
+      },
+    ],
+    JSON.stringify([pr.id]),
   );
-  return markWritten(inRepo, raised === undefined ? [] : [raised]);
+  return written.filter((r) => sameRepo(r.repo, pr.repo));
 }
 
 /**
