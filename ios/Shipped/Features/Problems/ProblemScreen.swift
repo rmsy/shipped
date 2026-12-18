@@ -61,6 +61,13 @@ struct ProblemScreen: View {
         }
         .background(.canvas)
         .setupPrompts(model.setupSystem)
+        // The shell keeps this view when one problem gives way to another:
+        // start the new one afresh.
+        .onChange(of: problem) {
+            failure = nil
+            appMissing = false
+            screenTimeDeclined = false
+        }
         .onChange(of: failure) { _, failure in
             guard let failure else { return }
             AccessibilityNotification.Announcement(failureText(failure)).post()

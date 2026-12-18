@@ -18,9 +18,12 @@ private struct ScreenTimeAccessCheck: ViewModifier {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
 
-    /// iOS can say "not determined" for a moment before it has read the
-    /// app's access, so access that seems gone is read again after this.
-    private static let settle: Duration = .seconds(1)
+    /// iOS can say "not determined" for a while before it has read the
+    /// app's access, so access that seems gone is read again after each of
+    /// these waits, about seven seconds in all, and saved as off only if
+    /// every read agrees. A wrong "off" would open the apps until the next
+    /// return, so it waits rather than risk one.
+    private static let settle: [Duration] = [.seconds(1), .seconds(2), .seconds(4)]
 
     func body(content: Content) -> some View {
         content.onChange(of: scenePhase, initial: true) { _, phase in
@@ -33,8 +36,10 @@ private struct ScreenTimeAccessCheck: ViewModifier {
         let system = model.setupSystem
         guard let allowed = change(system) else { return }
         if !allowed {
-            try? await Task.sleep(for: Self.settle)
-            guard change(system) == false else { return }
+            for wait in Self.settle {
+                try? await Task.sleep(for: wait)
+                guard change(system) == false else { return }
+            }
         }
         // Saving decides the lock again. A failed save is tried at the
         // next return to the foreground.
