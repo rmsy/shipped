@@ -1,6 +1,5 @@
 // ICloudWait.swift
 import SwiftUI
-import SharedKit
 
 /// Before onboarding on a device where it hasn't started: waits up to a few
 /// seconds (`ICloudWaitRule.limit`) for iCloud's first answer, so a
@@ -15,37 +14,34 @@ struct ICloudWait<Content: View>: View {
     @ViewBuilder let content: Content
 
     @Environment(AppModel.self) private var model
-    @State private var timedOut = false
-    /// The wait showed. Then onboarding shows only once the model has
-    /// read the store again (`released`), so what iCloud brought decides
-    /// the page first.
-    @State private var waited = false
-    @State private var released = false
+    /// Nil until decided on first showing; then whether the wait is on.
+    /// It ends only once the model has read the store again, so what
+    /// iCloud brought decides the page before onboarding can show.
+    @State private var waiting: Bool?
 
     var body: some View {
-        let waits = ICloudWaitRule.waits(hasAnswered: model.iCloud.hasAnswered(), timedOut: timedOut,
-                                         onboardingStarted: onboardingStarted)
-        if waits || (waited && !released) {
-            ICloudWaitPage()
-                .onAppear { waited = true }
-                .task {
-                    try? await Task.sleep(for: ICloudWaitRule.limit)
-                    timedOut = true
-                }
-                .onChange(of: waits) { _, waiting in
-                    guard !waiting else { return }
-                    // iCloud's data is in the store before it answers.
-                    model.reload()
-                    released = true
-                }
-        } else {
+        if waiting == false {
             content
+        } else {
+            ICloudWaitPage().task { await wait() }
         }
     }
 
-    /// Onboarding finished a step on this device, on this launch or before.
-    private var onboardingStarted: Bool {
-        !OnboardingProgressStore.store(for: model).load().completed.isEmpty
+    private func wait() async {
+        let onboardingStarted = !OnboardingProgressStore.store(for: model).load().completed.isEmpty
+        guard ICloudWaitRule.waits(hasAnswered: model.iCloud.hasAnswered(), onboardingStarted: onboardingStarted) else {
+            waiting = false
+            return
+        }
+        waiting = true
+        let deadline = ContinuousClock.now.advanced(by: ICloudWaitRule.limit)
+        while !model.iCloud.hasAnswered(), ContinuousClock.now < deadline, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        guard !Task.isCancelled else { return }
+        // iCloud's data is in the store before it answers.
+        model.reload()
+        waiting = false
     }
 }
 

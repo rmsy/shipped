@@ -24,7 +24,7 @@ enum SecondDeviceStep: String, CaseIterable, Codable, Sendable {
 }
 
 /// What the second-device flow shows. Pure: it reads only what it is given.
-enum SecondDevicePage: Equatable, Sendable {
+enum SecondDevicePage: Hashable, Sendable {
     /// This device is signed in to a different iCloud account than the
     /// data it holds: merge the two?
     case otherICloudAccount
@@ -80,10 +80,10 @@ enum ICloudWaitRule {
     /// that a new user offline isn't kept waiting long.
     static let limit: Duration = .seconds(5)
 
-    /// Waits until iCloud has answered or the limit has passed, and only
-    /// before onboarding has started on this device: once it has, the
-    /// user has been through this wait already.
-    static func waits(hasAnswered: Bool, timedOut: Bool, onboardingStarted: Bool) -> Bool {
-        !hasAnswered && !timedOut && !onboardingStarted
+    /// Waits while iCloud hasn't answered, and only before onboarding has
+    /// started on this device: once it has, the user has been through
+    /// this wait already.
+    static func waits(hasAnswered: Bool, onboardingStarted: Bool) -> Bool {
+        !hasAnswered && !onboardingStarted
     }
 }

@@ -21,7 +21,7 @@ extension SecondDeviceFlow {
     }()
 }
 
-/// A new device's first launch, as the app's root shows it, with iCloud
+/// A new device's first launch, on the app's root, with iCloud
 /// answering late: after `delay` with the second device's data, or never.
 /// The wait shows, then welcome back; or, when nothing comes, onboarding
 /// once the wait is over.
@@ -38,21 +38,10 @@ struct ICloudWaitScene: View {
 
     var body: some View {
         if installed {
-            root
+            // The app's own root, so the tests check what the app does.
+            RootView()
         } else {
             Color.brand.ignoresSafeArea().onAppear { install() }
-        }
-    }
-
-    /// What `RootView` shows for the first two screens.
-    @ViewBuilder private var root: some View {
-        switch model.screen {
-        case .onboarding:
-            ICloudWait { OnboardingFlow().testMarker("root.onboarding") }
-        case .secondDevice:
-            SecondDeviceFlow().testMarker("root.secondDevice")
-        case .tabs:
-            Text(verbatim: "Tabs").accessibilityIdentifier("root.tabs")
         }
     }
 

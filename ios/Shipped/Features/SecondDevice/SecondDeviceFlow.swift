@@ -30,7 +30,7 @@ private struct SecondDeviceFlowContent: View {
     var body: some View {
         let page = flow.page
         content(page)
-            .id(pageID(page))
+            .id(page)
             .transition(.opacity)
             .onChange(of: page) {
                 // VoiceOver starts again at the top of the new page.
@@ -50,17 +50,6 @@ private struct SecondDeviceFlowContent: View {
             FinishSetupPage(flow: flow)
         case .step(let step):
             SecondDeviceStepPage(step: step, flow: flow)
-        }
-    }
-
-    /// One identity per page, so a page's own state goes with it.
-    private func pageID(_ page: SecondDevicePage) -> String {
-        switch page {
-        case .startedFresh: return "startedFresh"
-        case .otherICloudAccount: return "otherICloudAccount"
-        case .welcome: return "welcome"
-        case .finishSetup: return "finishSetup"
-        case .step(let step): return "step.\(step.rawValue)"
         }
     }
 }
