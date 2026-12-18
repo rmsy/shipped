@@ -11,8 +11,8 @@ import Foundation
 ///    unreadable: unlocked;
 /// 2. subscription ended, after Apple's grace period: unlocked;
 /// 3. today is a day off: unlocked until the day ends;
-/// 4. an emergency pass is running, as the pass screen reads it
-///    (`PassRules.availability`): unlocked until it ends;
+/// 4. an emergency pass is running, by the pass's own rule
+///    (`PassRules.running`): unlocked until it ends;
 /// 5. today's goal is met: unlocked until the day ends;
 /// 6. otherwise locked, with the reason "reconnect" when every linked
 ///    account needs reconnecting.
@@ -36,9 +36,7 @@ public enum LockDecision {
         }
         // The pass screen's own reading, so two uses in one week (two
         // devices offline) open the apps for the earlier one's hour only.
-        if case .running(let pass) = try PassRules.availability(uses: input.passUses, now: input.now,
-                                                                 dayEnd: settings.dayEnd.value,
-                                                                 timeZone: input.timeZone) {
+        if let pass = PassRules.running(uses: input.passUses, at: input.now) {
             return LockOutcome(reason: .passRunning, until: pass.endsAt)
         }
         // A record for another day (one the caller read before the day

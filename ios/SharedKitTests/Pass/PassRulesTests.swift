@@ -14,6 +14,15 @@ final class PassRulesTests: XCTestCase {
                        endsAt: started.addingTimeInterval(TimeInterval(minutes * 60)), usedOn: device)
     }
 
+    /// `value` as a newer version of the app would write it, with a field
+    /// this version doesn't know.
+    private func withNewerField(_ value: PassUse, mood: String = "great") throws -> PassUse {
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(
+            with: ContractCoding.modelEncoder().encode(value)) as? [String: Any])
+        json["mood"] = mood
+        return try ContractCoding.decoder().decode(PassUse.self, from: JSONSerialization.data(withJSONObject: json))
+    }
+
     private func week(_ time: String, dayEnd: DayEnd = .fourAM, zone: TimeZone? = nil) throws -> DayKey {
         try PassRules.week(containing: Counting.time(time), dayEnd: dayEnd, timeZone: zone ?? Counting.chicago())
     }
@@ -137,6 +146,31 @@ final class PassRulesTests: XCTestCase {
         XCTAssertEqual(PassRules.merged([a, b]).count, 1)
     }
 
+    func testUsesDifferingOnlyInNewerFieldsPickTheSameOneInAnyOrder() throws {
+        // Same start, end and device: only fields a newer version wrote
+        // differ. Sync keeps the whole use, so the pick can't depend on order.
+        let plain = try use("2026-12-16T15:00:00Z", week: "2026-12-14", on: device)
+        let great = try withNewerField(plain)
+        let fine = try withNewerField(plain, mood: "fine")
+        XCTAssertNotEqual(great, plain)
+        XCTAssertNotEqual(great, fine)
+        let orders = [[plain, great, fine], [plain, fine, great], [great, plain, fine],
+                      [great, fine, plain], [fine, plain, great], [fine, great, plain]]
+        let picks = orders.map(PassRules.merged)
+        XCTAssertEqual(picks[0].count, 1)
+        for pick in picks { XCTAssertEqual(pick, picks[0]) }
+        XCTAssertEqual(PassRules.merged([plain, great]), PassRules.merged([great, plain]))
+        // Merging the pick again changes nothing.
+        XCTAssertEqual(PassRules.merged(picks[0] + [plain]), picks[0])
+    }
+
+    func testAnEarlierStartWinsOverNewerFields() throws {
+        let phone = try use("2026-12-16T15:00:00Z", week: "2026-12-14", on: UUID())
+        let pad = try withNewerField(try use("2026-12-16T15:30:00Z", week: "2026-12-14", on: UUID()))
+        XCTAssertEqual(PassRules.merged([pad, phone]), [phone])
+        XCTAssertEqual(PassRules.merged([phone, pad]), [phone])
+    }
+
     func testUsesInDifferentWeeksAreKept() throws {
         let last = try use("2026-12-09T15:00:00Z", week: "2026-12-07")
         let this = try use("2026-12-16T15:00:00Z", week: "2026-12-14")
@@ -149,6 +183,25 @@ final class PassRulesTests: XCTestCase {
         let before = try use("2026-12-14T09:30:00Z", week: "2026-12-07")
         let after = try use("2026-12-14T10:10:00Z", week: "2026-12-14")
         XCTAssertEqual(try availability([before, after], at: "2026-12-14T10:20:00Z"), .running(after))
+        XCTAssertEqual(PassRules.running(uses: [after, before], at: try Counting.time("2026-12-14T10:20:00Z")),
+                       after)
+    }
+
+    // MARK: Running
+
+    func testRunningIsTheEarlierUsesHourOnly() throws {
+        let phone = try use("2026-12-16T15:00:00Z", week: "2026-12-14", on: UUID())
+        let pad = try use("2026-12-16T15:30:00Z", week: "2026-12-14", on: UUID())
+        func running(at time: String) throws -> PassUse? {
+            PassRules.running(uses: [pad, phone], at: try Counting.time(time))
+        }
+        XCTAssertNil(try running(at: "2026-12-16T14:59:59Z"))
+        XCTAssertEqual(try running(at: "2026-12-16T15:00:00Z"), phone)
+        XCTAssertEqual(try running(at: "2026-12-16T15:45:00Z"), phone)
+        // The iPad's later use doesn't run on past the phone's hour.
+        XCTAssertNil(try running(at: "2026-12-16T16:00:00Z"))
+        XCTAssertNil(try running(at: "2026-12-16T16:15:00Z"))
+        XCTAssertNil(PassRules.running(uses: [], at: try Counting.time("2026-12-16T15:00:00Z")))
     }
 
     func testAUseFromAClockAheadCountsAsUsedNotRunning() throws {
