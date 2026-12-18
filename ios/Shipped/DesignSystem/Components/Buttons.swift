@@ -1,7 +1,8 @@
 // Buttons.swift
 // The boards' buttons: full width, 56 points tall at the default text size,
 // corners of 28, a 17-point bold label. They grow with Dynamic Type and wrap
-// rather than truncate.
+// rather than truncate, between words: a word wider than the button shrinks
+// the label rather than break (the `button` style keeps words whole).
 import SwiftUI
 import SharedKit
 
