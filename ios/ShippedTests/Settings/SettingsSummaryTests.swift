@@ -115,6 +115,16 @@ final class SettingsSummaryTests: XCTestCase {
         }
     }
 
+    /// Chicago skips 2:00 to 3:00 AM on March 14, 2027: a 2:30 day end
+    /// is the jump, as Counting reads it.
+    func testASkippedDayEndIsTheJump() throws {
+        let chicago = try XCTUnwrap(TimeZone(identifier: "America/Chicago"))
+        let noon = try XCTUnwrap(DayKey(year: 2027, month: 3, day: 14)).noon(in: chicago)
+        let halfPastTwo = try XCTUnwrap(DayEnd(minutesAfterMidnight: 150))
+        let time = SettingsSummary.time(of: halfPastTwo, near: noon, timeZone: chicago)
+        XCTAssertEqual(time, Date(timeIntervalSince1970: 1_805_011_200)) // 2027-03-14T08:00:00Z
+    }
+
     func testTheWheelOffersEveryHalfHourAndTheCurrentTime() {
         let options = DayEndOptions.all(including: 4 * 60)
         XCTAssertEqual(options.count, 48)

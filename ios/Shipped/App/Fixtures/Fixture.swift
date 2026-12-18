@@ -75,19 +75,9 @@ enum Fixture: String, CaseIterable, Sendable {
 /// Days counted back from the fixtures' Thursday.
 struct FixtureCalendar {
     let timeZone: TimeZone
-    private var calendar: Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        return calendar
-    }
 
     func date(daysBeforeToday: Int, hour: Int, minute: Int = 0) -> Date {
-        let key = day(daysBeforeToday: daysBeforeToday)
-        let parts = DateComponents(year: key.year, month: key.month, day: key.day, hour: hour, minute: minute)
-        guard let date = calendar.date(from: parts) else {
-            preconditionFailure("A fixture date is out of range")
-        }
-        return date
+        day(daysBeforeToday: daysBeforeToday).time(minutesAfterMidnight: hour * 60 + minute, in: timeZone)
     }
 
     func day(daysBeforeToday: Int) -> DayKey {
