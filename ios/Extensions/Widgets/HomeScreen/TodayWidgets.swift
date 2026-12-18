@@ -108,7 +108,7 @@ struct TodayMediumView: View {
                 HStack(alignment: .top, spacing: 14) {
                     VStack(alignment: .leading, spacing: 0) {
                         header
-                        HomeScreenNumeral(model.counted ?? 0, color: colors.number, size: 84)
+                        HomeScreenNumeral(model.counted ?? 0, color: colors.number, style: .numeralLarge)
                     }
                     // Its ideal width, so the rows get the rest: the header's
                     // spacer would otherwise take the whole widget.
@@ -118,7 +118,7 @@ struct TodayMediumView: View {
                         Spacer(minLength: 4)
                         if let status = HomeScreenCopy.status(model) {
                             status
-                                .font(.footnote.weight(.heavy))
+                                .shippedFont(.caption)
                                 .foregroundStyle(colors.primary)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.7)
@@ -133,13 +133,13 @@ struct TodayMediumView: View {
     @ViewBuilder private func rows(_ model: WidgetModel, colors: HomeScreenColors) -> some View {
         if model.recent.isEmpty {
             HomeScreenCopy.goShip
-                .font(.subheadline.weight(.bold))
+                .shippedFont(.widgetRow)
                 .foregroundStyle(colors.secondary)
                 .padding(.vertical, 5)
         } else {
             ForEach(Array(model.recent.enumerated()), id: \.offset) { _, commit in
                 row(commit)
-                    .font(.subheadline.weight(.bold))
+                    .shippedFont(.widgetRow)
                     .foregroundStyle(colors.primary)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)

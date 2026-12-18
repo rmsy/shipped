@@ -110,9 +110,9 @@ public struct ShippedTextStyle: Hashable, Sendable {
         UIFont.systemFont(ofSize: pointSize(at: category), weight: weight.uiKit)
     }
 
-    /// The same style drawn at another size at the default text size, for
-    /// the one place a board draws it larger (medium Today's 84-point
-    /// number). Everything else, its cap included, stays as it is.
+    /// The same style drawn at another size at the default text size.
+    /// Everything else, its cap included, stays as it is. Where a board
+    /// draws a style larger, prefer a named style (`numeralLarge`).
     public func sized(_ size: CGFloat) -> ShippedTextStyle {
         ShippedTextStyle(
             name: name, size: size, weight: weight, trackingEm: trackingEm,
@@ -223,7 +223,56 @@ extension ShippedTextStyle {
         display, numeral, stat, headline, screenTitle, title, title2, title3,
         countUnit, emphasis, lede, rowLabel, rowValue, eyebrow, button, detail,
         message, footnote, caption,
+        numeralLarge, widgetLine, numeralUnit, widgetRow, widgetLabel, widgetDetail,
+        ringNumber, axisLabel,
     ]
+}
+
+// The styles only widgets use, from the Widgets and Lock Screen boards. A
+// widget's header is `caption`, as in the app.
+extension ShippedTextStyle {
+    /// Medium Today's number, larger than `numeral`. 84 pt. Set it with
+    /// `Text(trackedNumber:)`.
+    public static let numeralLarge = ShippedTextStyle(
+        name: "numeralLarge", size: 84, weight: .heavy, trackingEm: -0.06,
+        relativeTo: .largeTitle, maximumSize: 110
+    )
+    /// A widget's main line: the Lock Screen's "3 of 5", and what a widget
+    /// says instead of its number ("Finish setting up"). 17 pt heavy.
+    public static let widgetLine = ShippedTextStyle(
+        name: "widgetLine", size: 17, weight: .heavy, trackingEm: 0,
+        relativeTo: .headline, maximumSize: nil
+    )
+    /// The word under a small widget's number ("of 5", "days"). 15 pt heavy.
+    public static let numeralUnit = ShippedTextStyle(
+        name: "numeralUnit", size: 15, weight: .heavy, trackingEm: 0,
+        relativeTo: .subheadline, maximumSize: nil
+    )
+    /// A row in a widget's list (a commit's first line). 14 pt bold.
+    public static let widgetRow = ShippedTextStyle(
+        name: "widgetRow", size: 14, weight: .bold, trackingEm: 0,
+        relativeTo: .subheadline, maximumSize: nil
+    )
+    /// The Lock Screen widget's name ("Shipped"). 13 pt bold.
+    public static let widgetLabel = ShippedTextStyle(
+        name: "widgetLabel", size: 13, weight: .bold, trackingEm: 0,
+        relativeTo: .footnote, maximumSize: nil
+    )
+    /// The Lock Screen widget's second line ("Two to go"). 13 pt semibold.
+    public static let widgetDetail = ShippedTextStyle(
+        name: "widgetDetail", size: 13, weight: .semibold, trackingEm: 0,
+        relativeTo: .footnote, maximumSize: nil
+    )
+    /// The count inside the Lock Screen's ring. 18 pt heavy.
+    public static let ringNumber = ShippedTextStyle(
+        name: "ringNumber", size: 18, weight: .heavy, trackingEm: 0,
+        relativeTo: .headline, maximumSize: nil
+    )
+    /// The letters under a chart's bars (This week's weekdays). 11 pt bold.
+    public static let axisLabel = ShippedTextStyle(
+        name: "axisLabel", size: 11, weight: .bold, trackingEm: 0,
+        relativeTo: .caption, maximumSize: nil
+    )
 }
 
 /// Applies a text style at its Dynamic Type size, with its tracking.

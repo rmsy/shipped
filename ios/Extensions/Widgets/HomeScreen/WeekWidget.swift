@@ -58,7 +58,7 @@ struct WeekBars: View {
                             .frame(maxHeight: .infinity, alignment: .bottom)
                     }
                     Text(verbatim: Self.letter(day.day.weekday, symbols: symbols))
-                        .font(.caption2.weight(.bold))
+                        .shippedFont(.axisLabel)
                         .foregroundStyle(colors.secondary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
