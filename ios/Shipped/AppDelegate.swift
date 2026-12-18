@@ -66,7 +66,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         startSentry()
 
         // Before anything that catches up from the Worker's log.
-        let worker = WorkerClient(baseURL: BackendClient.baseURL, authorizer: appCheckAuthorizer)
+        let worker = WorkerClient(baseURL: BackendEnvironment.current.workerURL, authorizer: appCheckAuthorizer)
         Ingest.client = worker
         // Registers this device for its accounts' commits, and keeps their
         // tokens fresh. Not in tests or on fixture data, which have no

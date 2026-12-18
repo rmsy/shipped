@@ -42,13 +42,58 @@ simple = { limit = 30, period = 60 }
 [triggers]
 crons = ["17 9 * * *"]
 
-# Secrets set via `wrangler secret put` (values NOT committed):
+# Secrets set via `wrangler secret put` (values NOT committed), in each
+# environment (`--env staging` for staging):
 #   GITHUB_WEBHOOK_SECRET  — HMAC-SHA256 key for verifying webhook signatures
 #   GITHUB_CLIENT_SECRET   — GitHub App OAuth client secret; added server-side to /oauth/{exchange,refresh}
 #   APNS_AUTH_KEY_P8       — full .p8 PEM contents (BEGIN/END lines included)
+#   EMAIL_HASH_KEY         — HMAC key for linked accounts' email hashes (at least 32 characters)
 
 # Static marketing site (landing page + any future privacy/etc. pages). Assets
 # are served before the Worker; misses fall through to Hono so API routes keep
 # working and bad paths still get the existing JSON 404.
 [assets]
 directory = "./public"
+
+# ---------------------------------------------------------------------------
+# Staging (#137): every release goes here first. `--env staging` selects it;
+# the top level above stays production. Vars, D1 databases and rate limits
+# are not inherited by an environment, so each is declared again here, and
+# test/config.test.ts checks both environments have all of them. Debug builds
+# of the app are to talk to staging (ios/Shared/Backend/Environment.swift,
+# off until debugBuildsUseStaging is on).
+# ---------------------------------------------------------------------------
+[env.staging]
+name = "shipped-staging"
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "shipped-devices-staging"
+database_id = "PASTE-STAGING-D1-ID"                    # from `wrangler d1 create shipped-devices-staging`
+migrations_dir = "migrations"
+
+# Staging has its own GitHub App ("Shipped Staging"), since an App sends its
+# webhooks to one address. It shares the Apple push key and the Firebase
+# project: the Worker routes each device to Apple's production or sandbox
+# host, and App Check's debug tokens are the project's.
+[env.staging.vars]
+APNS_KEY_ID = "NFV939798U"
+APNS_TEAM_ID = "N6KVBQWA3D"
+APNS_BUNDLE_ID = "me.isaacmoore.shipped"
+GITHUB_CLIENT_ID = "PASTE-STAGING-GITHUB-CLIENT-ID"   # the Shipped Staging App's client ID
+FIREBASE_PROJECT_NUMBER = "506893557874"
+
+# Same limits as production, in namespaces of their own so staging's calls
+# never count against production's.
+[[env.staging.ratelimits]]
+name = "REGISTER_RATE_LIMIT"
+namespace_id = "9101"
+simple = { limit = 10, period = 60 }
+
+[[env.staging.ratelimits]]
+name = "LOG_RATE_LIMIT"
+namespace_id = "9102"
+simple = { limit = 30, period = 60 }
+
+[env.staging.triggers]
+crons = ["17 9 * * *"]

@@ -3,6 +3,19 @@ import {
   defineWorkersConfig,
   readD1Migrations,
 } from "@cloudflare/vitest-pool-workers/config";
+import { unstable_readConfig } from "wrangler";
+import type { WranglerEnvironment } from "./test/env";
+
+/** What `test/config.test.ts` checks of one environment in `wrangler.toml`,
+ *  as wrangler resolves it. The tests run in workerd, which can't read it. */
+function wranglerEnvironment(env?: string): WranglerEnvironment {
+  const config = unstable_readConfig(
+    { config: path.join(__dirname, "wrangler.toml"), env },
+    { hideWarnings: true },
+  ) as WranglerEnvironment;
+  const { name, vars, d1_databases, ratelimits, triggers, assets } = config;
+  return { name, vars, d1_databases, ratelimits, triggers, assets };
+}
 
 export default defineWorkersConfig(async () => {
   const migrations = await readD1Migrations(path.join(__dirname, "migrations"));
@@ -37,6 +50,10 @@ export default defineWorkersConfig(async () => {
               APNS_BUNDLE_ID: "me.isaacmoore.shipped",
               FIREBASE_PROJECT_NUMBER: "506893557874",
               TEST_MIGRATIONS: migrations,
+              WRANGLER_ENVIRONMENTS: JSON.stringify({
+                production: wranglerEnvironment(),
+                staging: wranglerEnvironment("staging"),
+              }),
             },
           },
         },

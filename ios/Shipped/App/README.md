@@ -58,7 +58,7 @@ fixture, with no onboarding and no network:
 | --- | --- |
 | `-scene today -fixture goalMet` | that scene on that fixture (the scene's first fixture if none is named) |
 | `-fixture secondDevice` | the whole app on that fixture |
-| `-scenes` | the list of every scene and fixture, to open one from |
+| `-scenes` | the list of every scene and fixture, to open one from, under a row naming the Worker this build talks to (`BackendEnvironment`) |
 
 In Xcode, add them under the scheme's Run > Arguments; from the command line,
 `xcrun simctl launch "$(scripts/ios-sim.sh)" me.isaacmoore.shipped -scene today -fixture goalMet`.
