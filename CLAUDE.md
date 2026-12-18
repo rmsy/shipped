@@ -492,6 +492,24 @@ Allowed:
 When one of the forbidden actions is needed, stop and give Isaac the exact command or
 step.
 
+`.claude/settings.json` enforces the Cloudflare part with `permissions.deny` rules.
+They hold in every session on a checkout that has them, Remote Control included:
+
+- Any Bash command whose text has `wrangler` followed by a write verb (`deploy`,
+  `delete`, `put`, `create`, `update`, `apply`, `execute`, `rollback`, `upload` and the
+  rest), including through `npx`, `pnpm exec`, a path or `sh -c`, and `dev --remote`.
+- The worker scripts that wrap them (`deploy:prod`, `db:migrate:prod`, and their
+  staging and remote names), any `api.cloudflare.com` call, and every tool of an MCP
+  server whose name contains Cloudflare.
+
+Read-only wrangler commands (`whoami`, `tail`, `d1 list`, `d1 migrations list`,
+`versions list`, `secret list`, `kv key get` and so on) and `db:migrate:local` still
+run. The rules read only the command text: a script file that calls wrangler gets
+past them, so they back up the rule above rather than replace it. They also refuse a
+commit message or `gh api` body that names one of those commands: write it to a file
+and pass the file (`git commit -F`, `-F body=@file`). Never change these rules to get
+a command through; give Isaac the command.
+
 ## Footguns (things we've actually hit)
 
 - **`ios/project.yml` is the source of truth for the Xcode project.** Never
