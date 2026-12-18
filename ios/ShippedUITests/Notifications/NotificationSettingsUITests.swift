@@ -37,14 +37,6 @@ final class NotificationSettingsUITests: XCTestCase {
         item.tap()
     }
 
-    /// Taps one of the demo prompt's buttons, once it shows.
-    @MainActor
-    private func answerPrompt(_ button: String, in app: XCUIApplication) {
-        let prompt = app.alerts.firstMatch
-        XCTAssertTrue(prompt.waitForExistence(timeout: 5))
-        prompt.buttons[button].tap()
-    }
-
     @MainActor
     private func offNote(_ app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any)["notifications.offInIOS"]
@@ -107,7 +99,7 @@ final class NotificationSettingsUITests: XCTestCase {
         XCTAssertFalse(app.alerts.firstMatch.exists, "Never asks nothing")
 
         pick("Every commit", in: app)
-        answerPrompt("Don’t Allow", in: app)
+        app.answerFakePrompt("Don’t Allow")
         // Kept for the user's other devices; this one says it won't notify.
         waitForLabel(style(app), containing: "Every commit")
         XCTAssertTrue(offNote(app).waitForExistence(timeout: 5))
@@ -122,7 +114,7 @@ final class NotificationSettingsUITests: XCTestCase {
         let app = launch("notificationsNotAsked")
         pick("Never", in: app)
         pick("Every commit", in: app)
-        answerPrompt("Allow", in: app)
+        app.answerFakePrompt("Allow")
         waitForLabel(style(app), containing: "Every commit")
         XCTAssertTrue(thisDevice(app).exists)
         XCTAssertFalse(offNote(app).exists)
@@ -169,7 +161,7 @@ final class NotificationSettingsUITests: XCTestCase {
         XCTAssertFalse(app.alerts.firstMatch.exists, "Turning it off asks nothing")
 
         flip(toggle)
-        answerPrompt("Don’t Allow", in: app)
+        app.answerFakePrompt("Don’t Allow")
         // The switch and the style stay as set; the note says this device
         // won't get notifications.
         waitForValue(toggle, "1")

@@ -31,8 +31,10 @@ Paths are from `ios/`. Built in #111, from the boards Onboard09 to Onboard11.
   the synced `UserSettings.notifications`, and `notifyOnThisDevice` is
   turned on, since this is the first device.
 
-The three share one frame, `SetupScaffold` (headline, content, buttons
-kept in view); steps 9 and 10 add the dots and a line under them with
+The three share `SetupScaffold`, the headline over the step's content in
+the onboarding frame (`OnboardingScaffold`: buttons pinned at the bottom,
+ending the page at accessibility text sizes); steps 9 and 10 add the dots,
+sized as every onboarding step's are, and a line under them with
 `SetupPage`. At accessibility text sizes the dots go, the notification
 previews stack their parts, and the choices put their mark above the words,
 so the words have the width and none breaks. `NotificationStepRules` and `PreviewNotice.notices` hold what
