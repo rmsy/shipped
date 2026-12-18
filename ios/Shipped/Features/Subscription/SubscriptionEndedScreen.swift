@@ -193,9 +193,10 @@ private struct SubscriptionEndedContent: View {
             .buttonStyle(.shippedOnBrand)
             .accessibilityIdentifier("subscription.ended.retry")
         } else {
-            // A free trial (never subscribed before) schedules its
-            // reminder, and asks for permission as the paywall does; the
-            // screen shows that step (`isAskingForReminder`).
+            // A free trial (never subscribed before) gets its reminder
+            // from the subscription service, and asks for permission as
+            // the paywall does; the screen shows that step
+            // (`isAskingForReminder`).
             Button { Task { _ = await model.subscribe(choice: app.settings.notifications.value) } } label: {
                 if model.isBusy {
                     ProgressView().tint(Color.brand)
