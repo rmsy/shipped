@@ -41,6 +41,14 @@ lines in `SceneRegistry.swift`.
   one with `@Environment(Router.self)` and `router.show(.settings)`, and
   closes it with `router.dismiss()`; the route decides whether it is pushed,
   a sheet or full screen, and `RouteScreen` maps it to the feature's view.
+- **The status bar.** A screen on a background of its own sets the status
+  bar with `.statusBar(on: .light)` or `.dark` (`StatusBar.swift`); nil
+  leaves it to the system. Of the screens in a window that set it, the
+  last to arrive wins, so a full-screen cover sets its own over the screen
+  below. It draws from a window above the app's that takes no touches and
+  shows only while a screen asks, so nothing changes the app's light or
+  dark: alerts, sheets and the keyboard keep the system's. A sheet over
+  such a screen keeps the screen's status bar.
 - **The recap**: see
   [Features/Recap/README.md](../Features/Recap/README.md).
 - **Fixtures** (`Shipped/App/Fixtures/`, debug builds only): named data for
