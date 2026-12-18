@@ -34,6 +34,12 @@ struct SettingsDayEndPage: View {
         }
         .onAppear { draft = draft ?? model.settings.dayEnd.value.minutesAfterMidnight }
     }
+
+    /// The chosen time ("4:00 AM"), large.
+    static func chosen(_ time: String) -> some View {
+        Text(trackedNumber: time)
+            .shippedFont(.numeral)
+    }
 }
 
 /// The times the wheel offers: every half hour of the day, and the current
@@ -71,8 +77,7 @@ private struct DayEndWheel: View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
             neighbour(index - 2, far: true)
             neighbour(index - 1, far: false)
-            SettingsText.numeral(time(minutes))
-                .shippedFont(.numeral)
+            SettingsDayEndPage.chosen(time(minutes))
                 .foregroundStyle(.brandText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.4)

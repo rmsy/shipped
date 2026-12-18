@@ -24,6 +24,12 @@ struct SettingsGoalPage: View {
         }
         .onAppear { draft = draft ?? model.goal }
     }
+
+    /// The goal, large.
+    static func number(_ goal: Int, locale: Locale) -> some View {
+        Text(trackedNumber: goal.formatted(.number.locale(locale)))
+            .shippedFont(.numeral)
+    }
 }
 
 /// The goal, large, between a minus and a plus. VoiceOver reads the number
@@ -31,14 +37,14 @@ struct SettingsGoalPage: View {
 private struct GoalStepper: View {
     @Binding var goal: Int
 
+    @Environment(\.locale) private var locale
     @ScaledMetric(relativeTo: .title) private var buttonSize: CGFloat = Size.buttonHeight
 
     var body: some View {
         HStack(spacing: Spacing.m) {
             step(by: -1, systemImage: "minus", identifier: "settings.goal.fewer")
             VStack(spacing: Spacing.xxs) {
-                SettingsText.numeral(goal.formatted(.number))
-                    .shippedFont(.numeral)
+                SettingsGoalPage.number(goal, locale: locale)
                     .foregroundStyle(.brandText)
                     .monospacedDigit()
                     .lineLimit(1)
