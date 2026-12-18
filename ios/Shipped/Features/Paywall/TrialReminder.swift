@@ -4,22 +4,21 @@
 import Foundation
 import UserNotifications
 
-/// Schedules and cancels the trial reminder, and asks for permission to
-/// show it. Its parts are closures so tests and fixtures can stand in for
-/// the notification center.
+/// Schedules and cancels the trial reminder, and reads whether iOS lets it
+/// show. Nothing here asks iOS: the reminder's step asks through
+/// `NotificationService.askForTrialReminder()`. Its parts are closures so
+/// tests and fixtures can stand in for the notification center.
 struct TrialReminder: Sendable {
-    enum Permission: Sendable {
-        case allowed
-        case notAsked
-        case denied
-    }
+    typealias Permission = NotificationPermission
 
     /// The reminder comes this many days before the trial ends.
     static let daysBefore = 2
     static let identifier = "me.isaacmoore.shipped.trialReminder"
 
     var permission: @MainActor @Sendable () async -> Permission
-    /// Asks iOS; true if notifications are allowed now.
+    /// True if notifications are allowed now, once the reminder's step has
+    /// been answered. The step asks through the notification service
+    /// first (`PaywallScreen`), so the live one only reads.
     var askPermission: @MainActor @Sendable () async -> Bool
     /// Replaces any reminder with one at `date` saying `body`.
     var add: @MainActor @Sendable (_ date: Date, _ body: String) async -> Void
@@ -45,19 +44,20 @@ struct TrialReminder: Sendable {
 }
 
 extension TrialReminder {
-    /// Through the notification center.
-    static let live = TrialReminder(
-        permission: {
-            switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
-            case .authorized, .provisional, .ephemeral: return .allowed
-            case .notDetermined: return .notAsked
-            case .denied: return .denied
-            @unknown default: return .denied
-            }
-        },
-        askPermission: {
-            (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
-        },
+    /// Reads the permission from `system`, as the notification service
+    /// does, and asks nothing; `add` and `cancel` as given.
+    static func reading(_ system: @escaping @MainActor @Sendable () -> NotificationSystem,
+                        add: @escaping @MainActor @Sendable (_ date: Date, _ body: String) async -> Void,
+                        cancel: @escaping @MainActor @Sendable () -> Void) -> TrialReminder {
+        TrialReminder(permission: { await system().permission() },
+                      askPermission: { await system().permission() == .allowed },
+                      add: add, cancel: cancel)
+    }
+
+    /// Through the notification center, reading the permission from the
+    /// notification service's system.
+    static let live = TrialReminder.reading(
+        { LiveNotificationSystem.shared },
         add: { date, body in
             let content = UNMutableNotificationContent()
             content.body = body

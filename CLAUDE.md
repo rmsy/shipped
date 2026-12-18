@@ -208,7 +208,8 @@ bundle exec fastlane beta   # TestFlight
   the synced choice stays, and Notifications says so. The trial reminder is
   a local notification, scheduled only once notifications are allowed; after
   the paywall, it asks only when the choice is Never and iOS hasn't been
-  asked (#52, #287; it asks iOS itself until #313). See `ios/Shipped/Features/Notifications/README.md`.
+  asked, through the service (#52, #287, #313). Onboarding's step 11 asks
+  through it too, and a decline there keeps the picked choice (#313). See `ios/Shipped/Features/Notifications/README.md`.
 
 ## Conventions
 

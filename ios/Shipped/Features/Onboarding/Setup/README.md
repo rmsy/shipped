@@ -25,11 +25,13 @@ Paths are from `ios/`. Built in #111, from the boards Onboard09 to Onboard11.
 - **Notifications** (`NotificationsStep`): Every commit, Only big moments
   (chosen to start) or Never, with a preview of what each puts on the Lock
   Screen, drawn with the app's icon as the shield's tile draws it (the
-  commit-grid mark on the brand orange). Continue with a choice that notifies
-  shows Apple's prompt, which iOS shows once; declined, the setting is
-  saved as Never without comment. Never asks nothing. The choice goes to
-  the synced `UserSettings.notifications`, and `notifyOnThisDevice` is
-  turned on, since this is the first device.
+  commit-grid mark on the brand orange). Continue turns `notifyOnThisDevice`
+  on, since this is the first device, then saves the choice to the synced
+  `UserSettings.notifications` through `NotificationService.choose(_:)`
+  (`chooseInOnboarding(_:)`, #313). A choice that notifies shows Apple's
+  prompt first, which iOS shows once; declined, the choice is still saved,
+  without comment, and only this device stays quiet (Isaac's ruling of
+  December 18, 2026). Never asks nothing.
 
 The three share one frame, `SetupScaffold` (headline, content, buttons
 kept in view); steps 9 and 10 add the dots and a line under them with
@@ -51,11 +53,13 @@ ScreenTimeStep()
 
 ## iOS's prompts on fixture data
 
-The steps ask iOS through `SetupSystem` (`AppModel.setupSystem`). On
-fixture data (previews, the scene launcher, UI tests) a fake stands in:
-its prompts are alerts worded like Apple's and marked as a demo, and the
-app picker is a sheet with Pick apps and Done (nothing picked). Like iOS,
-the fake asks about notifications once per launch.
+Steps 9 and 10 ask iOS through `SetupSystem` (`AppModel.setupSystem`);
+step 11 asks through the notification service's system
+(`AppModel.setupNotificationSystem`). On fixture data (previews, the scene
+launcher, UI tests) fakes stand in: their prompts are alerts worded like
+Apple's and marked as a demo, and the app picker is a sheet with Pick apps
+and Done (nothing picked). Step 11's fake (`FakeNotificationSystem`)
+starts not asked, as on a new install, and like iOS asks once per launch.
 
 `-scene onboardingSetup` runs the three steps one after the other outside
 the flow, then lists what they saved; `ShippedUITests/Onboarding/SetupTests.swift`

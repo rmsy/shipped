@@ -28,7 +28,13 @@ struct PaywallScreen: View {
         Group {
             if model.isAskingForReminder {
                 TrialReminderStep(
-                    allow: { act { await model.allowReminder() } },
+                    // iOS is asked through the notification service, which
+                    // leaves the choice as it is, Never included; the model
+                    // then reads the answer and has the reminder scheduled.
+                    allow: { act {
+                        _ = await NotificationService(model: app).askForTrialReminder()
+                        return await model.allowReminder()
+                    } },
                     skip: { handle(model.skipReminder()) }
                 )
                 .transition(.opacity)
