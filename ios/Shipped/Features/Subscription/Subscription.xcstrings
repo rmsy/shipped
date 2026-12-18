@@ -1,8 +1,113 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Access until" : {
+      "comment" : "Subscription page: during a payment problem, the row with the day access ends."
+    },
+    "Apple couldn’t charge your card. Shipped keeps working while you sort it out." : {
+      "comment" : "Payment problem page: under the headline, when Apple gives no date access ends."
+    },
+    "Apple couldn’t charge your card. Shipped keeps working while you sort it out. Update your payment details by %@." : {
+      "comment" : "Payment problem page: under the headline. The date access ends, as 'December 26'."
+    },
+    "Apple is still trying to charge your card." : {
+      "comment" : "Subscription ended, while Apple still retries the payment: above Update payment."
+    },
+    "Couldn’t check your subscription yet." : {
+      "comment" : "Subscription page: the headline before the App Store has answered."
+    },
+    "Couldn’t load the plans." : {
+      "comment" : "Subscription ended: the plans' prices couldn't be loaded, as when offline."
+    },
+    "Ended" : {
+      "comment" : "Subscription page: the row with the day the subscription ended."
+    },
+    "Loading plans" : {
+      "comment" : "VoiceOver: Subscription ended is loading the plans' prices."
+    },
+    "Manage subscription" : {
+      "comment" : "Subscription page: opens Apple's Manage Subscriptions sheet."
+    },
+    "Not now" : {
+      "comment" : "Payment problem card on Today: hides the card."
+    },
+    "Paid through" : {
+      "comment" : "Subscription page: the row with the day the paid period ends, renewing or not."
+    },
+    "Plan" : {
+      "comment" : "Subscription page: the row naming the plan."
+    },
+    "Privacy" : {
+      "comment" : "Subscription ended: opens the Privacy Policy."
+    },
+    "Privacy Policy" : {
+      "comment" : "VoiceOver: the Privacy link."
+    },
+    "Restore" : {
+      "comment" : "Restores a subscription bought before."
+    },
+    "Restore purchases" : {
+      "comment" : "VoiceOver: the Restore link."
+    },
+    "Resubscribe" : {
+      "comment" : "Subscription ended: the button that buys the selected plan."
+    },
+    "Shipped isn’t locking anything right now." : {
+      "comment" : "Subscription ended: under the headline, with no streak to keep."
+    },
+    "Shipped isn’t locking anything right now. Your %lld-day streak is safe, and it’s waiting for you." : {
+      "comment" : "Subscription ended: under the headline. The current streak's length in days, as '13'."
+    },
+    "Shipped keeps working while you sort it out." : {
+      "comment" : "Payment problem card on Today: its line, when Apple gives no date access ends."
+    },
+    "Shipped keeps working. Update your payment details by %@." : {
+      "comment" : "Payment problem card on Today: its line. The date access ends, as 'December 26'."
+    },
     "Subscription" : {
       "comment" : "Title of the Subscription screen in Settings."
+    },
+    "Subscription ended" : {
+      "comment" : "Subscription ended: the label at the top of the screen."
+    },
+    "Terms" : {
+      "comment" : "Subscription ended: opens the Terms of Use."
+    },
+    "Terms of Use" : {
+      "comment" : "VoiceOver: the Terms link."
+    },
+    "Trial ends" : {
+      "comment" : "Subscription page: the row with the day the free trial ends."
+    },
+    "Try again" : {
+      "comment" : "Subscription ended: loads the plans again after they couldn't be loaded."
+    },
+    "Update payment" : {
+      "comment" : "Opens Apple's payment details, after a renewal payment failed."
+    },
+    "Working" : {
+      "comment" : "VoiceOver: on a button while a purchase or restore runs."
+    },
+    "You have lifetime access." : {
+      "comment" : "Subscription page: the headline for lifetime access, as TestFlight testers have."
+    },
+    "Your apps are unlocked." : {
+      "comment" : "Subscription ended: the headline."
+    },
+    "Your apps lock again until you hit today’s goal." : {
+      "comment" : "Subscription ended: above Resubscribe, when today counts and its goal isn't met."
+    },
+    "Your payment didn’t go through." : {
+      "comment" : "Payment problem: the headline, and the card's title on Today."
+    },
+    "Your subscription ended." : {
+      "comment" : "Subscription page: the headline once the subscription ended."
+    },
+    "You’re on a free trial." : {
+      "comment" : "Subscription page: the headline during the free trial."
+    },
+    "You’re subscribed." : {
+      "comment" : "Subscription page: the headline while subscribed."
     }
   },
   "version" : "1.0"

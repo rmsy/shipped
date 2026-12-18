@@ -47,6 +47,15 @@ enum Fixture: String, CaseIterable, Sendable {
     case passUsed
     /// The subscription ended three days ago.
     case subscriptionEnded
+    /// 3 of 5 today; a renewal payment failed, and Apple's billing grace
+    /// period keeps Shipped working until December 26.
+    case paymentProblem
+    /// The grace period ran out a week ago and Apple still retries the
+    /// payment: ended, with a lapsed week behind today.
+    case billingRetry
+    /// 3 of 5 today, with lifetime access (an active subscription with no
+    /// end), as TestFlight testers have.
+    case lifetime
     /// Data from iCloud, nothing set up on this device.
     case secondDevice
     /// The only account needs reconnecting.
@@ -215,6 +224,27 @@ private struct FixtureBuilder {
                 expiresAt: calendar.date(daysBeforeToday: 3, hour: 9),
                 checkedAt: now
             )
+            return snapshot
+
+        case .paymentProblem:
+            var snapshot = setUp(today: 3, history: history(missed: [14]))
+            let graceEnds = calendar.date(daysBeforeToday: -9, hour: 9)
+            snapshot.subscription = SubscriptionState(
+                status: .gracePeriod, expiresAt: graceEnds, gracePeriodEndsAt: graceEnds, checkedAt: now
+            )
+            return snapshot
+
+        case .billingRetry:
+            var snapshot = setUp(today: 0, history: history(missed: [], lapsed: 1...7))
+            let graceEnded = calendar.date(daysBeforeToday: 7, hour: 9)
+            snapshot.subscription = SubscriptionState(
+                status: .billingRetry, expiresAt: graceEnded, gracePeriodEndsAt: graceEnded, checkedAt: now
+            )
+            return snapshot
+
+        case .lifetime:
+            var snapshot = setUp(today: 3, history: history(missed: [14]))
+            snapshot.subscription = SubscriptionState(status: .active, expiresAt: nil, checkedAt: now)
             return snapshot
 
         case .secondDevice:

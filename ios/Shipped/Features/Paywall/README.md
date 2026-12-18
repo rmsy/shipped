@@ -2,9 +2,11 @@
 
 Paths are from `ios/`.
 
-The paywall (#52) is onboarding's step 12, and the screen #124 opens to
-resubscribe (`Route.paywall`, with Close). The subscription service it
-buys through is `Shipped/Services/Subscriptions.swift`.
+The paywall (#52) is onboarding's step 12; opened as `Route.paywall` it has
+Close. "Subscription ended" (#124) sells the plans itself, through the same
+`PaywallModel` (see [Subscription](../Subscription/README.md)). The
+subscription service it buys through is
+`Shipped/Services/Subscriptions.swift`.
 
 ## The subscription state
 

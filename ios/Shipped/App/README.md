@@ -12,7 +12,9 @@ lines in `SceneRegistry.swift`.
   otherwise the three tabs. A flow stays until it calls
   `AppModel.finishSetup()`. While a problem applies (`Problem.current`:
   Screen Time off, no GitHub account, every account to reconnect), its
-  screen shows in place of the tabs.
+  screen shows in place of the tabs. While the subscription has ended,
+  "Subscription ended" shows in place of both (`.showsSubscriptionEnded()`,
+  see [Features/Subscription/README.md](../Features/Subscription/README.md)).
 - **The model.** `AppModel` reads everything screens need from the store and
   reloads when the store changes. Its `now` moves on at each quarter hour and
   at today's end, so screens keep up with the time while the app stays open.
