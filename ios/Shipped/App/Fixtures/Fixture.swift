@@ -245,6 +245,7 @@ private struct FixtureBuilder {
         case .lifetime:
             var snapshot = setUp(today: 3, history: history(missed: [14]))
             snapshot.subscription = SubscriptionState(status: .active, expiresAt: nil, checkedAt: now)
+            snapshot.plan = .lifetime
             return snapshot
 
         case .secondDevice:

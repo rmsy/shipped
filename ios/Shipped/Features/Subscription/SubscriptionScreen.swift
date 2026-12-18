@@ -12,18 +12,12 @@ import SharedKit
 /// headline. Lifetime access (TestFlight testers) shows that in place of a
 /// plan, and has nothing to manage.
 ///
-/// The plan isn't in `SubscriptionState`: #272 carries it to the model and
-/// passes it in here. Until then it is `nil`, and the plan row is left out.
+/// The plan isn't in `SubscriptionState`: it comes from `AppModel.plan`
+/// (#272), and the plan row is left out while that isn't known.
 struct SubscriptionScreen: View {
-    let plan: Plan?
-
     @Environment(AppModel.self) private var app
     @State private var model: PaywallModel?
     @State private var showsManage = false
-
-    init(plan: Plan? = nil) {
-        self.plan = plan
-    }
 
     var body: some View {
         let standing = SubscriptionStanding(app.subscription, now: app.now)
@@ -79,8 +73,12 @@ struct SubscriptionScreen: View {
     /// active subscription or a payment problem. Lifetime access has no
     /// plan; its headline says so.
     private func planName(_ standing: SubscriptionStanding) -> String? {
-        guard let plan, standing.hasAppStoreSubscription, !standing.isEnded else { return nil }
-        return PaywallText.name(plan)
+        guard standing.hasAppStoreSubscription, !standing.isEnded else { return nil }
+        switch app.plan {
+        case .yearly: return PaywallText.name(.yearly)
+        case .monthly: return PaywallText.name(.monthly)
+        case .lifetime, nil: return nil
+        }
     }
 
     private func heading(_ standing: SubscriptionStanding, text: SubscriptionText) -> some View {
@@ -141,7 +139,7 @@ struct SubscriptionScreen: View {
 }
 
 #if DEBUG
-#Preview("Active") { SubscriptionScreen(plan: .yearly).onFixture(.threeOfFive) }
-#Preview("Payment problem") { SubscriptionScreen(plan: .monthly).onFixture(.paymentProblem) }
+#Preview("Active") { SubscriptionScreen().onFixture(.threeOfFive) }
+#Preview("Payment problem") { SubscriptionScreen().onFixture(.paymentProblem) }
 #Preview("Lifetime") { SubscriptionScreen().onFixture(.lifetime) }
 #endif
