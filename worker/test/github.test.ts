@@ -352,8 +352,8 @@ describe("each device's push, from its own accounts' rows", () => {
     );
     // Mona's push left Octo's row as it was, so his phone hears nothing
     // of it (#417).
-    expect([...sent.keys()]).toEqual([monaPhone]);
     expect(sent.has(octoPhone)).toBe(false);
+    expect([...sent.keys()]).toEqual([monaPhone]);
   });
 
   it("sends nothing for a push delivered again", async () => {
