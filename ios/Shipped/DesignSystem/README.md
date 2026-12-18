@@ -24,7 +24,8 @@ font of their own. It follows the approved design reference and Apple's HIG.
   `.shippedAnimation(Motion.fill, value:)`.
   Every text style scales with Dynamic Type, and every animation has its
   Reduce Motion alternative. The title styles (`headline`,
-  `screenTitle`, `title`, `title2`, `title3`) keep their words whole: where
+  `screenTitle`, `title`, `title2`, `title3`) and button labels (`button`)
+  keep their words whole: where
   a word is wider than its line, the text shrinks (to half its size at most)
   instead of breaking the word. A `lineLimit` set on the text, or on a
   container around it, turns that off.
