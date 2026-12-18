@@ -5,10 +5,10 @@
 // at `maximumSize`: they are already larger than any accessibility size,
 // and the HIG lets large text scale less. The title styles and button
 // labels keep their words whole: where a word is wider than the space it
-// has, the text shrinks until that word fits, instead of breaking inside it. Numbers in the
-// tightly tracked numeral styles are set with `Text(trackedNumber:)`, which
-// keeps their last digit whole. In SharedKit, so the widgets set their type
-// from the same styles as the app.
+// has, the text shrinks until that word fits, instead of breaking inside
+// it. Numbers in the tightly tracked numeral styles are set with
+// `Text(trackedNumber:)`, which keeps their last digit whole. In SharedKit,
+// so the widgets set their type from the same styles as the app.
 import SwiftUI
 import UIKit
 
