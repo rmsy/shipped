@@ -47,7 +47,9 @@ struct PaywallScreen: View {
         .toolbar(inOnboarding ? .automatic : .hidden, for: .navigationBar)
         .background { if !inOnboarding { Color.brand.ignoresSafeArea() } }
         .task { await model.load() }
-        .task(id: model.pendingPlan) { await followApproval() }
+        .task(id: model.approvalWait) {
+            handle(await model.followApproval { app.settings.notifications.value })
+        }
         .onChange(of: isSubscribed, initial: true) { _, subscribed in
             // Onboarding resumed here after a purchase (the app quit on the
             // reminder's step), or the store answered for a subscription
@@ -86,25 +88,6 @@ struct PaywallScreen: View {
         guard next == .finish, !isDone else { return }
         isDone = true
         if inOnboarding { onboarding.finish() } else { router.dismiss() }
-    }
-
-    /// While a purchase waits for approval, goes on once it is approved:
-    /// listens first, then reads the state once, so an approval between the
-    /// two isn't missed.
-    private func followApproval() async {
-        guard model.pendingPlan != nil else { return }
-        let changes = model.backend.stateChanges()
-        if let state = try? await model.backend.currentState(), await approved(state) { return }
-        for await state in changes {
-            if await approved(state) { return }
-        }
-    }
-
-    private func approved(_ state: SubscriptionState) async -> Bool {
-        let next = await model.stateChanged(state, choice: app.settings.notifications.value)
-        guard next != .stay else { return false }
-        handle(next)
-        return true
     }
 
     @ViewBuilder private var doneMarker: some View {

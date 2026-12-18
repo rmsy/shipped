@@ -95,6 +95,12 @@ can still have it included). Yearly is selected to start.
   for an Ask to Buy approval, so the restored state, which RevenueCat's
   stream reports again, is never taken for the approval: no trial reminder
   and no 12c follow it (#336). One that finds nothing keeps the wait.
+- While a purchase waits for approval, the screen follows the store
+  (`PaywallModel.followApproval`): it listens, then reads the state once.
+  A state the store reports while a restore or another purchase runs is
+  let pass, so the screen follows afresh once each of them ends
+  (`approvalWait`), and an approval that landed meanwhile still ends the
+  step (#347).
 - **The trial reminder's permission** (board 12c): after a purchase or an
   approval that starts a free trial, if the user chose Never for
   notifications and iOS hasn't been asked, 12c asks, for this reminder only.
