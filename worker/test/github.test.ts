@@ -350,19 +350,43 @@ describe("each device's push, from its own accounts' rows", () => {
     expect(JSON.stringify(sent.get(monaPhone))).not.toMatch(
       /octo|private|secret/,
     );
-    // Octo's phone hears his own row again, without Mona's message line.
-    expect(sent.get(octoPhone)?.commits).toEqual([
-      {
-        id: "f77695ae7ad3",
+    // Mona's push left Octo's row as it was, so his phone hears nothing
+    // of it (#417).
+    expect([...sent.keys()]).toEqual([monaPhone]);
+    expect(sent.has(octoPhone)).toBe(false);
+  });
+
+  it("sends nothing for a push delivered again", async () => {
+    const { octoPhone } = await seed();
+    const first = await deliverPush(octoPrivate(), T);
+    expect([...first.keys()]).toEqual([octoPhone]);
+
+    // GitHub redelivers it: the log already holds every row.
+    expect(await handlePush(env.DB, EMAIL_KEY, octoPrivate(), T + 60)).toBe(
+      null,
+    );
+    expect((await deliverPush(octoPrivate(), T + 120)).size).toBe(0);
+  });
+
+  it("sends a commit again when its push changed the row", async () => {
+    const { octoPhone } = await seed();
+    await deliverPush(octoPrivate(), T);
+
+    // The same commit lands on the default branch.
+    const landed = await deliverPush(
+      push({
+        sha: SHA,
         repo: "octo-shipper/private-plans",
-        branch: "secret-launch",
-        defaultBranch: "main",
-        receivedAt: T,
-        weight: 1,
-        squash: false,
-        accounts: [OCTO],
-        coAuthors: [],
-      },
+        branch: "main",
+        sender: { id: OCTO, login: "octo-shipper" },
+        author: "octo-shipper",
+        message: "Draft the launch",
+      }),
+      T + 60,
+    );
+
+    expect(landed.get(octoPhone)?.commits).toMatchObject([
+      { branch: "secret-launch", receivedAt: T, landedAt: T + 60 },
     ]);
   });
 
@@ -396,6 +420,11 @@ describe("each device's push, from its own accounts' rows", () => {
       ]);
     }
     expect(sent.get(octoPhone)?.commits[0]?.accounts).toEqual([OCTO]);
+
+    // The pull request delivered again raises nothing, so sends nothing.
+    expect(
+      await handlePullRequest(env.DB, pullRequestClosedSchema.parse(squashPr)),
+    ).toBeNull();
   });
 
   describe("a squash merge beside another repo's commit with the same ID (#416)", () => {
@@ -514,9 +543,12 @@ describe("each device's push, from its own accounts' rows", () => {
         expect(sent[octoLast]?.get(octoPhone)?.commits).toMatchObject([
           { repo: "Octo-Shipper/Hello-World", weight: 5, squash: true },
         ]);
-        // The pull request never reaches Mona's phone, and nothing raises
-        // her commit there.
+        // Only the lookalike's push reaches Mona's phone, and only it; the
+        // squash's deliveries leave her row as it was, so send her nothing
+        // (#417).
+        expect([...(sent.lookalike?.keys() ?? [])]).toEqual([monaPhone]);
         expect(sent.pullRequest?.has(monaPhone)).toBe(false);
+        expect(sent.squash?.has(monaPhone)).toBe(false);
         for (const delivery of Object.values(sent)) {
           for (const c of delivery.get(monaPhone)?.commits ?? []) {
             expect(c).toMatchObject({

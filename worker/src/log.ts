@@ -117,6 +117,15 @@ export interface CommitLogRow {
 }
 
 /**
+ * A row as a write answers it: `changed` when that write added the row or
+ * changed it. A delivery sends only what it changed (#417): a catch-up with
+ * `since` wouldn't send the rest again either.
+ */
+export interface WrittenRow extends CommitLogRow {
+  readonly changed: boolean;
+}
+
+/**
  * The accounts' commits from the 7 days before `now`, written at or after
  * `since` when given. A commit is in the window if it arrived or landed in
  * it, so one pushed to a branch earlier and merged within the window is
@@ -225,13 +234,40 @@ export interface LogWrite {
 const ROW_COLUMNS = `account_id, commit_id, repo, branch, default_branch,
               received_at, landed_at, weight, squash, co_author`;
 
+/** A write's answer: the key of each row it inserted or changed. */
+const RETURNING_KEYS = "RETURNING account_id, commit_id";
+
+/** A row's key, as `RETURNING_KEYS` answers it. */
+interface RowKey {
+  readonly account_id: number;
+  readonly commit_id: string;
+}
+
+const keyOf = (r: RowKey) => `${r.account_id}:${r.commit_id}`;
+
+/**
+ * `rows`, each marked `changed` when one of `writes` (the answers of
+ * statements ending in `RETURNING_KEYS`) names it.
+ */
+function markWritten(
+  rows: readonly CommitLogRow[],
+  writes: readonly D1Result<unknown>[],
+): WrittenRow[] {
+  const changed = new Set(
+    writes.flatMap((w) => (w.results as RowKey[]).map(keyOf)),
+  );
+  return rows.map((r) => ({ ...r, changed: changed.has(keyOf(r)) }));
+}
+
 /**
  * Writes rows given as one JSON array (`?1`), so a push of any size is one
  * statement. A row that exists is merged as the contract merges a commit:
  * the earliest of each time, the higher weight, squash if either says so,
  * and co-author if either says so. Its repo and branches stay those of its
  * first arrival. `written_at` is the database's clock, and changes only when
- * something did, so a catch-up isn't sent rows it already has.
+ * something did, so a catch-up isn't sent rows it already has. Answers the
+ * key of each row it inserted or changed (`RETURNING` skips a row whose
+ * update's condition failed).
  *
  * `onlyIf` is a further SQL condition on the existing row for it to merge;
  * where it fails, the row is left as it is and nothing is written.
@@ -259,7 +295,8 @@ const upsertRows = (onlyIf = "true") => `
              AND (landed_at IS NULL OR excluded.landed_at < landed_at))
          OR excluded.weight > weight
          OR excluded.squash > squash
-         OR excluded.co_author > co_author)`;
+         OR excluded.co_author > co_author)
+  ${RETURNING_KEYS}`;
 
 const UPSERT_ROWS = upsertRows();
 /** `UPSERT_ROWS`, merging only into an existing row of the same repo. */
@@ -299,7 +336,10 @@ export interface SquashArrival {
 /**
  * Writes one push's counted rows and answers every row of those commits as
  * the log now holds them, every account's, unmerged: each device is sent
- * the merge of its own accounts' rows (payload.ts, `commitsForDevice`).
+ * the merge of its own accounts' rows (payload.ts, `commitsForDevice`). A
+ * row is marked `changed` when this push wrote it, completed it or raised
+ * it; a row it left as it was, such as another account's row of a commit
+ * whose ID starts the same, is not.
  *
  * `squash` is the push's only commit when it is new on the default branch.
  * If a merged pull request in the push's repo noted it as pending, the
@@ -317,7 +357,7 @@ export async function writeCounted(
   db: D1Database,
   rows: readonly LogWrite[],
   squash?: SquashArrival,
-): Promise<CommitLogRow[]> {
+): Promise<WrittenRow[]> {
   const ids = [
     ...new Set([...rows.map((r) => r.id), ...(squash ? [squash.id] : [])]),
   ];
@@ -331,7 +371,8 @@ export async function writeCounted(
           `UPDATE commit_log
               SET repo = ?2, branch = ?3, default_branch = ?3,
                   received_at = ?4, landed_at = ?4, written_at = unixepoch()
-            WHERE commit_id = ?1 AND repo = ?2 COLLATE NOCASE AND ${PENDING}`,
+            WHERE commit_id = ?1 AND repo = ?2 COLLATE NOCASE AND ${PENDING}
+           ${RETURNING_KEYS}`,
         )
         .bind(squash.id, squash.repo, squash.branch, squash.receivedAt),
     );
@@ -359,8 +400,10 @@ export async function writeCounted(
   if (squash) statements.push(spreadSquash(db, squash));
   statements.push(db.prepare(SELECT_ROWS).bind(idsJson));
 
-  const results = await db.batch<CommitLogRow>(statements);
-  return results.at(-1)?.results ?? [];
+  // Every statement but the last answers the keys it wrote, or nothing.
+  const results = await db.batch(statements);
+  const found = (results.at(-1)?.results ?? []) as CommitLogRow[];
+  return markWritten(found, results.slice(0, -1));
 }
 
 /**
@@ -382,7 +425,8 @@ function spreadSquash(
         WHERE commit_log.commit_id = ?1
           AND commit_log.repo = ?2 COLLATE NOCASE AND commit_log.${REAL}
           AND s.w IS NOT NULL
-          AND (commit_log.squash = 0 OR commit_log.weight < s.w)`,
+          AND (commit_log.squash = 0 OR commit_log.weight < s.w)
+       ${RETURNING_KEYS}`,
     )
     .bind(squash.id, squash.repo);
 }
@@ -410,8 +454,9 @@ export interface MergedPullRequest {
  * - **After its push**: if that push brought the merge commit alone, every
  *   row of the commit in the repo takes the pull request's commit count as
  *   its weight, the author gets a row too, and the commit's rows in the repo
- *   are answered to send again. Otherwise (a merge commit or a rebase, or a
- *   push that counted for no one) answers none.
+ *   are answered to send again, those it raised marked `changed`. Otherwise
+ *   (a merge commit or a rebase, or a push that counted for no one) answers
+ *   none.
  *
  * The log keeps one row per account and commit ID, so an author who already
  * has a row of the ID in another repo can't be given one here: in either
@@ -426,7 +471,7 @@ export interface MergedPullRequest {
 export async function notePullRequest(
   db: D1Database,
   pr: MergedPullRequest,
-): Promise<CommitLogRow[]> {
+): Promise<WrittenRow[]> {
   const [, found] = await db.batch<CommitLogRow>([
     db
       .prepare(
@@ -491,11 +536,14 @@ export async function notePullRequest(
   }
   // Only into rows of the repo: an author's row of the ID in another repo,
   // written since the read above, is left as it is.
-  const [, written] = await db.batch<CommitLogRow>([
+  const [raised, written] = await db.batch([
     db.prepare(UPSERT_SAME_REPO).bind(rowsJson(writes)),
     db.prepare(SELECT_ROWS).bind(JSON.stringify([pr.id])),
   ]);
-  return (written?.results ?? []).filter((r) => sameRepo(r.repo, pr.repo));
+  const inRepo = ((written?.results ?? []) as CommitLogRow[]).filter((r) =>
+    sameRepo(r.repo, pr.repo),
+  );
+  return markWritten(inRepo, raised === undefined ? [] : [raised]);
 }
 
 /**

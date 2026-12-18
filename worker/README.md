@@ -112,10 +112,10 @@ catch-up with `since` carries only what is new.
 
 The webhook turns each push into counted commits, worked out once here by one
 rule (`src/counting.ts`), written to the 7-day log (`src/log.ts`) and sent to
-every device linked to the accounts they count for (`src/github.ts`,
-`src/payload.ts`). The push and the log carry the same records: a push sends
-each commit as the log holds it after the write, so a catch-up never
-disagrees with it.
+every device linked to an account whose rows the push changed
+(`src/github.ts`, `src/payload.ts`). The push and the log carry the same
+records: a push sends each commit as the log holds it after the write, so a
+catch-up never disagrees with it.
 
 - **The signature comes first.** `X-Hub-Signature-256` is checked in constant
   time over the raw body before anything is read; a bad or missing one is 401. A signed body that fails its Zod schema is 400.
@@ -187,14 +187,19 @@ disagrees with it.
   batch of several pull requests lands them in one push, so a squash among them
   always keeps weight 1, in either order: the push can't tell squashes from
   merge commits or rebases, whose pull request weight would count twice.
-- **The push**: one silent push per device, holding every commit of the
-  delivery whose accounts include one the device hears, and the notice if it
-  hears the pusher. Each commit is merged from the log rows of the device's
-  own accounts only, as `GET /log` merges them, so its repo, branches, times,
-  weight, `accounts` and `coAuthors` are what those rows say. Another
-  account's row of the same commit ID can name a repo the device doesn't
-  hear: the same commit pushed elsewhere, or another commit whose SHA starts
-  the same (#392).
+- **The push**: one silent push per device, holding every commit of which
+  the delivery wrote or changed a row of an account the device hears, and the
+  notice if it hears the pusher. A row the delivery left as it was (the log
+  already had it, or it is another account's commit whose ID starts the same)
+  sends nothing, so a device hears of a delivery only when its own log
+  changed, as a catch-up with `since` would (#417). The write answers which
+  rows it inserted or changed (`RETURNING`), so a row another delivery wrote
+  in the same second is not taken for this one's. Each commit is merged from
+  the log rows of the device's own accounts only, as `GET /log` merges them,
+  so its repo, branches, times, weight, `accounts` and `coAuthors` are what
+  those rows say. Another account's row of the same commit ID can name a
+  repo the device doesn't hear: the same commit pushed elsewhere, or another
+  commit whose SHA starts the same (#392).
   Commits are added in the push's order until the next would take the payload
   over the contract's 3,584 bytes or 20 commits; then `more` tells the device
   to catch up from the log. A push that tells devices of changed accounts (see
@@ -206,7 +211,10 @@ disagrees with it.
 - **Order of work**: the log is written before the webhook answers, so a
   failure is a 500 that GitHub shows on the delivery and can redeliver. The
   pushes go out after the answer (`waitUntil`). A redelivery is harmless: the
-  log keeps the earliest times, and devices merge a commit they already have.
+  log keeps the earliest times, so one whose first try was written changes no
+  row and sends only its notice, and devices merge a commit they already have.
+  A failed write is one batch, rolled back, so its redelivery sends as the
+  first try would have.
 
 ### Lost access
 
