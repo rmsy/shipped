@@ -118,7 +118,14 @@ struct AccountsScreen: View {
                     Label { AccountsText.remove } icon: { Image(systemName: "trash") }
                 }
             } label: {
-                DetailRow(Text(verbatim: row.login), detail: detail(row.status))
+                HStack(spacing: Spacing.s) {
+                    DetailRow(AccountsText.login(row.login), detail: detail(row.status))
+                    // Says the row opens a menu.
+                    Image(systemName: "ellipsis")
+                        .shippedFont(.button)
+                        .foregroundStyle(.textSecondary)
+                        .accessibilityHidden(true)
+                }
             }
             .buttonStyle(.plain)
             .accessibilityHint(AccountsText.menuHint)
@@ -135,7 +142,8 @@ struct AccountsScreen: View {
                 }
                 .shippedFont(.button)
                 .foregroundStyle(.textPrimary)
-                .frame(minWidth: Size.minimumHitTarget, minHeight: Size.minimumHitTarget)
+                .multilineTextAlignment(.leading)
+                .frame(minWidth: Size.minimumHitTarget, minHeight: Size.minimumHitTarget, alignment: .leading)
                 .padding(.bottom, dynamicTypeSize.isAccessibilitySize ? Spacing.m : 0)
                 .accessibilityIdentifier("accounts.fix.\(row.login)")
             } else if running == .remove(row.id, login: row.login) {

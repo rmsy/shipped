@@ -82,6 +82,11 @@ final class AccountsListTests: XCTestCase {
             .map(\.status), [.shipped(nil), .shipped(nil)])
     }
 
+    func testUsernamesKeepTheirHyphensOnOneLine() {
+        XCTAssertEqual(AccountsText.unbroken("mona-at-acme"), "mona\u{2011}at\u{2011}acme")
+        XCTAssertEqual(AccountsText.unbroken("mona"), "mona")
+    }
+
     // MARK: Outcomes
 
     private let linked: Set<GitHubUserID> = [1001, 1002]
