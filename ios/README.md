@@ -158,6 +158,8 @@ Each part documents itself in a `README.md` in its own folder.
 - [Onboarding](Shipped/Features/Onboarding/README.md): the flow, and how a
   step plugs into it.
 - [Onboarding's Screen Time, apps and notifications steps](Shipped/Features/Onboarding/Setup/README.md).
+- [Second device](Shipped/Features/SecondDevice/README.md): welcome back, finish
+  setup, start fresh, and the wait for iCloud before onboarding.
 - [Paywall and subscriptions](Shipped/Features/Paywall/README.md): the
   subscription state in the store, the paywall and the trial reminder.
 - [Subscription](Shipped/Features/Subscription/README.md): a payment

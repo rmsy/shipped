@@ -127,6 +127,12 @@ final class AppModel {
         await iCloud.resumeAfterDeletion()
     }
 
+    /// Syncs this device's data with the iCloud account it is signed in to
+    /// now, though Shipped last synced with another one (#106).
+    func mergeICloudAccounts() async {
+        await iCloud.mergeIntoCurrentAccount()
+    }
+
     /// Catches up and decides the lock, as on returning to the foreground,
     /// then reloads.
     func refresh() async {
@@ -279,23 +285,32 @@ extension AppModel {
         /// The status now. One that reads an observable value is followed
         /// as the live one is.
         var status: @MainActor @Sendable () -> CloudSyncStatus
+        /// Whether iCloud has answered once this launch, with its data or
+        /// with a reason this device works alone. A new device waits a
+        /// little for it before showing onboarding (#106).
+        var hasAnswered: @MainActor @Sendable () -> Bool
         var resumeAfterDeletion: @MainActor @Sendable () async -> Void
+        var mergeIntoCurrentAccount: @MainActor @Sendable () async -> Void
 
         /// `CloudSync`. It never runs on a fixture or under tests
-        /// (`CloudSync.mayRunHere`), where its status stays `.starting` and
-        /// resuming does nothing.
+        /// (`CloudSync.mayRunHere`), where its status stays `.starting`,
+        /// nothing is waited for, and resuming or merging does nothing.
         static let live = ICloudSync(
             status: { CloudSyncStatusModel.shared.status },
-            resumeAfterDeletion: { await CloudSync.shared.resumeAfterICloudDeletion() }
+            hasAnswered: { !CloudSync.mayRunHere || CloudSyncStatusModel.shared.hasAnswered },
+            resumeAfterDeletion: { await CloudSync.shared.resumeAfterICloudDeletion() },
+            mergeIntoCurrentAccount: { await CloudSync.shared.mergeIntoCurrentAccount() }
         )
 
         #if DEBUG
-        /// A status that stays as it is until resuming turns it on, for
-        /// scenes, previews and tests.
+        /// A status that stays as it is until resuming or merging turns it
+        /// on, for scenes, previews and tests. It has answered.
         @MainActor
         static func fixed(_ status: CloudSyncStatus) -> ICloudSync {
             let fixed = FixedICloudStatus(status)
-            return ICloudSync(status: { fixed.status }, resumeAfterDeletion: { fixed.status = .on })
+            return ICloudSync(status: { fixed.status }, hasAnswered: { true },
+                              resumeAfterDeletion: { fixed.status = .on },
+                              mergeIntoCurrentAccount: { fixed.status = .on })
         }
         #endif
     }

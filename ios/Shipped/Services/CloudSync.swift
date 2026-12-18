@@ -44,6 +44,8 @@ actor CloudSync {
     private var status: CloudSyncStatus = .starting
     private var started = false
     private var refetched = false
+    /// Whether iCloud has answered once this launch (`noteAnswered`).
+    private var answered = false
     private var observers: [NSObjectProtocol] = []
 
     init(stateFile: CloudSyncStateFile = .standard) {
@@ -180,9 +182,31 @@ actor CloudSync {
             }
             self.engine = engine
             saveState()
+            if !answered { Task { await firstFetch(engine) } }
         }
         if status != .full { setStatus(.on) }
         queue(try? replica.allRecords())
+    }
+
+    /// Fetches what iCloud holds as soon as the engine starts, rather than
+    /// when the engine gets to it, then counts that as iCloud's first
+    /// answer, whether or not the fetch worked: a new device waits for it
+    /// before showing onboarding (#106).
+    private func firstFetch(_ engine: CKSyncEngine) async {
+        do {
+            try await engine.fetchChanges()
+        } catch {
+            log.error("first fetch: \(String(describing: error), privacy: .public)")
+        }
+        noteAnswered()
+    }
+
+    /// iCloud has answered for the first time this launch: with what it
+    /// holds, or with a reason this device works alone.
+    private func noteAnswered() {
+        guard !answered else { return }
+        answered = true
+        Task { @MainActor in CloudSyncStatusModel.shared.hasAnswered = true }
     }
 
     /// Stops the engine. What it knows stays saved, so the same account
@@ -236,6 +260,13 @@ actor CloudSync {
     // MARK: Status
 
     private func setStatus(_ status: CloudSyncStatus) {
+        switch status {
+        case .signedOut, .restricted, .unavailable, .differentAccount, .deletedInICloud:
+            // An answer too: nothing is coming from iCloud for now.
+            noteAnswered()
+        case .starting, .on, .full:
+            break
+        }
         guard status != self.status else { return }
         self.status = status
         Task { @MainActor in CloudSyncStatusModel.shared.status = status }
@@ -587,6 +618,10 @@ final class CloudSyncStatusModel {
     static let shared = CloudSyncStatusModel()
 
     fileprivate(set) var status: CloudSyncStatus = .starting
+    /// Whether iCloud has answered once this launch: its data fetched and
+    /// merged into the store, or a status that says this device works
+    /// alone. Never set where sync doesn't run (`CloudSync.mayRunHere`).
+    fileprivate(set) var hasAnswered = false
 }
 
 // MARK: - Entitlement

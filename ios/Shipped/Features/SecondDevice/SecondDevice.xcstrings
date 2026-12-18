@@ -1,8 +1,227 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Welcome back" : {
-      "comment" : "Title of the welcome back screen on a new device."
+    "Allow Screen Time" : {
+      "comment" : "Second device: allowing Screen Time on this device, as a Finish setup row and as the button that starts the step."
+    },
+    "Back" : {
+      "comment" : "Second device: the button on a setup step that goes back to Finish setup."
+    },
+    "Checking iCloud…" : {
+      "comment" : "Shown for a few seconds on a new device while iCloud is asked for the user's data."
+    },
+    "Couldn’t save. Try again." : {
+      "comment" : "Second device: a save failed; the same button tries again."
+    },
+    "Done" : {
+      "comment" : "VoiceOver: a Finish setup row whose step is done."
+    },
+    "Earlier history will be hidden on all your devices. Your GitHub accounts stay linked." : {
+      "comment" : "Second device, asking before starting fresh: what starting fresh does."
+    },
+    "Finish" : {
+      "comment" : "Second device: the button once both steps are done; shows the app."
+    },
+    "Finish setup on this device." : {
+      "comment" : "Finish setup page: the headline. 'Device' varies: iPhone, iPad.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Finish setup on this iPad."
+                }
+              },
+              "iphone" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Finish setup on this iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Finish setup on this device."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Merge" : {
+      "comment" : "Second device, signed in to another iCloud account: merges this device's data into it."
+    },
+    "Merge the Shipped data on this device into it?" : {
+      "comment" : "Second device, signed in to another iCloud account: the question. 'Device' varies: iPhone, iPad.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Merge the Shipped data on this iPad into it?"
+                }
+              },
+              "iphone" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Merge the Shipped data on this iPhone into it?"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Merge the Shipped data on this device into it?"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Not done" : {
+      "comment" : "VoiceOver: a Finish setup row whose step is still to do."
+    },
+    "Not now" : {
+      "comment" : "Second device, signed in to another iCloud account: goes on without merging; asked again next time."
+    },
+    "Nothing is locked on this device until you finish." : {
+      "comment" : "Finish setup page: under the button. 'Device' varies: iPhone, iPad.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Nothing is locked on this iPad until you finish."
+                }
+              },
+              "iphone" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Nothing is locked on this iPhone until you finish."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Nothing is locked on this device until you finish."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Pick apps" : {
+      "comment" : "Second device: the button that starts the step for picking apps to lock."
+    },
+    "Pick apps to lock on this device" : {
+      "comment" : "Finish setup page: the row for picking apps. 'Device' varies: iPhone, iPad.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pick apps to lock on this iPad"
+                }
+              },
+              "iphone" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pick apps to lock on this iPhone"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pick apps to lock on this device"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Start fresh" : {
+      "comment" : "Second device, asking before starting fresh: hides earlier history and runs setup from the goal."
+    },
+    "Start fresh instead" : {
+      "comment" : "Second device's first page: hides earlier history and runs setup from the goal, after asking."
+    },
+    "Start fresh?" : {
+      "comment" : "Second device, asking before starting fresh: the title."
+    },
+    "This device uses a different iCloud account." : {
+      "comment" : "Second device, signed in to another iCloud account than its data's: the headline. 'Device' varies: iPhone, iPad.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This iPad uses a different iCloud account."
+                }
+              },
+              "iphone" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This iPhone uses a different iCloud account."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This device uses a different iCloud account."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Welcome back." : {
+      "comment" : "Second device's first page: the headline."
+    },
+    "Your goal, streak and history are already here." : {
+      "comment" : "Finish setup page: the line under the headline."
+    },
+    "Your goal, streak and history are here from iCloud. Pick the apps to lock on this device and you’re set." : {
+      "comment" : "Second device's first page: the line under the headline. 'Device' varies: iPhone, iPad.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your goal, streak and history are here from iCloud. Pick the apps to lock on this iPad and you’re set."
+                }
+              },
+              "iphone" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your goal, streak and history are here from iCloud. Pick the apps to lock on this iPhone and you’re set."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your goal, streak and history are here from iCloud. Pick the apps to lock on this device and you’re set."
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -24,7 +24,11 @@ touch CloudKit.
   `CloudSyncStatusModel.shared.status`. With iCloud off, restricted or full
   the app works from its own store, and `SyncLedger` sends what changed
   meanwhile once iCloud is back. A different iCloud account than last time
-  syncs nothing until `CloudSync.mergeIntoCurrentAccount()`.
+  syncs nothing until `CloudSync.mergeIntoCurrentAccount()`, which the
+  second-device flow asks about (#106). `CloudSyncStatusModel.hasAnswered`
+  turns on once a launch's first fetch has merged what iCloud holds, or once
+  the status says this device works alone; a new device waits for it
+  before showing onboarding.
 - **Where it runs**: only in a build signed with the iCloud entitlement,
   never under tests or with `-scene`/`-fixture` (`CloudSync.mayRunHere`).
   Where it doesn't start, nothing else `CloudSync` offers acts either, so
