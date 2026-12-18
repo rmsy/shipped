@@ -46,9 +46,14 @@ final class BigNumberScreenTests: XCTestCase {
     }
 
     /// "5 days a week" ends in a letter, not a digit, and wraps on the
-    /// narrowest phone at the largest size, so it's drawn at that width.
+    /// narrowest phone at the largest size, so it's drawn at that width. A
+    /// heavy "k" reaches a pixel past its own width even with no tracking,
+    /// as anywhere in the app; the style's tracking after it added 4 or 5
+    /// more, measured on an iPhone simulator.
     func testSettingsDaysAWeekIsWhole() throws {
-        try assertWhole("Settings' days a week", [1, 5], proposedWidth: narrowWidth) { SettingsDaysPage.count($0) }
+        try assertWhole("Settings' days a week", [1, 5], proposedWidth: narrowWidth, minimumGap: -2) {
+            SettingsDaysPage.count($0)
+        }
     }
 
     private func assertWhole<V: View>(_ name: String, file: StaticString = #filePath, line: UInt = #line,
@@ -57,26 +62,31 @@ final class BigNumberScreenTests: XCTestCase {
     }
 
     private func assertWhole<T, V: View>(_ name: String, _ inputs: [T], proposedWidth: CGFloat? = nil,
+                                         minimumGap: Int = 1,
                                          file: StaticString = #filePath, line: UInt = #line,
                                          _ make: (T) -> V) throws {
         for input in inputs {
             let gap = try trailingGap(make(input), proposedWidth: proposedWidth, file: file, line: line)
-            XCTAssertGreaterThan(gap, 0, "\(name) cut off \(input)", file: file, line: line)
+            XCTAssertGreaterThanOrEqual(gap, minimumGap, "\(name) cut off \(input)", file: file, line: line)
         }
     }
 
     /// How many points of empty space `view` leaves at its right edge, drawn
-    /// at the largest text size: 0 when ink reaches the edge (it was cut
-    /// off, or runs past it). Given a width, it's drawn no wider, and wraps.
-    /// The same measure as `TrackedNumberTests`, which needs no width; keep
-    /// the two in step.
+    /// at the largest text size: 0 when ink reaches the edge, less than 0
+    /// when it runs past it (where it would be cut off). Given a width, it's
+    /// drawn no wider, and wraps.
+    /// The same measure as `TrackedNumberTests`, which needs no width and
+    /// counts ink past the edge as 0; keep the two in step.
     private func trailingGap<V: View>(_ view: V, proposedWidth: CGFloat? = nil,
                                       file: StaticString = #filePath, line: UInt = #line) throws -> Int {
+        // Room after the view, so ink past its edge is drawn and counted.
+        let margin = 40
         let renderer = ImageRenderer(content: view
+            .padding(.trailing, CGFloat(margin))
             .foregroundStyle(.black)
             .environment(\.dynamicTypeSize, .accessibility5))
         renderer.scale = 1
-        renderer.proposedSize = ProposedViewSize(width: proposedWidth, height: nil)
+        renderer.proposedSize = ProposedViewSize(width: proposedWidth.map { $0 + CGFloat(margin) }, height: nil)
         let image = try XCTUnwrap(renderer.cgImage, "nothing rendered", file: file, line: line)
         let width = image.width, height = image.height
         let context = try XCTUnwrap(CGContext(
@@ -88,6 +98,6 @@ final class BigNumberScreenTests: XCTestCase {
         let lastInk = try XCTUnwrap((0..<width).reversed().first { x in
             (0..<height).contains { y in pixels[(y * width + x) * 4 + 3] > 0 }
         }, "no ink", file: file, line: line)
-        return width - 1 - lastInk
+        return width - margin - 1 - lastInk
     }
 }
