@@ -4,7 +4,7 @@ import SharedKit
 
 /// The app's root: onboarding, the second-device flow, or the three tabs,
 /// as `AppModel.screen` decides; a problem screen in place of the tabs while
-/// one applies.
+/// one applies. A widget's link opens its tab (`Router.open(_:screen:problem:)`).
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(RemoteFlags.self) private var flags
@@ -16,6 +16,9 @@ struct RootView: View {
             .routePresentations(router)
             .environment(router)
             .task { await model.watchChanges() }
+            .onOpenURL { url in
+                router.open(url, screen: model.screen, problem: model.problem)
+            }
             .onChange(of: scenePhase, initial: true) { _, phase in
                 guard phase == .active else { return }
                 Task {

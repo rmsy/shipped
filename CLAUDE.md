@@ -136,10 +136,11 @@ bundle exec fastlane beta   # TestFlight
   through `StoreSource`.
 - **Widgets** (#126 Lock Screen, #127 Home Screen) draw from `WidgetModel`
   (and `WidgetWeek` for This week) in `ios/Shared/Widgets/` and read the
-  store only. `WidgetRefresh.install(on: store)` reloads them after a write
-  that changes what they show; every process that writes calls it once after
-  opening the store. Ingest's push and catch-up paths do (#99); until #201 wires
-  up the app's own writes and the DeviceActivityMonitor, those reload nothing.
+  store only. `WidgetRefresh` reloads them after a write that changes what
+  they show, in whichever process wrote: `SharedStore.open()` installs it
+  (#201), so a new writer needs no call of its own. A widget tap opens
+  `shipped://today` or `shipped://history`, which the app's `Router` opens
+  as that tab.
 - **The lock** (`ios/Shared/Lock/`, #98). Every entry point calls
   `LockEnforcer.run`, which closes any day that ended without a close, runs the
   pure `LockDecision` and puts the shield up or takes it down (apps, categories
