@@ -219,6 +219,10 @@ account that loses an installation hears nothing more from it.
 - **Losing one repo of an owner** takes away that owner's whole installation
   for the account, since the Worker doesn't keep repo lists. The next refresh
   puts it back if the account still reaches other repos there.
+- **A late or redelivered delivery** is applied when it arrives: these
+  deliveries carry no time of the change to compare with the account's last
+  connect or refresh. One that comes after a reconnect undoes it until the
+  next refresh.
 
 What the App doesn't hear about, and what covers it instead: the refresh
 (`POST /accounts/:id/refresh`, #102), which the device that holds the
