@@ -36,8 +36,6 @@ struct LockScreenView: View {
 /// the commit-grid mark, with "Day off" under it on a day off.
 struct LockScreenCircular: View {
     let model: WidgetModel?
-    @ScaledMetric(relativeTo: .title3) private var markSide: CGFloat = 26
-    @ScaledMetric(relativeTo: .caption2) private var smallMarkSide: CGFloat = 16
 
     var body: some View {
         if let model, case .counting(let counted, _) = model.state {
@@ -51,10 +49,40 @@ struct LockScreenCircular: View {
             }
             .gaugeStyle(.accessoryCircularCapacity)
             .widgetAccentable()
+        } else if case .dayOff = model?.state {
+            LockScreenMark(isDayOff: true)
         } else {
+            LockScreenMark(isDayOff: false)
+        }
+    }
+}
+
+/// The circle's commit-grid mark, alone or over "Day off". The circle's
+/// size is fixed, so the mark and the words stop growing at xxxLarge, the
+/// largest size at which both stay inside it, as the Home Screen widgets'
+/// text does. The ring's count has its own limit (`ringNumber`).
+struct LockScreenMark: View {
+    let isDayOff: Bool
+
+    /// The largest text size the mark lays out at.
+    static var largestTypeSize: DynamicTypeSize { .xxxLarge }
+
+    var body: some View {
+        Face(isDayOff: isDayOff)
+            .dynamicTypeSize(...Self.largestTypeSize)
+    }
+
+    /// Reads the capped text size: a scaled metric follows the size of the
+    /// view that declares it.
+    private struct Face: View {
+        let isDayOff: Bool
+        @ScaledMetric(relativeTo: .title3) private var markSide: CGFloat = 26
+        @ScaledMetric(relativeTo: .caption2) private var smallMarkSide: CGFloat = 16
+
+        var body: some View {
             ZStack {
                 AccessoryWidgetBackground()
-                if case .dayOff = model?.state {
+                if isDayOff {
                     VStack(spacing: 2) {
                         GridMarkView(.primary)
                             .frame(width: smallMarkSide, height: smallMarkSide)
@@ -76,37 +104,52 @@ struct LockScreenCircular: View {
 
 /// The board's rectangle: "Shipped" with the mark, then the count of the
 /// goal, then what's left or the streak. At accessibility text sizes the
-/// "Shipped" line goes, to leave the room to the numbers.
+/// "Shipped" line goes, to leave the room to the numbers. The rectangle's
+/// size is fixed, so the text stops growing at accessibility1, the largest
+/// size at which both lines still fit.
 struct LockScreenRectangular: View {
     let model: WidgetModel?
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .footnote) private var markSide: CGFloat = 11
+
+    /// The largest text size the rectangle lays out at.
+    static var largestTypeSize: DynamicTypeSize { .accessibility1 }
 
     var body: some View {
-        let lines = LockScreenCopy.rectangular(model)
-        VStack(alignment: .leading, spacing: 0) {
-            if !typeSize.isAccessibilitySize {
-                HStack(spacing: 4) {
-                    GridMarkView(.primary)
-                        .frame(width: markSide, height: markSide)
-                    LockScreenCopy.appName
-                }
-                .shippedFont(.widgetLabel)
-                .foregroundStyle(.secondary)
-            }
-            lines.primary
-                .shippedFont(.widgetLine)
-                .lineLimit(lines.secondary == nil ? 2 : 1)
-                .widgetAccentable()
-            if let secondary = lines.secondary {
-                secondary
-                    .shippedFont(.widgetDetail)
+        Lines(model: model)
+            .dynamicTypeSize(...Self.largestTypeSize)
+    }
+
+    /// Reads the capped text size, as `LockScreenMark.Face` does.
+    private struct Lines: View {
+        let model: WidgetModel?
+        @Environment(\.dynamicTypeSize) private var typeSize
+        @ScaledMetric(relativeTo: .footnote) private var markSide: CGFloat = 11
+
+        var body: some View {
+            let lines = LockScreenCopy.rectangular(model)
+            VStack(alignment: .leading, spacing: 0) {
+                if !typeSize.isAccessibilitySize {
+                    HStack(spacing: 4) {
+                        GridMarkView(.primary)
+                            .frame(width: markSide, height: markSide)
+                        LockScreenCopy.appName
+                    }
+                    .shippedFont(.widgetLabel)
                     .foregroundStyle(.secondary)
+                }
+                lines.primary
+                    .shippedFont(.widgetLine)
+                    .lineLimit(lines.secondary == nil ? 2 : 1)
+                    .widgetAccentable()
+                if let secondary = lines.secondary {
+                    secondary
+                        .shippedFont(.widgetDetail)
+                        .foregroundStyle(.secondary)
+                }
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 }
 

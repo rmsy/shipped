@@ -34,6 +34,11 @@ only: no network, no Firebase, no Sentry.
   styles they turn plain, with the number taking the tint. Their text stops
   growing at the xxxLarge size, since a widget's size is fixed; VoiceOver
   reads each as one or two sentences.
+- **The Lock Screen widgets** are the circle, the rectangle and the inline
+  line. Their sizes are fixed too: the circle's mark and "Day off" stop
+  growing at xxxLarge, and the rectangle's text at accessibility1, where it
+  has already dropped its "Shipped" line. The ring's count stops at 24
+  points (`ringNumber`).
 - **Reloading.** `WidgetRefresh.install(on: store)` reloads every widget
   after a write that changes what they show (today's progress, the goal, the
   kind of day, the lock's reason). It runs in the process that wrote, so
