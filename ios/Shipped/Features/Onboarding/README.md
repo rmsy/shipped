@@ -18,12 +18,16 @@ its view, and a step ticket replaces its placeholder line there. A step's view:
   the practice's day two and the trial reminder do.
 
 The flow draws Back, the progress and the background; steps draw the rest,
-dot field included. A step with dots in the middle draws with
-`OnboardingDotPage` (`Flow/OnboardingDotPage.swift`): its heading at the
-top, the field at the prototype's size (smaller on a short screen or at large
-text sizes), what it says below, and its button pinned at the bottom, or
-ending the page at accessibility text sizes. `OnboardingCount` is the
-"2 of 3 commits" and the line under it. Go ship and the practice use both. Back shows on every step but the first and Go ship.
+dot field included. The steps draw in one frame, `OnboardingScaffold`
+(`Flow/OnboardingDotPage.swift`): its content in a column at least as tall
+as the page, scrolling when it must, and its buttons pinned at the bottom, or
+ending the page at accessibility text sizes. A step with dots in the middle
+draws with `OnboardingDotPage`, in that frame: its heading at the top, the
+field at the prototype's size (`OnboardingDots.height(for:in:)`, smaller on a
+short screen or at large text sizes), and what it says below.
+`OnboardingCount` is the "2 of 3 commits" and the line under it. Go ship and
+the practice use both; the trial reminder uses the dot page, and the setup
+steps the frame and the dots' height. Back shows on every step but the first and Go ship.
 The status bar is dark on the orange, in dark mode too
 (`.statusBar(on:)`, see [App/README.md](../../App/README.md)); alerts,
 sheets and the keyboard keep the system's light or dark.
