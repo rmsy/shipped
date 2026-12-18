@@ -5,6 +5,7 @@ import {
   coAuthorEmails,
   countPush,
   isBotPush,
+  isMergeQueueLanding,
   noreplyOwner,
   pushEmails,
   type Directory,
@@ -133,6 +134,27 @@ describe("isBotPush", () => {
     expect(isBotPush({ sender: { id: 1, login: "octo", type: "User" } })).toBe(
       false,
     );
+  });
+});
+
+describe("isMergeQueueLanding", () => {
+  const queue = { id: 9, login: "github-merge-queue[bot]", type: "Bot" };
+  it("is the merge queue's push to the default branch only", () => {
+    expect(isMergeQueueLanding(push({ sender: queue }))).toBe(true);
+    expect(
+      isMergeQueueLanding(
+        push({
+          sender: queue,
+          ref: "refs/heads/gh-readonly-queue/main/pr-12-abc",
+        }),
+      ),
+    ).toBe(false);
+    expect(isMergeQueueLanding(push())).toBe(false);
+    expect(
+      isMergeQueueLanding(
+        push({ sender: { id: 9, login: "dependabot[bot]", type: "Bot" } }),
+      ),
+    ).toBe(false);
   });
 });
 
@@ -384,6 +406,44 @@ describe("countPush", () => {
         receivedAt: T,
       },
     });
+  });
+
+  it("counts the merge queue's landings for the commits' own people", () => {
+    const queue = { id: 9, login: "github-merge-queue[bot]", type: "Bot" };
+    const landed = countPush(
+      push({
+        sender: queue,
+        commits: [
+          commit({
+            distinct: false,
+            author: {
+              email: "5550002+mona-pair@users.noreply.github.com",
+              username: "mona-pair",
+            },
+          }),
+        ],
+      }),
+      directory(),
+      T,
+    );
+    expect(landed.commits).toMatchObject([
+      { accounts: [MONA.id], coAuthors: [], receivedAt: T, landedAt: T },
+    ]);
+    // Already on the queue's branch, but new to the default branch: a squash.
+    expect(landed.squash?.id).toBe(sha(1).slice(0, 12));
+    expect(landed.uncounted).toBeUndefined();
+
+    // The queue's own branches count nothing.
+    expect(
+      countPush(
+        push({
+          sender: queue,
+          ref: "refs/heads/gh-readonly-queue/main/pr-12-abc",
+        }),
+        directory(),
+        T,
+      ),
+    ).toEqual({ commits: [] });
   });
 
   it("counts nothing for bots, deleted branches, tags or empty pushes", () => {
