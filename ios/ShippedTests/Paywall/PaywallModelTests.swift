@@ -131,16 +131,45 @@ final class PaywallModelTests: XCTestCase {
         XCTAssertEqual(center.scheduled.count, 1, "The trial bought through Ask to Buy gets its reminder")
     }
 
-    func testAnApprovalAfterARestoreStillGoesOn() async {
+    func testAnApprovalAfterARestoreThatFoundNothingStillGoesOn() async {
         backend.outcome = .pending
         let model = await makeModel()
         _ = await model.subscribe(choice: .bigMoments)
         _ = await model.restore()
         XCTAssertEqual(model.message, .nothingToRestore)
         XCTAssertEqual(model.pendingPlan, .yearly)
+
+        // The store reports the restored state as a change too; it isn't
+        // the approval.
+        let restored = await model.stateChanged(backend.restored, choice: .bigMoments)
+        XCTAssertEqual(restored, .stay)
+        XCTAssertEqual(model.pendingPlan, .yearly)
+
         let approved = await model.stateChanged(trial, choice: .bigMoments)
         XCTAssertEqual(approved, .finish)
         XCTAssertNil(model.pendingPlan)
+        XCTAssertEqual(center.scheduled.count, 1, "The trial bought through Ask to Buy gets its reminder")
+    }
+
+    func testARestoreThatFindsASubscriptionIsNotTheApproval() async {
+        backend.outcome = .pending
+        let model = await makeModel()
+        _ = await model.subscribe(choice: .never)
+        XCTAssertEqual(model.pendingPlan, .yearly)
+
+        backend.restored = trial
+        let next = await model.restore()
+        XCTAssertEqual(next, .finish)
+        XCTAssertNil(model.pendingPlan, "The restore ends the wait")
+
+        // The store reports the restored state as a change after the
+        // restore: nothing follows it.
+        let after = await model.stateChanged(trial, choice: .never)
+        XCTAssertEqual(after, .stay)
+        XCTAssertFalse(model.isAskingForReminder)
+        XCTAssertTrue(center.scheduled.isEmpty)
+        XCTAssertEqual(center.asks, 0)
+        XCTAssertEqual(recorded, [trial])
     }
 
     func testStateChangesWithoutAPendingPurchaseDoNothing() async {
