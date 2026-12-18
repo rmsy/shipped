@@ -83,8 +83,9 @@ In the order they matter:
 
 **Recommended.** A new workflow, `.github/workflows/worker-deploy.yml`, started by
 a push to `main` whose changes touch what the deployed Worker is made of:
-`worker/src/`, `worker/src-public/`, `worker/migrations/`, `worker/wrangler.toml`,
-`worker/package.json` and the lockfile. A change to tests or docs alone deploys
+`worker/src/`, `worker/src-public/`, `worker/scripts/` (which builds the landing
+page), `worker/migrations/`, `worker/wrangler.toml`, `worker/package.json` and the
+lockfile. A change to tests or docs alone deploys
 nothing. Its jobs, in order:
 
 1. **Test.** Install, typecheck, lint, the Worker's tests and the compatibility
@@ -107,9 +108,16 @@ two merges deploy one after the other and never at once. GitHub keeps one waitin
 run and drops older waiting ones, which is fine: the newest `main` holds every
 change.
 
-The workflow runs wrangler from the lockfile (`pnpm --filter worker exec
-wrangler`), not a wrangler the action downloads, so CI deploys with the version the
-tests ran with.
+The workflow deploys through the Worker's own package scripts (`deploy:prod` and
+#137's `deploy:staging`), not a bare `wrangler deploy`: their `predeploy` step
+builds the landing page into `worker/public/`, which is gitignored, so a fresh
+checkout has none. They run wrangler from the lockfile, not a wrangler the action
+downloads, so CI deploys with the version the tests ran with.
+
+**Only the newest `main` deploys.** A re-run of a `push` run deploys that run's
+commit, not the newest one, so re-running an old failed run would put an older
+Worker back. Each deploy job first checks that its commit is still the head of
+`main`, and stops if it isn't.
 
 **Alternatives.**
 
@@ -354,8 +362,9 @@ read it.
   requires Isaac's review.
 - The workflow is started only by `push` to `main`. No `pull_request_target`, no
   `workflow_dispatch` for production. A pull request from a fork never gets
-  secrets, and the branch rule stops any other branch from reaching an
-  environment.
+  secrets, the branch rule stops any other branch from reaching an
+  environment, and a re-run of an old run stops at the head-of-`main` check
+  (section 1).
 - `permissions: contents: read`. Third-party actions pinned to a commit SHA.
 
 **The Worker's own secrets** (`GITHUB_WEBHOOK_SECRET`, `GITHUB_CLIENT_SECRET`,
