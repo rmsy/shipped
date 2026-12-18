@@ -19,7 +19,10 @@ final class FakeLinkKeys: LinkKeyStoring, @unchecked Sendable {
         if let readError { throw readError }
         return lock.withLock { keys[account] }
     }
-    func allKeys() throws -> [GitHubUserID: LinkKey] { lock.withLock { keys } }
+    func allKeys() throws -> [GitHubUserID: LinkKey] {
+        if let readError { throw readError }
+        return lock.withLock { keys }
+    }
     func save(_ key: LinkKey, for account: GitHubUserID) throws { lock.withLock { keys[account] = key } }
     func delete(for account: GitHubUserID) throws { _ = lock.withLock { keys.removeValue(forKey: account) } }
 }
