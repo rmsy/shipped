@@ -85,11 +85,85 @@ enum DayCloser {
 
     /// The day's record, or `nil` for a file from a newer version of the
     /// app, which the store reports.
-    private static func readable(_ day: DayKey, _ transaction: StoreTransaction) throws -> DayRecord? {
+    static func readable(_ day: DayKey, _ transaction: StoreTransaction) throws -> DayRecord? {
         do {
             return try transaction.read(.day(day))
         } catch SharedStoreError.newerFormat {
             return nil
         }
+    }
+}
+
+/// Files recent commits again when the day end or the time zone is not the
+/// one the lock last ran with, so each commit counts on the day it now
+/// falls in, once (Isaac's ruling on #159).
+///
+/// The days around now are filed again by the new day end and zone: today
+/// and the day before, by both the old and the new ones (two days, or three
+/// when the change moves today itself). The closed day the moved boundary
+/// touches, the earliest of them, is worked out again by exactly the
+/// commits that crossed its end (`DayProgress.movingEnd`), even though it
+/// has ended. Days before it stay as they ended. A day that is still open
+/// needs nothing more: it counts by the new day end when it closes. A day
+/// that closed and is today again (a later day end, or a move west) is
+/// opened again, to close by the new day end.
+enum DayRefiler {
+    /// Files again if the day end or zone moved since the last run, inside
+    /// the caller's write, and notes the ones it ran with. The first run on
+    /// a device only notes them.
+    static func refileIfMoved(_ transaction: StoreTransaction, settings: UserSettings, timeZone: TimeZone,
+                              now: Date) throws {
+        let current = DayEndSchedule.Registered(dayEnd: settings.dayEnd.value, timeZone: timeZone.identifier)
+        let last = try transaction.read(.dayFiling)
+        guard last != current else { return }
+        var refiled: [DayRecord] = []
+        if let last, let lastZone = TimeZone(identifier: last.timeZone) {
+            refiled = try refile(transaction, from: (last.dayEnd, lastZone), to: (current.dayEnd, timeZone),
+                                 settings: settings, now: now)
+        }
+        // Noted before the days are written: a closed day is worked out
+        // again by the difference, so doing it twice would be wrong, and
+        // missing it is not worse than before the change.
+        try transaction.write(.dayFiling, current)
+        for record in refiled {
+            try transaction.write(.day(record.day), record)
+        }
+    }
+
+    /// The days the move changes, worked out again, not yet written.
+    private static func refile(_ transaction: StoreTransaction, from old: (dayEnd: DayEnd, zone: TimeZone),
+                               to new: (dayEnd: DayEnd, zone: TimeZone), settings: UserSettings,
+                               now: Date) throws -> [DayRecord] {
+        let oldToday = try DayBoundary.day(containing: now, dayEnd: old.dayEnd, timeZone: old.zone).day
+        let newToday = try DayBoundary.day(containing: now, dayEnd: new.dayEnd, timeZone: new.zone).day
+        let first = min(oldToday, newToday).dayNumber - 1
+        let days = (first...max(oldToday, newToday).dayNumber).compactMap(DayKey.init(dayNumber:))
+        // A day from a newer version of the app is left as it is.
+        let stored = try days.compactMap { try DayCloser.readable($0, transaction) }
+        let closed = try days.first.map { try DayBoundary.interval(of: $0, dayEnd: old.dayEnd, timeZone: old.zone) }
+        let refiled = try DayLedger.refiling(stored, dayEnd: new.dayEnd, timeZone: new.zone).map { record in
+            if let closed, record.day == closed.day {
+                // The closed day the moved boundary touches.
+                let newEnd = try DayBoundary.interval(of: record.day, dayEnd: new.dayEnd, timeZone: new.zone).end
+                return DayProgress.movingEnd(of: record, closed: closed, to: newEnd, settings: settings)
+            }
+            if record.day >= newToday, record.close != nil {
+                // Today again, or still to come, after a later day end or a
+                // move west: open until it ends by the new day end, and
+                // closed then.
+                return reopened(record, settings: settings, timeZone: new.zone)
+            }
+            return record
+        }
+        return zip(stored, refiled).filter { $0 != $1 }.map(\.1)
+    }
+
+    /// `record`, a day that closed and is today or later again, without its
+    /// close, with its "met" time by its commits now.
+    private static func reopened(_ record: DayRecord, settings: UserSettings, timeZone: TimeZone) -> DayRecord {
+        var result = record
+        result.close = nil
+        result.goalMetAt = try? DayProgress.goalMetAt(result, settings: settings, timeZone: timeZone)
+        return result
     }
 }

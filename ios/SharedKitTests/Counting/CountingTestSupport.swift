@@ -61,6 +61,10 @@ enum Counting {
                             accounts: try accounts ?? [account(isaac)])
     }
 
+    static func dayEnd(_ minutesAfterMidnight: Int) throws -> DayEnd {
+        try XCTUnwrap(DayEnd(minutesAfterMidnight: minutesAfterMidnight))
+    }
+
     static func stamped<Value: Codable & Equatable & Sendable>(_ value: Value) -> Stamped<Value> {
         Stamped(value, changedAt: Date(timeIntervalSince1970: 1_796_000_000))
     }

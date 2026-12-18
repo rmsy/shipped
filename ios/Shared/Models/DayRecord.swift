@@ -105,7 +105,9 @@ public enum DayKind: String, Codable, CaseIterable, Sendable {
 
 /// How a day ended. Written once, when the day ends; later changes to the
 /// goal, filters or rules never rewrite it, and commits that arrive late
-/// are added to the day without changing it.
+/// are added to the day without changing it. The one exception: when the
+/// day end or the time zone moves, the closed day before today is worked
+/// out again by the commits that crossed its end (`DayProgress.movingEnd`).
 public struct DayClose: Codable, Equatable, Sendable {
     /// The goal in effect when the day ended.
     public var goal: Int

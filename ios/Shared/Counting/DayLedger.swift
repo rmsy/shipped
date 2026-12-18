@@ -42,6 +42,18 @@ public enum DayLedger {
         return result
     }
 
+    /// `records`' own commits filed again by `dayEnd` and `timeZone`, after
+    /// the day end or the zone changed: each commit is added to the days of
+    /// `records` it now belongs in. Returns every one of `records`, changed
+    /// or not; a commit that now belongs to a day outside them only stays
+    /// where it was. Nothing is removed, so a copy left in a day it no
+    /// longer belongs to stays there and doesn't count there. Pure.
+    public static func refiling(_ records: [DayRecord], dayEnd: DayEnd, timeZone: TimeZone) -> [DayRecord] {
+        let byDay = Dictionary(records.map { ($0.day, $0) }, uniquingKeysWith: { first, _ in first })
+        let filed = filing(records.flatMap(\.commits), dayEnd: dayEnd, timeZone: timeZone) { byDay[$0] }
+        return records.map { filed[$0.day] ?? $0 }
+    }
+
     /// Two versions of one commit as one: the earliest of each arrival time,
     /// the higher weight, every account either names, squash if either says
     /// so, and every co-author either names. The repo, branch and default branch are the earlier

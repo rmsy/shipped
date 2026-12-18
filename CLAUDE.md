@@ -107,7 +107,9 @@ bundle exec fastlane beta   # TestFlight
   settings, and nothing there reads a clock or the store. A commit is filed into the
   day it was first pushed and the day it landed (`DayLedger.filing`), and
   `DayProgress` counts it on one of them by its repo's branch rule. An ended day
-  answers from its `close`, so later setting changes never rewrite it.
+  answers from its `close`, so later setting changes never rewrite it, except a
+  moved day end or time zone: the lock run files recent days again and works the
+  closed day before out again (`DayRefiler`, #159).
   Whole-day arithmetic on `DayKey` (the day before or after, days between, the
   weekday, the start of a week) lives in `DayMath.swift` (#156), and turning a
   `DayKey` into a `Date` and back (`noon(in:)`, `time(minutesAfterMidnight:in:)`,

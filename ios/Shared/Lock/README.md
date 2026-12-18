@@ -32,6 +32,19 @@ shield up or takes it down. It runs in the app and in the
   day did). It closes only days since this device was set up
   (`LockState.setUpSince`), at most 31 per run and 400 back, starts after a
   "start fresh", and skips a day written by a newer app.
+- **Moving the day end** (`DayRefiler`, #159): when the day end or the
+  time zone isn't the one the last run used (kept in the device-only
+  `device/day-filing.json`), the run first files the commits of today and
+  the day before again, by both the old and the new day end (two days, or
+  three when the change moves today itself). The closed day the moved
+  boundary touches is worked out again by exactly the commits that crossed
+  its end (`DayProgress.movingEnd`): its count, whether it was met and its
+  "met" time change; its goal and kind don't. Days before it stay as they
+  ended, and an open day counts by the new day end when it closes. The new
+  day end and zone are noted in the same write, so each change is filed
+  once; the first run on a device only notes them. A day that closed and
+  is today again (a later day end, or a move west) loses its close and
+  closes again when it ends by the new day end.
 - **The shield** (`LockShield`, `ManagedSettingsShield`) shields the picked
   apps, categories, web domains and web categories in the store named
   `me.isaacmoore.shipped.shield`. Shipped itself is never shielded, and

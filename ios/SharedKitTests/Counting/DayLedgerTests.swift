@@ -177,4 +177,24 @@ final class DayLedgerTests: XCTestCase {
         XCTAssertNil(DayLedger.adding([old, old], to: try emptyDay()).commits.first?.coAuthors)
         XCTAssertEqual(DayLedger.adding([old, work], to: try emptyDay()).commits.first?.coAuthors, [])
     }
+
+    func testRefilingMovesCommitsBetweenTheDaysGivenOnly() throws {
+        let chicago = try Counting.chicago()
+        let twoAM = try Counting.dayEnd(120)
+        // By a 4:00 AM day end, 2:30 AM on the 16th is December 15's; 9:00
+        // AM on the 15th stays there; 3:00 AM on the 15th is December 14's
+        // by both.
+        let moving = try Counting.direct(1, at: try Counting.time("2026-12-16T08:30:00Z"))
+        let staying = try Counting.direct(2, at: try Counting.time("2026-12-15T15:00:00Z"))
+        let early = try Counting.direct(3, at: try Counting.time("2026-12-15T09:00:00Z"))
+        let fifteenth = DayLedger.adding([moving, staying, early], to: DayRecord(day: try Counting.day("2026-12-15")))
+        let sixteenth = DayRecord(day: try Counting.day("2026-12-16"))
+
+        let refiled = DayLedger.refiling([fifteenth, sixteenth], dayEnd: twoAM, timeZone: chicago)
+        XCTAssertEqual(refiled.map(\.day), [fifteenth.day, sixteenth.day])
+        XCTAssertEqual(refiled[0], fifteenth, "nothing is removed")
+        XCTAssertEqual(refiled[1].commits.map(\.id), [moving.id])
+        // December 14 wasn't given: the commit stays where it was.
+        XCTAssertEqual(DayLedger.refiling(refiled, dayEnd: twoAM, timeZone: chicago), refiled)
+    }
 }

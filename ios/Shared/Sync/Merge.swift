@@ -7,7 +7,7 @@ import Foundation
 ///
 /// - a day is a union of commit IDs that never lowers a count, keeps the
 ///   earliest "met" and "recap seen" times, and never changes how the day
-///   ended once it closed;
+///   ended because of the commits it adds;
 /// - each setting takes its most recent change, by the time it was changed;
 /// - a linked account removed on one device stays removed;
 /// - pass uses in the same week are one use;
@@ -62,8 +62,9 @@ public enum Merge {
         return tieBreak(DayLedger.merged(a, b), DayLedger.merged(b, a))
     }
 
-    /// How a day ended, when two devices each closed it. A close is written
-    /// once and is never changed by commits added later, so a merge picks
+    /// How a day ended, when two devices each closed it. A close is never
+    /// changed by commits added later (only a moved day end works one out
+    /// again, on each device: `DayProgress.movingEnd`), so a merge picks
     /// one of the two whole: a met close first, then a day that didn't
     /// count (a day off, or the subscription lapsed: neither breaks a
     /// streak) over a missed one, then the higher count, then the earlier
