@@ -19,7 +19,8 @@ by the one middleware in `src/app-check.ts`. Every error the Worker makes for
 the app, App Check failures and unknown routes included, is the contract's
 error body (`contract/README.md`, "Errors"; `contractError` in
 `src/errors.ts`). The `/accounts`, `/device` and `/log` routes validate with
-the contract's schemas. The `/oauth` routes pass GitHub's own answer back as
+the contract's schemas, through the one `parseBody` and `parseLinkKeys` in
+`src/errors.ts`. The `/oauth` routes pass GitHub's own answer back as
 is; only the Worker's errors there (a bad body, App Check, GitHub unreachable)
 use the contract's body. The webhook answers GitHub in its own small shape.
 
@@ -387,6 +388,11 @@ pnpm --filter worker exec wrangler tail
 | `pnpm test`        | Vitest (Workers pool) with coverage   |
 | `pnpm lint`        | `eslint .` (root config)              |
 | `pnpm typecheck`   | `tsc --noEmit`                        |
+
+`vitest.config.ts` gives the tests the Worker's bindings, the two rate
+limiters included, as in `wrangler.toml`. A route test that checks a limit
+swaps in fakes with `envWithFakeLimiters` from `test/helpers.ts`, which also
+holds `seedAccount` and `expectError`.
 
 > Note: `pnpm test` boots a local Miniflare/workerd process which binds to
 > `127.0.0.1`. Run from a shell that can open loopback ports (most sandboxed

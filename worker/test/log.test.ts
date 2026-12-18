@@ -5,57 +5,33 @@ import app from "../src/index";
 import { _resetJwksCacheForTests } from "../src/app-check";
 import {
   LINK_KEYS_HEADER,
-  errorBodySchema,
   logResponseSchema,
-  type AccountState,
-  type ErrorCode,
   type LogResponse,
 } from "../src/contract";
-import { unixNow } from "../src/devices";
 import type { Env } from "../src/env";
-import { hashLinkKey, insertKeyStatement, newLinkKey } from "../src/link-keys";
+import { unixNow } from "../src/errors";
+import { newLinkKey } from "../src/link-keys";
 import { LOG_OVERLAP_SECONDS, mergeRows, readLog } from "../src/log";
 import {
   appCheckJwksHandler,
+  envWithFakeLimiters,
+  expectError,
   mockFetch,
   resetDb,
+  seedAccount,
   withValidAppCheck,
+  type FakeLimiter,
   type FetchMockHandle,
 } from "./helpers";
 
-// --- A fake rate limiter ------------------------------------------------------
-
-interface FakeLimiter extends RateLimit {
-  readonly keys: string[];
-  allow: boolean;
-}
-
-function fakeLimiter(): FakeLimiter {
-  const keys: string[] = [];
-  const limiter: FakeLimiter = {
-    keys,
-    allow: true,
-    limit: ({ key }) => {
-      keys.push(key);
-      return Promise.resolve({ success: limiter.allow });
-    },
-  };
-  return limiter;
-}
-
-let logLimit = fakeLimiter();
-let workerEnv: Env = env;
+let logLimit: FakeLimiter;
+let workerEnv: Env;
 let handle: FetchMockHandle | null = null;
 
 beforeEach(async () => {
   await resetDb();
   _resetJwksCacheForTests();
-  logLimit = fakeLimiter();
-  workerEnv = {
-    ...env,
-    REGISTER_RATE_LIMIT: fakeLimiter(),
-    LOG_RATE_LIMIT: logLimit,
-  };
+  ({ env: workerEnv, log: logLimit } = envWithFakeLimiters());
   handle = mockFetch(
     appCheckJwksHandler(() => new Response("unexpected", { status: 500 })),
   );
@@ -74,22 +50,6 @@ const BOB = 5550002;
 const CAROL = 5550003;
 
 const now = unixNow;
-
-/** An account with one link key, which is returned. */
-async function seedAccount(
-  id: number,
-  state: AccountState = "active",
-): Promise<string> {
-  const key = newLinkKey();
-  await env.DB.batch([
-    env.DB.prepare(
-      `INSERT INTO accounts (id, login, state, created_at, updated_at)
-       VALUES (?1, ?2, ?3, 1, 1)`,
-    ).bind(id, `user${id}`, state),
-    insertKeyStatement(env.DB, id, await hashLinkKey(key), 1),
-  ]);
-  return key;
-}
 
 interface Row {
   account: number;
@@ -152,13 +112,6 @@ async function logOf(keys: string, query = ""): Promise<LogResponse> {
   expect(res.status).toBe(200);
   expect(res.headers.get("cache-control")).toBe("no-store");
   return logResponseSchema.parse(await res.json());
-}
-
-async function expectError(res: Response, status: number, code: ErrorCode) {
-  expect(res.status).toBe(status);
-  const body = errorBodySchema.parse(await res.json());
-  expect(body.code).toBe(code);
-  return body;
 }
 
 // --- GET /log -----------------------------------------------------------------

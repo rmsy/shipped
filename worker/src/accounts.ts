@@ -14,13 +14,10 @@
  */
 
 import { Hono, type Context } from "hono";
-import type { z } from "zod";
 
 import { requireAppCheck, type AppCheckEnv } from "./app-check";
 import {
-  LINK_KEYS_HEADER,
   connectRequestSchema,
-  linkKeysHeader,
   refreshRequestSchema,
   type Account,
   type ConnectResponse,
@@ -29,7 +26,7 @@ import {
 } from "./contract";
 import { emailHashes } from "./email-hash";
 import type { Env } from "./env";
-import { contractError } from "./errors";
+import { contractError, parseBody, parseLinkKeys, unixNow } from "./errors";
 import {
   fetchAccessibleInstallationIds,
   fetchUser,
@@ -325,17 +322,6 @@ async function refuseUninstalled(c: Ctx, accountId: number): Promise<Response> {
 // Parsing
 // ---------------------------------------------------------------------------
 
-async function parseBody<T>(
-  c: Ctx,
-  schema: z.ZodType<T>,
-): Promise<{ ok: true; data: T } | { ok: false; response: Response }> {
-  const raw: unknown = await c.req.json().catch(() => undefined);
-  const parsed = schema.safeParse(raw);
-  return parsed.success
-    ? { ok: true, data: parsed.data }
-    : { ok: false, response: contractError(c, "invalidRequest", "body") };
-}
-
 /** The `:id` path parameter as a GitHub user ID, or null. */
 function parseAccountId(c: Ctx): number | null {
   const raw = c.req.param("id") ?? "";
@@ -344,16 +330,6 @@ function parseAccountId(c: Ctx): number | null {
   return Number.isSafeInteger(id) ? id : null;
 }
 
-/** The link keys in the Shipped-Link-Keys header, or null. */
-function parseLinkKeys(c: Ctx): readonly string[] | null {
-  const parsed = linkKeysHeader.safeParse(c.req.header(LINK_KEYS_HEADER) ?? "");
-  return parsed.success ? parsed.data : null;
-}
-
 function active(user: GitHubUser): Account {
   return { id: user.id, login: user.login, state: "active" };
-}
-
-function unixNow(): number {
-  return Math.floor(Date.now() / 1000);
 }

@@ -21,6 +21,12 @@ export default defineWorkersConfig(async () => {
             compatibilityDate: "2024-12-30",
             compatibilityFlags: ["nodejs_compat"],
             d1Databases: ["DB"],
+            // As in wrangler.toml. Tests that check a limit swap in fakes
+            // (envWithFakeLimiters in test/helpers.ts).
+            ratelimits: {
+              REGISTER_RATE_LIMIT: { simple: { limit: 10, period: 60 } },
+              LOG_RATE_LIMIT: { simple: { limit: 30, period: 60 } },
+            },
             bindings: {
               GITHUB_WEBHOOK_SECRET: "test-webhook-secret",
               GITHUB_CLIENT_ID: "Iv23liTESTCLIENTID",
@@ -29,7 +35,6 @@ export default defineWorkersConfig(async () => {
               APNS_TEAM_ID: "TESTTEAMID",
               APNS_AUTH_KEY_P8: "", // set per-test via the test harness
               APNS_BUNDLE_ID: "me.isaacmoore.shipped",
-              APNS_HOST: "https://apns.test.invalid",
               FIREBASE_PROJECT_NUMBER: "506893557874",
               TEST_MIGRATIONS: migrations,
             },

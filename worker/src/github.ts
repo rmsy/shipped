@@ -43,9 +43,10 @@ import {
   type Commit,
   type UncountedNotice,
 } from "./contract";
-import { devicesForAccounts, unixNow, type LinkedDevice } from "./devices";
+import { devicesForAccounts, type LinkedDevice } from "./devices";
 import { emailHash } from "./email-hash";
 import type { Env } from "./env";
+import { unixNow } from "./errors";
 import {
   notePullRequest,
   writeCounted,

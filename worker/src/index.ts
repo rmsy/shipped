@@ -21,9 +21,9 @@
 import { Hono } from "hono";
 
 import { accounts } from "./accounts";
-import { devices, unixNow } from "./devices";
+import { devices } from "./devices";
 import type { Env } from "./env";
-import { contractError } from "./errors";
+import { contractError, unixNow } from "./errors";
 import { github } from "./github";
 import { log, pruneLog } from "./log";
 import { handleExchange, handleRefresh } from "./oauth";

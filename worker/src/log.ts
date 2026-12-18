@@ -35,15 +35,13 @@ import {
 } from "./contract";
 import {
   accountsForKeys,
-  parseLinkKeys,
   placeholders,
   rateLimited,
   uniqueAccounts,
-  unixNow,
   withinLimit,
 } from "./devices";
 import type { Env } from "./env";
-import { contractError } from "./errors";
+import { contractError, parseLinkKeys, unixNow } from "./errors";
 import { hashLinkKey } from "./link-keys";
 
 /** How far each `asOf` reaches back, so a row committed late is not missed. */
