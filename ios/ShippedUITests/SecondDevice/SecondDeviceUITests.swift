@@ -67,7 +67,7 @@ final class SecondDeviceUITests: XCTestCase {
         let app = launch(["-fixture", "secondDevice"])
         expectPage(app, "welcome")
         tap(app.buttons["secondDevice.startFresh"])
-        tap(app.buttons["Start fresh"])
+        tap(confirmStartFresh(app))
 
         XCTAssertTrue(element(app, "onboarding.step.dailyGoal").waitForExistence(timeout: 10))
         XCTAssertFalse(element(app, "onboarding.step.distractions").exists)
@@ -79,8 +79,10 @@ final class SecondDeviceUITests: XCTestCase {
         let app = launch(["-fixture", "secondDevice"])
         expectPage(app, "welcome")
         tap(app.buttons["secondDevice.startFresh"])
-        tap(app.buttons["Cancel"])
+        XCTAssertTrue(confirmStartFresh(app).waitForExistence(timeout: 5))
+        dismissConfirmation(app)
         expectPage(app, "welcome")
+        XCTAssertFalse(confirmStartFresh(app).exists)
         XCTAssertFalse(element(app, "root.onboarding").exists)
     }
 
@@ -106,19 +108,19 @@ final class SecondDeviceUITests: XCTestCase {
 
     @MainActor
     func testASlowFirstICloudAnswerDoesNotShowOnboarding() {
-        // iCloud answers after 2 seconds with the user's data.
-        // Onboarding's first step stands for onboarding: the scene's own
-        // marker takes the place of the root's.
+        // iCloud answers after 3 seconds with the user's data. Onboarding's
+        // first step stands for onboarding: the scene's own marker takes
+        // the place of the root's. Checked from launch until welcome back.
         let app = launch(["-scene", "iCloudWait", "-fixture", "notSetUp"])
-        XCTAssertTrue(element(app, "secondDevice.iCloudWait").waitForExistence(timeout: 15))
         let welcome = element(app, "secondDevice.welcome.headline")
-        let deadline = Date().addingTimeInterval(10)
+        let onboarding = element(app, "onboarding.step.distractions")
+        let deadline = Date().addingTimeInterval(20)
         while !welcome.exists, Date() < deadline {
-            XCTAssertFalse(element(app, "onboarding.step.distractions").exists, "Onboarding showed before iCloud answered.")
+            XCTAssertFalse(onboarding.exists, "Onboarding showed before iCloud answered.")
             _ = welcome.waitForExistence(timeout: 0.25)
         }
         XCTAssertTrue(welcome.exists)
-        XCTAssertFalse(element(app, "onboarding.step.distractions").exists)
+        XCTAssertFalse(onboarding.exists)
     }
 
     @MainActor
@@ -165,6 +167,29 @@ final class SecondDeviceUITests: XCTestCase {
     private func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element.waitForExistence(timeout: 5), "Expected \(element)", file: file, line: line)
         element.tap()
+    }
+
+    /// The confirmation's Start fresh. iOS shows the dialog as a popover,
+    /// where the button can appear twice, one inside the other.
+    private func confirmStartFresh(_ app: XCUIApplication) -> XCUIElement {
+        app.buttons["secondDevice.startFresh.confirm"].firstMatch
+    }
+
+    /// Closes the confirmation without starting fresh: its Cancel where
+    /// iOS shows one, else a tap outside the popover.
+    @MainActor
+    private func dismissConfirmation(_ app: XCUIApplication) {
+        let cancel = app.buttons["Cancel"].firstMatch
+        if cancel.exists {
+            cancel.tap()
+        } else {
+            let outside = app.descendants(matching: .any)["dismiss popup"].firstMatch
+            if outside.exists {
+                outside.tap()
+            } else {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.1)).tap()
+            }
+        }
     }
 
     /// The Screen Time step, allowing the fake prompt.

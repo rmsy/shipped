@@ -89,9 +89,15 @@ private struct ChecklistRow: View {
     let isDone: Bool
 
     @Environment(\.onboardingSurface) private var surface
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack(spacing: Spacing.m) {
+        // At accessibility sizes the ring goes above the words, so they
+        // keep the width.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xs))
+            : AnyLayout(HStackLayout(spacing: Spacing.m))
+        layout {
             // The shape changes as well as the colour.
             Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
                 .symbolRenderingMode(.palette)
@@ -104,6 +110,7 @@ private struct ChecklistRow: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, Spacing.m)
         .frame(minHeight: Size.minimumHitTarget)
         .accessibilityElement(children: .combine)

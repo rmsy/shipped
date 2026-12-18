@@ -59,7 +59,7 @@ Strings that name the device vary by device in `SecondDevice.xcstrings`
 | `secondDevice` | welcome back |
 | `secondDeviceFinish` | finish setup, as after welcome back |
 | `secondDeviceOtherICloud` | the different iCloud account question |
-| `iCloudWait` | a first launch where iCloud answers after 2 seconds with the user's data |
+| `iCloudWait` | a first launch where iCloud answers after 3 seconds with the user's data |
 | `iCloudWaitNothing` | a first launch where iCloud never answers: onboarding after the wait |
 
 `-fixture secondDevice` opens the whole app on this flow.
