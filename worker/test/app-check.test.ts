@@ -1,6 +1,5 @@
 /**
- * Unit tests for the App Check middleware. Each `requireAppCheck` case maps
- * to one of
+ * Unit tests for the `requireAppCheck` middleware. Each case maps to one of
  * Firebase's 8 documented verification steps (or the helper requirements
  * around them). We mount the middleware on a throwaway route so we can
  * exercise the 401 / passthrough behaviour without pulling in the full
@@ -15,11 +14,8 @@ import { env } from "cloudflare:test";
 import {
   FIREBASE_APPCHECK_HEADER,
   _resetJwksCacheForTests,
-  appCheck,
   requireAppCheck,
-  requireAppCheckContract,
   type AppCheckEnv,
-  type AppCheckFailure,
 } from "../src/app-check";
 import {
   appCheckJwksHandler,
@@ -29,9 +25,9 @@ import {
   type FetchMockHandle,
 } from "./helpers";
 
-function makeApp(middleware = requireAppCheck) {
+function makeApp() {
   const app = new Hono<AppCheckEnv>();
-  app.use("/secure/*", middleware);
+  app.use("/secure/*", requireAppCheck);
   app.get("/secure/ping", (c) =>
     c.json({ ok: true, appId: c.var.appCheckAppId }),
   );
@@ -50,14 +46,17 @@ afterEach(() => {
 });
 
 describe("requireAppCheck", () => {
-  it("returns 401 app_check_required when header is missing", async () => {
+  it("returns 401 appCheckFailed (missing) when header is missing", async () => {
     handle = mockFetch(
       appCheckJwksHandler(() => new Response("nope", { status: 500 })),
     );
     const app = makeApp();
     const res = await app.request("http://w.test/secure/ping", undefined, env);
     expect(res.status).toBe(401);
-    expect(await res.json()).toEqual({ error: "app_check_required" });
+    expect(await res.json()).toEqual({
+      code: "appCheckFailed",
+      message: "missing",
+    });
   });
 
   it("returns 401 for a malformed JWT", async () => {
@@ -71,7 +70,10 @@ describe("requireAppCheck", () => {
       env,
     );
     expect(res.status).toBe(401);
-    expect(await res.json()).toEqual({ error: "app_check_invalid" });
+    expect(await res.json()).toEqual({
+      code: "appCheckFailed",
+      message: "invalid",
+    });
   });
 
   it("returns 401 when alg is not RS256", async () => {
@@ -96,7 +98,10 @@ describe("requireAppCheck", () => {
       env,
     );
     expect(res.status).toBe(401);
-    expect(await res.json()).toEqual({ error: "app_check_invalid" });
+    expect(await res.json()).toEqual({
+      code: "appCheckFailed",
+      message: "invalid",
+    });
   });
 
   it("returns 401 when typ is not JWT", async () => {
@@ -112,7 +117,10 @@ describe("requireAppCheck", () => {
       env,
     );
     expect(res.status).toBe(401);
-    expect(await res.json()).toEqual({ error: "app_check_invalid" });
+    expect(await res.json()).toEqual({
+      code: "appCheckFailed",
+      message: "invalid",
+    });
   });
 
   it("returns 401 when the signature is tampered", async () => {
@@ -136,7 +144,10 @@ describe("requireAppCheck", () => {
       env,
     );
     expect(res.status).toBe(401);
-    expect(await res.json()).toEqual({ error: "app_check_invalid" });
+    expect(await res.json()).toEqual({
+      code: "appCheckFailed",
+      message: "invalid",
+    });
   });
 
   it("returns 401 when exp is in the past", async () => {
@@ -154,7 +165,10 @@ describe("requireAppCheck", () => {
       env,
     );
     expect(res.status).toBe(401);
-    expect(await res.json()).toEqual({ error: "app_check_invalid" });
+    expect(await res.json()).toEqual({
+      code: "appCheckFailed",
+      message: "invalid",
+    });
   });
 
   it("returns 401 when iss is the wrong project number", async () => {
@@ -172,7 +186,10 @@ describe("requireAppCheck", () => {
       env,
     );
     expect(res.status).toBe(401);
-    expect(await res.json()).toEqual({ error: "app_check_invalid" });
+    expect(await res.json()).toEqual({
+      code: "appCheckFailed",
+      message: "invalid",
+    });
   });
 
   it("returns 401 when aud is wrong", async () => {
@@ -188,7 +205,10 @@ describe("requireAppCheck", () => {
       env,
     );
     expect(res.status).toBe(401);
-    expect(await res.json()).toEqual({ error: "app_check_invalid" });
+    expect(await res.json()).toEqual({
+      code: "appCheckFailed",
+      message: "invalid",
+    });
   });
 
   it("returns 401 when sub is empty", async () => {
@@ -204,7 +224,10 @@ describe("requireAppCheck", () => {
       env,
     );
     expect(res.status).toBe(401);
-    expect(await res.json()).toEqual({ error: "app_check_invalid" });
+    expect(await res.json()).toEqual({
+      code: "appCheckFailed",
+      message: "invalid",
+    });
   });
 
   it("happy path — valid token lets the handler run and exposes sub as appCheckAppId", async () => {
@@ -249,64 +272,5 @@ describe("requireAppCheck", () => {
         new URL(c.url).pathname === "/v1/jwks",
     );
     expect(jwksCalls).toHaveLength(1);
-  });
-});
-
-describe("each route group's answer", () => {
-  function ping(app: ReturnType<typeof makeApp>, token?: string) {
-    return app.request(
-      "http://w.test/secure/ping",
-      token === undefined
-        ? undefined
-        : { headers: { [FIREBASE_APPCHECK_HEADER]: token } },
-      env,
-    );
-  }
-
-  beforeEach(() => {
-    handle = mockFetch(
-      appCheckJwksHandler(() => new Response("nope", { status: 500 })),
-    );
-  });
-
-  it.each([
-    ["missing", () => Promise.resolve(undefined)],
-    ["invalid", () => signAppCheckToken({ audience: "projects/999999999" })],
-  ] as const)(
-    "the contract's routes answer appCheckFailed for a %s token",
-    async (message, token) => {
-      const res = await ping(makeApp(requireAppCheckContract), await token());
-      expect(res.status).toBe(401);
-      expect(await res.json()).toEqual({ code: "appCheckFailed", message });
-    },
-  );
-
-  it("the contract's routes run on with appCheckAppId set", async () => {
-    const token = await signAppCheckToken({
-      subject: "1:506893557874:ios:abcdef",
-    });
-    const res = await ping(makeApp(requireAppCheckContract), token);
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({
-      ok: true,
-      appId: "1:506893557874:ios:abcdef",
-    });
-  });
-
-  it("hands the failure to the group's answer and stops there", async () => {
-    const seen: AppCheckFailure[] = [];
-    const app = makeApp(
-      appCheck((c, failure) => {
-        seen.push(failure);
-        return c.text("refused", 418);
-      }),
-    );
-
-    const missing = await ping(app);
-    const invalid = await ping(app, "not.a.jwt");
-
-    expect([missing.status, invalid.status]).toEqual([418, 418]);
-    expect(await missing.text()).toBe("refused");
-    expect(seen).toEqual(["missing", "invalid"]);
   });
 });

@@ -20,7 +20,7 @@
 import { Hono, type Context } from "hono";
 import type { z } from "zod";
 
-import { contractError, requireAppCheckContract } from "./accounts";
+import { requireAppCheck } from "./app-check";
 import {
   LINK_KEYS_HEADER,
   deviceStateRequestSchema,
@@ -35,6 +35,7 @@ import {
   type RegisterResult,
 } from "./contract";
 import type { Env } from "./env";
+import { contractError } from "./errors";
 import { hashLinkKey } from "./link-keys";
 
 interface DevicesEnv {
@@ -51,7 +52,7 @@ export const RATE_LIMIT_RETRY_AFTER = 60; // keep in step with wrangler.toml
 
 export const devices = new Hono<DevicesEnv>();
 
-devices.use("*", requireAppCheckContract);
+devices.use("*", requireAppCheck);
 
 devices.onError((err, c) => {
   console.error("devices: unhandled", err);

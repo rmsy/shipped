@@ -15,11 +15,13 @@ access").
 ## Endpoints
 
 Every route but the webhook needs App Check (`X-Firebase-AppCheck`), checked
-by the one middleware in `src/app-check.ts`. The `/accounts`, `/device` and
-`/log` routes validate with the contract's schemas and answer errors with the
-contract's error body (`contract/README.md`, "Errors"; `contractError` in
-`src/errors.ts`), App Check failures included. The `/oauth` routes still answer
-validation and App Check errors in 0.1's shape, `{ "error": "..." }`.
+by the one middleware in `src/app-check.ts`. Every error the Worker makes for
+the app, App Check failures and unknown routes included, is the contract's
+error body (`contract/README.md`, "Errors"; `contractError` in
+`src/errors.ts`). The `/accounts`, `/device` and `/log` routes validate with
+the contract's schemas. The `/oauth` routes pass GitHub's own answer back as
+is; only the Worker's errors there (a bad body, App Check, GitHub unreachable)
+use the contract's body. The webhook answers GitHub in its own small shape.
 
 | Method | Path                    | Description                                                                                                                                                                                                                                             |
 | ------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

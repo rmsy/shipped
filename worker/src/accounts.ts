@@ -16,7 +16,7 @@
 import { Hono, type Context } from "hono";
 import type { z } from "zod";
 
-import { requireAppCheckContract, type AppCheckEnv } from "./app-check";
+import { requireAppCheck, type AppCheckEnv } from "./app-check";
 import {
   LINK_KEYS_HEADER,
   connectRequestSchema,
@@ -45,17 +45,13 @@ import {
 
 type Ctx = Context<AppCheckEnv>;
 
-// devices.ts and log.ts still import these from here; #291 moves them to
-// errors.ts and app-check.ts, then this re-export goes.
-export { contractError, requireAppCheckContract };
-
 // ---------------------------------------------------------------------------
 // Routes
 // ---------------------------------------------------------------------------
 
 export const accounts = new Hono<AppCheckEnv>();
 
-accounts.use("*", requireAppCheckContract);
+accounts.use("*", requireAppCheck);
 
 accounts.onError((err, c) => {
   console.error("accounts: unhandled", err);
