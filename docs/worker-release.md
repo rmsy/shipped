@@ -23,9 +23,9 @@ CI fails a pull request that breaks the contract of a released app version, and 
 pull request whose migration breaks the Worker on `main`.
 
 Two things have to be in the first App Store build, because they can't be added to
-it later: the app tells the Worker its version on every call, and a Remote Config
-minimum version can put an "Update Shipped" screen in front of an app that is too
-old.
+it later: the app tells the Worker its version on every call, and a minimum version,
+raised automatically by the Worker, can put an "Update Shipped" screen in front of
+an app that is too old.
 
 The v1 release (#133) stays hand-run by Isaac. Staging deploys from the workflow
 as soon as #137 has set it up; production follows after #133 is verified.
@@ -42,9 +42,10 @@ In the order they matter:
 3. **Version header and minimum version in v1.** Recommended: yes, both, before the
    first App Store build. A contract change, so it needs Isaac's yes (the contract
    is frozen).
-4. **Support window.** Recommended: the Worker serves every app version at or above
-   the Remote Config minimum, and the minimum is raised only past versions that
-   haven't called in 30 days, or that are more than 12 months old.
+4. **Support window.** The Worker serves every app version at or above a minimum
+   version. A version drops below the minimum once it hasn't called in 30 days, or
+   was released more than 12 months ago. Isaac, December 18, 2026: both are
+   automated (section 3). Still open: the guards in section 3.
 5. **A webhook that arrives late counts on the day it was pushed.** Recommended:
    yes, by reading the push's `repository.pushed_at` (a counting change, its own
    ticket). Or: keep counting it on the day it arrives.
@@ -167,10 +168,36 @@ rates per version can be read, and add an error-rate check to the production job
 
 ## 3. App compatibility
 
-**Who the Worker serves.** Every app version at or above a minimum version that
-Remote Config holds (Firebase is already in the app, #122). The minimum is raised
-only when the versions below it haven't called the Worker in 30 days, or were
-released more than 12 months ago. TestFlight builds count like App Store builds.
+**Who the Worker serves.** Every app version at or above a minimum version.
+TestFlight builds count like App Store builds. A version drops below the minimum
+once it hasn't called the Worker in 30 days, or was released more than 12 months
+ago. Isaac asked on December 18, 2026 for both to be automatic, and both can be:
+
+- **"Hasn't called in 30 days."** The Worker keeps one row per app version with
+  the last day it was seen (from the version header below), written at most once
+  a day per version. It is a count of versions, not of devices or people.
+- **"Released more than 12 months ago."** The release step that copies the
+  contract (section 4) also records the version's release date, and the deploy
+  builds those dates into the Worker.
+- **Raising it.** The Worker's daily job (the cron it already runs) sets the
+  minimum to the oldest version still in use under both rules. It is kept in the
+  database, never goes down, and each raise is logged. `/health` shows it.
+- **Telling the app.** Every Worker answer carries it in a
+  `Shipped-Minimum-Version` header, and the app keeps the last value it saw.
+  Remote Config keeps a minimum too, as Isaac's manual override, and the app
+  uses the higher of the two. Doing it in the Worker needs no new credentials:
+  writing Remote Config from a scheduled job would need a Firebase service
+  account key as a GitHub secret.
+
+Guards, so a bug or a quiet week can't send everyone to "Update Shipped":
+
+- The minimum never passes the newest version that has been on the App Store
+  for 30 days, so a version that is 13 months old isn't retired the day after its
+  replacement ships.
+- The pre-header builds (the 0.1 app) aren't measured. They stop being served at
+  the v1 release (#133) anyway.
+- The minimum only makes removal allowed. Removing a field, route or payload `v`
+  is still a pull request Isaac merges.
 
 **How the Worker knows which app is calling.** It doesn't today. Recommended, and
 it must be in the first App Store build:
@@ -183,12 +210,12 @@ it must be in the first App Store build:
 - The Worker logs it beside each error (it is not personal data), so "who still
   calls this route" has an answer before anything is removed.
 
-This is a contract change: a new header, optional, and a new optional field on the
-device row. The contract is frozen, so it needs Isaac's yes and a ticket of its own.
+This is a contract change: two new headers, both optional, and a new optional
+field on the device row. The contract is frozen, so it needs Isaac's yes and a ticket of its own.
 
 **An app that is too old.** Recommended for v1: a full-screen "Update Shipped"
 state with a button to the App Store, shown when the app's version is below the
-Remote Config minimum. The lock keeps working from what the app already has. The
+minimum. The lock keeps working from what the app already has. The
 Worker does not refuse old apps itself: a new error code would read as `internal`
 on the very apps it is meant for. Copy is a placeholder until Isaac approves it.
 
@@ -398,10 +425,11 @@ or secrets; and a pull request that changes the deployed Worker says at the top
 
 Not filed yet. Each would carry an Owns list:
 
-1. The app sends `Shipped-App-Version`, and the Worker stores and logs it (contract
-   change). Before the first App Store build.
-2. "Update Shipped" from a Remote Config minimum version. Before the first App
-   Store build.
+1. The app sends `Shipped-App-Version`; the Worker stores and logs it, keeps the
+   last day each version was seen, raises the minimum daily and sends it in
+   `Shipped-Minimum-Version` (contract change). Before the first App Store build.
+2. "Update Shipped" below the higher of the Worker's and Remote Config's minimum.
+   Before the first App Store build.
 3. `GET /health` with the version and the schema's newest migration, and the
    smoke script.
 4. The released-contracts check and the old-code-on-new-schema check (section 4),
