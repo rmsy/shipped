@@ -13,12 +13,14 @@ extension PaywallModel {
     /// On a fixture (debug builds) the service writes nothing, so the state
     /// goes into the fixture instead, as the store would hold it.
     static func forSubscription(_ app: AppModel) -> PaywallModel {
-        PaywallModel(backend: current().backend, reminder: .current) { [weak app] state in
-            Subscriptions.shared.record(state)
-            #if DEBUG
-            if let app { FixtureSubscription.record(state, in: app) }
-            #endif
-        }
+        PaywallModel(backend: current().backend, reminder: .current,
+                     record: { [weak app] state in
+                         Subscriptions.shared.record(state)
+                         #if DEBUG
+                         if let app { FixtureSubscription.record(state, in: app) }
+                         #endif
+                     },
+                     remind: { await Subscriptions.shared.updateReminder().value })
     }
 }
 
