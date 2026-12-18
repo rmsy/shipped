@@ -86,7 +86,7 @@ final class SettingsSummaryTests: XCTestCase {
             _ status: SubscriptionState.Status, graceEnds: Date? = nil
         ) -> SettingsSummary.Subscription? {
             SettingsSummary.subscription(
-                SubscriptionState(status: status, gracePeriodEndsAt: graceEnds, checkedAt: now), now: now)
+                SubscriptionState(status: status, gracePeriodEndsAt: graceEnds, checkedAt: now), plan: nil, now: now)
         }
         XCTAssertEqual(status(.trial), .trial)
         XCTAssertEqual(status(.active), .active)
@@ -97,7 +97,30 @@ final class SettingsSummaryTests: XCTestCase {
         XCTAssertEqual(status(.billingRetry), .ended)
         XCTAssertEqual(status(.expired), .ended)
         XCTAssertNil(status(.none))
-        XCTAssertNil(SettingsSummary.subscription(nil, now: now))
+        XCTAssertNil(SettingsSummary.subscription(nil, plan: nil, now: now))
+    }
+
+    func testThePlanShowsWhileTheSubscriptionWorks() {
+        let now = Date(timeIntervalSinceReferenceDate: 0)
+        func row(_ status: SubscriptionState.Status, _ plan: CurrentPlan?,
+                 graceEnds: Date? = nil) -> SettingsSummary.Subscription? {
+            SettingsSummary.subscription(
+                SubscriptionState(status: status, gracePeriodEndsAt: graceEnds, checkedAt: now), plan: plan, now: now)
+        }
+        for plan in [CurrentPlan.yearly, .monthly, .lifetime] {
+            XCTAssertEqual(row(.trial, plan), .plan(plan), "\(plan)")
+            XCTAssertEqual(row(.active, plan), .plan(plan), "\(plan)")
+            // A payment problem and an end say so over the plan.
+            XCTAssertEqual(row(.gracePeriod, plan, graceEnds: now.addingTimeInterval(3600)), .paymentProblem, "\(plan)")
+            XCTAssertEqual(row(.gracePeriod, plan, graceEnds: now.addingTimeInterval(-1)), .ended, "\(plan)")
+            XCTAssertEqual(row(.billingRetry, plan), .ended, "\(plan)")
+            XCTAssertEqual(row(.expired, plan), .ended, "\(plan)")
+            XCTAssertNil(row(.none, plan), "\(plan)")
+            XCTAssertNil(SettingsSummary.subscription(nil, plan: plan, now: now), "\(plan)")
+        }
+        // A plan not known yet: how it stands, as before.
+        XCTAssertEqual(row(.trial, nil), .trial)
+        XCTAssertEqual(row(.active, nil), .active)
     }
 
     func testTheDayEndIsATimeOnTodaysDate() throws {

@@ -100,9 +100,11 @@ enum SettingsSummary {
         }
     }
 
-    /// The subscription's row value. Which plan ("Yearly") isn't in
-    /// `SubscriptionState`, so the row says how it stands instead.
+    /// The subscription's row value: its plan while it is a trial or
+    /// active, or how it stands.
     enum Subscription: Equatable {
+        case plan(CurrentPlan)
+        /// A trial or active, on a plan not known yet (offline at launch).
         case trial
         case active
         case paymentProblem
@@ -112,13 +114,13 @@ enum SettingsSummary {
     /// Ended follows the lock's rule (`SubscriptionLapse`), so the row
     /// and the lock always agree: a failed renewal is a payment problem
     /// through Apple's grace period, and has ended once it passes or the
-    /// subscription is in billing retry.
-    static func subscription(_ state: SubscriptionState?, now: Date) -> Subscription? {
+    /// subscription is in billing retry. Both say so over the plan.
+    static func subscription(_ state: SubscriptionState?, plan: CurrentPlan?, now: Date) -> Subscription? {
         switch state?.status {
         // Never subscribed (`Status.none`), or not read yet.
         case .some(.none), nil: return nil
-        case .trial: return .trial
-        case .active: return .active
+        case .trial: return plan.map(Subscription.plan) ?? .trial
+        case .active: return plan.map(Subscription.plan) ?? .active
         case .gracePeriod, .billingRetry, .expired:
             return SubscriptionLapse.hasEnded(state, at: now) ? .ended : .paymentProblem
         }

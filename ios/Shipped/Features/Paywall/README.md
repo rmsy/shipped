@@ -40,6 +40,23 @@ and tested):
 The entitlement is named `shipped` in RevenueCat (#51); the plans are
 `me.isaacmoore.shipped.yearly` and `me.isaacmoore.shipped.monthly`.
 
+### The plan
+
+The contract's state doesn't say which plan, so the service keeps it in
+memory, as `Subscriptions.shared.plan` (`CurrentPlan`, observable), for
+Settings and the Subscription page through `AppModel.plan` (#272). Each
+answer comes with it (`SubscriptionReading`): the entitlement's product
+in RevenueCat, the best subscription's product in StoreKit, whatever the
+state. An active entitlement that never expires and isn't a plan's
+product is `lifetime` (a tester's grant). Anything else is no plan. The
+paywall records a purchase's or a restore's state alone; its plan comes
+through the backend's readings, which RevenueCat's stream reports and the
+StoreKit backend sends to the service alone (`readingChanges`, not
+`stateChanges`, so the paywall never takes its own restore for an
+approval). Offline at launch the plan stays
+unknown until an answer comes (RevenueCat answers from its cache; StoreKit
+doesn't), and Settings shows how the subscription stands instead.
+
 ## The paywall
 
 `PaywallScreen` draws boards 12 and 12b from `PaywallModel`: the plans come

@@ -176,6 +176,15 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(AppModel(source: FakeStore(.dayOff)).todayKind, .dayOff)
     }
 
+    func testCarriesAFixturesPlan() throws {
+        XCTAssertEqual(AppModel(source: FakeStore(.threeOfFive)).plan, .yearly)
+        let zone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let now = Fixture.now(in: zone)
+        var snapshot = Fixture.threeOfFive.snapshot(now: now, timeZone: zone)
+        snapshot.plan = .lifetime
+        XCTAssertEqual(AppModel(source: FakeStore(snapshot, now: now, timeZone: zone)).plan, .lifetime)
+    }
+
     // MARK: Keeping time
 
     func testTheNextTickIsTheNextQuarterHour() throws {
