@@ -56,9 +56,9 @@ away for that payment problem, keyed by the day its grace period ends in
 in other states (not drawn) it has its own headline. It shows the plan, the
 day the trial or paid period ends (the contract doesn't say whether it
 renews, so it says "Paid through"), Apple's Manage Subscriptions sheet and
-Restore. The plan isn't in `SubscriptionState`: the screen takes it as a
-value, and #272 passes it in. Lifetime access has no plan and nothing to
-manage.
+Restore. The plan isn't in `SubscriptionState`: the screen reads
+`AppModel.plan` (#272), and leaves the row out while it isn't known.
+Lifetime access has no plan row and nothing to manage.
 
 ## Testing
 
