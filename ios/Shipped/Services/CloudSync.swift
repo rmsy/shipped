@@ -51,15 +51,28 @@ actor CloudSync {
         state = stateFile.load()
     }
 
+    // MARK: Where sync may run
+
+    /// Whether sync may run in this process. Only `start` checks it: every
+    /// other way in acts only once sync has started, so no caller has to.
+    static let mayRunHere = mayRun(launch: .current,
+                                   environment: ProcessInfo.processInfo.environment,
+                                   hasEntitlement: CloudKitEntitlement.isPresent(containerID: containerID))
+
+    /// Sync runs only on a normal launch of the app with the iCloud
+    /// entitlement. Not on a fixture or scene launch, whose data isn't the
+    /// user's; not under tests, where the sync state file is still the
+    /// device's own; and not in a simulator build without the entitlement
+    /// (CI's unsigned builds), where CloudKit would stop the app.
+    static func mayRun(launch: LaunchOptions, environment: [String: String], hasEntitlement: Bool) -> Bool {
+        launch == .normal && environment["XCTestConfigurationFilePath"] == nil && hasEntitlement
+    }
+
     // MARK: Starting
 
-    /// Starts sync, once per launch. Not on a fixture or scene launch, under
-    /// tests, or in a simulator build without the iCloud entitlement (CI's
-    /// unsigned builds), where CloudKit would stop the app.
+    /// Starts sync, once per launch, where it may run (`mayRunHere`).
     nonisolated func start() {
-        guard LaunchOptions.current == .normal,
-              ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
-              CloudKitEntitlement.isPresent(containerID: Self.containerID) else { return }
+        guard Self.mayRunHere else { return }
         Task { await self.begin() }
     }
 
@@ -85,7 +98,8 @@ actor CloudSync {
 
     /// Syncs this device's history into the iCloud account it is signed in
     /// to now, though Shipped last synced with another one. For #106, once
-    /// the user chooses to.
+    /// the user chooses to. The status is `.differentAccount` only once sync
+    /// has started.
     func mergeIntoCurrentAccount() async {
         guard status == .differentAccount else { return }
         state.user = nil
@@ -94,9 +108,10 @@ actor CloudSync {
 
     /// Syncs again after the user deleted Shipped's data from iCloud: this
     /// device's data goes up again. For Settings (#118), once the user
-    /// chooses to.
+    /// chooses to. Does nothing unless sync has started, so a fixture or a
+    /// test never resets the device's real sync state.
     func resumeAfterICloudDeletion() async {
-        guard state.deletedInICloud else { return }
+        guard started, state.deletedInICloud else { return }
         state.deletedInICloud = false
         state.ledger.reset()
         state.systemFields = [:]

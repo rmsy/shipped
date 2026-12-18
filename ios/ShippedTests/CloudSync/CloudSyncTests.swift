@@ -67,15 +67,22 @@ final class CloudSyncTests: XCTestCase {
             .recordChangeTag)
     }
 
-    func testStateIsKeptBetweenLaunches() throws {
+    /// A state file of its own for the calling test, removed after it.
+    private func stateFile(_ suite: String = #function) throws -> CloudSyncStateFile {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("CloudSyncTests-\(UUID().uuidString)/state.json")
-        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-        let suite = "CloudSyncTests"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defaults.removePersistentDomain(forName: suite)
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let file = CloudSyncStateFile(url: url, defaults: defaults)
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+            defaults.removePersistentDomain(forName: suite)
+        }
+        return CloudSyncStateFile(url: url, defaults: defaults)
+    }
+
+    func testStateIsKeptBetweenLaunches() throws {
+        let file = try stateFile()
+        let url = file.url
         XCTAssertNil(file.load().user, "no file reads as a fresh state")
 
         var state = CloudSyncState(user: "_abc")
@@ -96,7 +103,32 @@ final class CloudSyncTests: XCTestCase {
     }
 
     func testSyncDoesntStartUnderTests() {
+        XCTAssertFalse(CloudSync.mayRunHere)
         // Starting is a no-op here; it must not touch CloudKit.
         CloudSync.shared.start()
+    }
+
+    func testSyncRunsOnlyOnANormalLaunchOutsideTestsWithTheEntitlement() {
+        let app: [String: String] = [:]
+        let tests = ["XCTestConfigurationFilePath": "/tmp/x.xctestconfiguration"]
+        XCTAssertTrue(CloudSync.mayRun(launch: .normal, environment: app, hasEntitlement: true))
+        XCTAssertFalse(CloudSync.mayRun(launch: .normal, environment: app, hasEntitlement: false))
+        XCTAssertFalse(CloudSync.mayRun(launch: .normal, environment: tests, hasEntitlement: true))
+        for launch in [LaunchOptions.fixture("today"), .scene(name: "settings", fixture: nil), .sceneList] {
+            XCTAssertFalse(CloudSync.mayRun(launch: launch, environment: app, hasEntitlement: true), "\(launch)")
+        }
+    }
+
+    func testResumingBeforeSyncStartedLeavesTheSavedStateAlone() async throws {
+        let file = try stateFile()
+        var state = CloudSyncState(user: "_abc")
+        state.deletedInICloud = true
+        state.ledger.noteSynced(record())
+        try file.save(state)
+        let saved = try Data(contentsOf: file.url)
+
+        await CloudSync(stateFile: file).resumeAfterICloudDeletion()
+
+        XCTAssertEqual(try Data(contentsOf: file.url), saved)
     }
 }

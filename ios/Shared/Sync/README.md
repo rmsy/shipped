@@ -22,9 +22,11 @@ touch CloudKit.
   the app works from its own store, and `SyncLedger` sends what changed
   meanwhile once iCloud is back. A different iCloud account than last time
   syncs nothing until `CloudSync.mergeIntoCurrentAccount()`.
-- **Simulator**: sync runs only in a build signed with the iCloud
-  entitlement, never under tests or with `-scene`/`-fixture`. Two devices on
-  one account are tested by hand (#131).
+- **Where it runs**: only in a build signed with the iCloud entitlement,
+  never under tests or with `-scene`/`-fixture` (`CloudSync.mayRunHere`).
+  Where it doesn't start, nothing else `CloudSync` offers acts either, so
+  callers needn't check. Two devices on one account are tested by hand
+  (#131).
 - **Before launch**, deploy the CloudKit schema from development to
   production in the CloudKit console (#134). Development creates the record
   types the first time a debug build saves them.
