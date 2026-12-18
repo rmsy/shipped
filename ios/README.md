@@ -160,6 +160,8 @@ Each part documents itself in a `README.md` in its own folder.
 - [Onboarding's Screen Time, apps and notifications steps](Shipped/Features/Onboarding/Setup/README.md).
 - [Paywall and subscriptions](Shipped/Features/Paywall/README.md): the
   subscription state in the store, the paywall and the trial reminder.
+- [Subscription](Shipped/Features/Subscription/README.md): a payment
+  problem, "Subscription ended" and Settings › Subscription.
 - [Recap](Shipped/Features/Recap/README.md): when the recap plays, and the
   pages after the goal.
 - [Today](Shipped/Features/Today/README.md): cards on Today.

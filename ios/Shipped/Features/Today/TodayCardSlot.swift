@@ -38,6 +38,7 @@ enum TodayCardSources {
     @MainActor static let all: [@MainActor (AppModel) -> TodayCardOffer?] = [
         ProblemCards.appsUnreadable,
         ProblemCards.registrationFailing,
+        PaymentProblemCard.offer,
     ]
 }
 
