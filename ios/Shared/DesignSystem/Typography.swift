@@ -263,10 +263,11 @@ extension ShippedTextStyle {
         name: "widgetDetail", size: 13, weight: .semibold, trackingEm: 0,
         relativeTo: .footnote, maximumSize: nil
     )
-    /// The count inside the Lock Screen's ring. 18 pt heavy.
+    /// The count inside the Lock Screen's ring. 18 pt heavy. It stops at
+    /// 24, where two digits still fit inside the ring.
     public static let ringNumber = ShippedTextStyle(
         name: "ringNumber", size: 18, weight: .heavy, trackingEm: 0,
-        relativeTo: .headline, maximumSize: nil
+        relativeTo: .headline, maximumSize: 24
     )
     /// The letters under a chart's bars (This week's weekdays). 11 pt bold.
     public static let axisLabel = ShippedTextStyle(
