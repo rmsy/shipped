@@ -44,16 +44,12 @@ private struct SubscriptionEndedContent: View {
 
     @Environment(AppModel.self) private var app
 
-    private var standing: SubscriptionStanding { SubscriptionStanding(app.subscription, now: app.now) }
-
-    /// Resubscribing now locks the apps again: today counts and its goal
-    /// isn't met. The lock's own decision says, with a subscription that
-    /// works, so a day off or a running pass doesn't warn.
-    private var locksAgain: Bool {
-        SubscriptionEndedRules.resubscribingLocks(app.snapshot, now: app.now, timeZone: app.timeZone)
-    }
-
     var body: some View {
+        let standing = SubscriptionStanding(app.subscription, now: app.now)
+        // Resubscribing now locks the apps again: today counts and its
+        // goal isn't met. Worked out once the plans are there to buy.
+        let locksAgain = model.loading == .ready
+            && SubscriptionEndedRules.resubscribingLocks(app.snapshot, now: app.now, timeZone: app.timeZone)
         GeometryReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -66,7 +62,7 @@ private struct SubscriptionEndedContent: View {
                         retrying.padding(.top, Spacing.l)
                     }
                     plans.padding(.top, Spacing.xl)
-                    footer.padding(.top, Spacing.l)
+                    footer(locksAgain: locksAgain).padding(.top, Spacing.l)
                 }
                 .foregroundStyle(Color.onBrand)
                 .padding(.horizontal, Spacing.screen)
@@ -128,8 +124,7 @@ private struct SubscriptionEndedContent: View {
             ProgressView()
                 .tint(Color.onBrand)
                 .frame(maxWidth: .infinity, minHeight: Size.buttonHeight)
-                .accessibilityLabel(Text("Loading plans", tableName: "Subscription",
-                                         comment: "VoiceOver: Subscription ended is loading the plans' prices."))
+                .accessibilityLabel(Text(verbatim: SubscriptionText.loadingPlans))
         case .failed:
             Text(verbatim: SubscriptionText.loadFailed)
                 .shippedFont(.title3)
@@ -138,7 +133,7 @@ private struct SubscriptionEndedContent: View {
         }
     }
 
-    private var footer: some View {
+    private func footer(locksAgain: Bool) -> some View {
         VStack(spacing: Spacing.m) {
             if let message = model.message {
                 Text(verbatim: PaywallMessageText.string(message))
@@ -148,7 +143,7 @@ private struct SubscriptionEndedContent: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("subscription.message")
             }
-            if locksAgain, model.loading == .ready {
+            if locksAgain {
                 Label {
                     Text(verbatim: SubscriptionText.locksAgain)
                 } icon: {
@@ -161,7 +156,7 @@ private struct SubscriptionEndedContent: View {
                 .accessibilityIdentifier("subscription.ended.locksAgain")
             }
             mainButton
-            SubscriptionLinksRow(isBusy: model.isBusy, onBrand: true) {
+            EndedLinks(isBusy: model.isBusy) {
                 Task { _ = await model.restore() }
             }
         }
@@ -204,7 +199,7 @@ enum SubscriptionEndedRules {
         var subscribed = snapshot
         subscribed.subscription = SubscriptionState(status: .active, checkedAt: now)
         let outcome = SettingsLockCheck.outcome(subscribed.settings, snapshot: subscribed, now: now, timeZone: timeZone)
-        return outcome?.reason.isLocked == true
+        return outcome?.isLocked == true
     }
 }
 
@@ -265,10 +260,8 @@ private struct EndedRule: View {
 
 /// Restore, Terms and Privacy, in a row, or one above the other when they
 /// don't fit.
-struct SubscriptionLinksRow: View {
+private struct EndedLinks: View {
     let isBusy: Bool
-    /// On the orange of "Subscription ended", or the page's own background.
-    let onBrand: Bool
     let restore: () -> Void
 
     var body: some View {
@@ -279,27 +272,52 @@ struct SubscriptionLinksRow: View {
         .frame(maxWidth: .infinity)
     }
 
-    private var color: Color { onBrand ? .onBrandSecondary : .textSecondary }
-
     @ViewBuilder private func links(dots: Bool) -> some View {
-        Button(action: restore) { label(SubscriptionText.restore) }
+        SubscriptionRestoreButton(isBusy: isBusy, color: .onBrandSecondary, restore: restore)
+        if dots { dot }
+        Link(destination: SubscriptionLinks.terms) { SubscriptionLinkLabel(SubscriptionText.terms, color: .onBrandSecondary) }
+            .accessibilityLabel(Text(verbatim: SubscriptionText.termsLabel))
+            .accessibilityIdentifier("subscription.terms")
+        if dots { dot }
+        Link(destination: SubscriptionLinks.privacy) { SubscriptionLinkLabel(SubscriptionText.privacy, color: .onBrandSecondary) }
+            .accessibilityLabel(Text(verbatim: SubscriptionText.privacyLabel))
+            .accessibilityIdentifier("subscription.privacy")
+    }
+
+    private var dot: some View {
+        Text(verbatim: "·")
+            .shippedFont(.footnote)
+            .foregroundStyle(Color.onBrandSecondary)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Restore, as a small underlined link.
+struct SubscriptionRestoreButton: View {
+    let isBusy: Bool
+    let color: Color
+    let restore: () -> Void
+
+    var body: some View {
+        Button(action: restore) { SubscriptionLinkLabel(SubscriptionText.restore, color: color) }
             .buttonStyle(.plain)
             .disabled(isBusy)
             .accessibilityLabel(Text(verbatim: SubscriptionText.restoreLabel))
             .accessibilityIdentifier("subscription.restore")
-        if onBrand {
-            if dots { dot }
-            Link(destination: SubscriptionLinks.terms) { label(SubscriptionText.terms) }
-                .accessibilityLabel(Text(verbatim: SubscriptionText.termsLabel))
-                .accessibilityIdentifier("subscription.terms")
-            if dots { dot }
-            Link(destination: SubscriptionLinks.privacy) { label(SubscriptionText.privacy) }
-                .accessibilityLabel(Text(verbatim: SubscriptionText.privacyLabel))
-                .accessibilityIdentifier("subscription.privacy")
-        }
+    }
+}
+
+/// A small underlined link's label, at least 44 points each way.
+private struct SubscriptionLinkLabel: View {
+    let text: String
+    let color: Color
+
+    init(_ text: String, color: Color) {
+        self.text = text
+        self.color = color
     }
 
-    private func label(_ text: String) -> some View {
+    var body: some View {
         Text(verbatim: text)
             .underline()
             .shippedFont(.footnote)
@@ -307,13 +325,6 @@ struct SubscriptionLinksRow: View {
             .padding(.horizontal, Spacing.s)
             .frame(minWidth: Size.minimumHitTarget, minHeight: Size.minimumHitTarget)
             .contentShape(Rectangle())
-    }
-
-    private var dot: some View {
-        Text(verbatim: "·")
-            .shippedFont(.footnote)
-            .foregroundStyle(color)
-            .accessibilityHidden(true)
     }
 }
 

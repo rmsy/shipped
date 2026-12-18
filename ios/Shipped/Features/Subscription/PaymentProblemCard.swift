@@ -35,8 +35,8 @@ struct PaymentProblemCard: View {
                     : AnyLayout(HStackLayout(alignment: .center, spacing: Spacing.l))
                 layout {
                     action(SubscriptionText.updatePayment, id: "subscription.card.updatePayment", primary: true) {
-                        putAway()
                         openURL(SubscriptionLinks.updatePayment)
+                        putAway()
                     }
                     action(SubscriptionText.notNow, id: "subscription.card.notNow", primary: false) {
                         putAway()
