@@ -49,10 +49,17 @@ changed on another device shows at once.
   say which plan. Whether it has ended comes from the lock's
   `SubscriptionLapse`: a failed renewal reads "Payment problem" through
   Apple's grace period and "Ended" after it or in billing retry (#124).
-- **The iCloud note** shows when the environment's `settingsICloudNote` is
-  `.off` or `.full`, with a button to iOS Settings. Nothing sets it until
-  iCloud sync (#105) reports its status; the scenes `settingsICloudOff` and
-  `settingsICloudFull` show it.
+- **The iCloud note** follows iCloud sync's status (`AppModel.iCloudStatus`,
+  from `CloudSyncStatusModel`), mapped by `ICloudNote(_:)`: signed out or
+  restricted reads "off" and full reads "full", each with a button to iOS
+  Settings. After the user deleted Shipped's data from iCloud it reads
+  "paused", with a button that syncs again
+  (`CloudSync.resumeAfterICloudDeletion`). Anything else shows nothing: a
+  different iCloud account is the second-device flow's to ask about (#106).
+  Sync never runs on a fixture, so the scenes `settingsICloudOff`,
+  `settingsICloudFull` and `settingsICloudPaused` set the environment's
+  `iCloudStatusStandIn`.
 
-Tests: `ShippedTests/Settings/` (row values and the lock check),
-`ShippedUITests/Settings/` (each page, the warning, the last day).
+Tests: `ShippedTests/Settings/` (row values, the lock check and the iCloud
+note), `ShippedUITests/Settings/` (each page, the warning, the last day, the
+iCloud notes).

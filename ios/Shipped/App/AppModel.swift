@@ -41,7 +41,13 @@ final class AppModel {
     private(set) var year: Stats.YearSoFar?
     private(set) var pass: PassAvailability?
 
+    /// iCloud sync's status, for Settings' note. It follows the sync engine
+    /// (`CloudSyncStatusModel`), not the store, so a screen that reads it
+    /// redraws when it changes.
+    var iCloudStatus: CloudSyncStatus { iCloud.status() }
+
     let source: AppDataSource
+    private let iCloud: ICloudSync
     /// Waits for the clock; tests pass one that returns at once.
     private let sleep: Sleep
     /// Wakes `keepTime` early, to work out its wait again. Set while it
@@ -50,8 +56,10 @@ final class AppModel {
 
     typealias Sleep = @MainActor (Duration) async throws -> Void
 
-    init(source: AppDataSource, sleep: @escaping Sleep = { try await Task.sleep(for: $0) }) {
+    init(source: AppDataSource, iCloud: ICloudSync = .live,
+         sleep: @escaping Sleep = { try await Task.sleep(for: $0) }) {
         self.source = source
+        self.iCloud = iCloud
         self.sleep = sleep
         load { FirstScreen.decide($0) }
     }
@@ -105,6 +113,12 @@ final class AppModel {
     func finishSetup() throws {
         try source.save(.setupFinished)
         load { FirstScreen.decide($0) }
+    }
+
+    /// Syncs with iCloud again after the user deleted Shipped's data there,
+    /// sending this device's data up again.
+    func resumeICloudSync() async {
+        await iCloud.resumeAfterDeletion()
     }
 
     /// Catches up and decides the lock, as on returning to the foreground,
@@ -250,5 +264,27 @@ final class AppModel {
         }
         pass = try? PassRules.availability(uses: snapshot.passUses, now: now,
                                            dayEnd: settings.dayEnd.value, timeZone: timeZone)
+    }
+}
+
+extension AppModel {
+    /// What the model reads from iCloud sync and asks of it: the app's
+    /// `CloudSync`, or a stand-in in tests.
+    struct ICloudSync: Sendable {
+        /// The status now. A stand-in that reads an observable value is
+        /// followed as the live one is.
+        var status: @MainActor @Sendable () -> CloudSyncStatus
+        var resumeAfterDeletion: @MainActor @Sendable () async -> Void
+
+        /// `CloudSync`. A fixture launch never starts it, so its status
+        /// stays `.starting` there, and it leaves the device's real sync
+        /// state alone.
+        static let live = ICloudSync(
+            status: { CloudSyncStatusModel.shared.status },
+            resumeAfterDeletion: {
+                guard LaunchOptions.current == .normal else { return }
+                await CloudSync.shared.resumeAfterICloudDeletion()
+            }
+        )
     }
 }
