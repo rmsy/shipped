@@ -3,8 +3,10 @@
  *
  * Enforces Firebase's 8 documented verification steps from
  * https://firebase.google.com/docs/app-check/custom-resource-backend
- * on every device-originated request (`/device/*`, `/oauth/*`). The GitHub
- * webhook remains HMAC-signed and is NOT covered by this middleware.
+ * on every device-originated request (`/accounts`, `/device`, `/log`,
+ * `/oauth`). There is one middleware, `appCheck`; each route group chooses
+ * how a failure is answered. The GitHub webhook remains HMAC-signed and is
+ * NOT covered by this middleware.
  *
  * Steps 2 (signature), 3 (`alg=RS256`), 5 (`iss`), 6 (`exp`), 7 (`aud`) are
  * enforced via `jose.jwtVerify` options. Step 4 (`typ=JWT`) and step 8
@@ -14,9 +16,10 @@
  */
 
 import { createRemoteJWKSet, jwtVerify, errors as joseErrors } from "jose";
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 
 import type { Env } from "./env";
+import { contractError } from "./errors";
 
 export const FIREBASE_JWKS_URL =
   "https://firebaseappcheck.googleapis.com/v1/jwks";
@@ -84,23 +87,58 @@ export async function verifyAppCheckJwt(
   }
 }
 
-export const requireAppCheck: MiddlewareHandler<{
+/** Why a request failed App Check, for the route group's answer. */
+export type AppCheckFailure = "missing" | "invalid";
+
+/** What the middleware needs from, and gives to, the app it runs in. */
+export interface AppCheckEnv {
   Bindings: Env;
   Variables: { appCheckAppId: string };
-}> = async (c, next) => {
-  const token = c.req.header(FIREBASE_APPCHECK_HEADER);
-  if (!token) {
-    return c.json({ error: "app_check_required" }, 401);
-  }
+}
 
-  const result = await verifyAppCheckJwt(token, c.env);
-  if (!result.ok) {
-    // Reasons surface only in logs (wrangler tail) — clients always see the
-    // same opaque error to avoid leaking signal to scripted abusers.
-    console.warn(`app_check_invalid: ${result.reason}`);
-    return c.json({ error: "app_check_invalid" }, 401);
-  }
+/**
+ * The App Check middleware. A request without a valid token gets the route
+ * group's `answer`; one with a valid token runs on, with the token's app ID
+ * (its `sub`) as `appCheckAppId`.
+ */
+export function appCheck(
+  answer: (c: Context, failure: AppCheckFailure) => Response,
+): MiddlewareHandler<AppCheckEnv> {
+  return async (c, next) => {
+    const token = c.req.header(FIREBASE_APPCHECK_HEADER);
+    if (!token) return answer(c, "missing");
 
-  c.set("appCheckAppId", result.appId);
-  await next();
-};
+    const result = await verifyAppCheckJwt(token, c.env);
+    if (!result.ok) {
+      // Reasons surface only in logs (wrangler tail) — clients always see the
+      // same opaque error to avoid leaking signal to scripted abusers.
+      console.warn(`app_check_invalid: ${result.reason}`);
+      return answer(c, "invalid");
+    }
+
+    c.set("appCheckAppId", result.appId);
+    await next();
+  };
+}
+
+/**
+ * App Check for the routes that speak the contract (`/accounts`, `/device`,
+ * `/log`): a failure is the contract's `appCheckFailed`.
+ */
+export const requireAppCheckContract = appCheck((c, failure) =>
+  contractError(c, "appCheckFailed", failure),
+);
+
+/**
+ * App Check for the OAuth routes, which still answer in the 0.1 shape:
+ * `{ "error": "app_check_required" }` without a token,
+ * `{ "error": "app_check_invalid" }` with a bad one.
+ */
+export const requireAppCheck = appCheck((c, failure) =>
+  c.json(
+    {
+      error: failure === "missing" ? "app_check_required" : "app_check_invalid",
+    },
+    401,
+  ),
+);

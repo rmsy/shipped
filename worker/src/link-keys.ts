@@ -13,6 +13,8 @@
  * hashes, and they can only choose keys.
  */
 
+import { base64url, bytesEqual, hex } from "./bytes";
+
 const KEY_BYTES = 32;
 
 /** A new random link key, base64url without padding (43 characters). */
@@ -43,11 +45,9 @@ export function hashMatchesAny(
   const presented = encoder.encode(hash);
   let found = false;
   for (const stored of storedHashes) {
-    const candidate = encoder.encode(stored);
-    // timingSafeEqual throws on a length mismatch, and every stored hash has
-    // the same length, so a mismatch reveals nothing about the key.
-    if (candidate.byteLength !== presented.byteLength) continue;
-    if (crypto.subtle.timingSafeEqual(candidate, presented)) found = true;
+    // Every stored hash has the same length, so a length mismatch (which
+    // bytesEqual answers at once) reveals nothing about the key.
+    if (bytesEqual(encoder.encode(stored), presented)) found = true;
   }
   return found;
 }
@@ -103,16 +103,4 @@ export function insertKeyStatement(
       "INSERT INTO link_keys (key_hash, account_id, created_at) VALUES (?1, ?2, ?3)",
     )
     .bind(keyHash, accountId, now);
-}
-
-function base64url(bytes: Uint8Array): string {
-  let bin = "";
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-export function hex(bytes: Uint8Array): string {
-  let out = "";
-  for (const b of bytes) out += b.toString(16).padStart(2, "0");
-  return out;
 }

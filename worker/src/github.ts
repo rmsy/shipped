@@ -25,6 +25,7 @@ import { z } from "zod";
 
 import { ACCESS_EVENTS, handleAccess, tellDevices } from "./access";
 import { buildSilentPushPayload, pushToDevice } from "./apns";
+import { bytesEqual, hex, hexToBytes } from "./bytes";
 import {
   countPush,
   countsNothing,
@@ -44,7 +45,6 @@ import {
 } from "./contract";
 import { devicesForAccounts, unixNow, type LinkedDevice } from "./devices";
 import { emailHash } from "./email-hash";
-import { hex } from "./link-keys";
 import type { Env } from "./env";
 import {
   notePullRequest,
@@ -53,34 +53,6 @@ import {
   type LogWrite,
 } from "./log";
 import { buildPushPayload, commitsForDevice } from "./payload";
-
-/**
- * Constant-time byte-string compare. Workers runtime does not expose
- * `crypto.subtle.timingSafeEqual`, so we XOR every byte and OR-accumulate
- * into a single int. Returns `false` early only on length mismatch, which
- * is itself public information (header length is not secret).
- */
-function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i += 1) {
-    diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
-  }
-  return diff === 0;
-}
-
-/** Decode a lower-case hex string to bytes, or return null on malformed input. */
-function hexToBytes(text: string): Uint8Array | null {
-  if (text.length === 0 || text.length % 2 !== 0) return null;
-  const out = new Uint8Array(text.length / 2);
-  for (let i = 0; i < out.length; i += 1) {
-    const hi = parseInt(text[i * 2] ?? "", 16);
-    const lo = parseInt(text[i * 2 + 1] ?? "", 16);
-    if (Number.isNaN(hi) || Number.isNaN(lo)) return null;
-    out[i] = (hi << 4) | lo;
-  }
-  return out;
-}
 
 /**
  * Verify the `X-Hub-Signature-256` header. The header format is
@@ -100,7 +72,7 @@ export async function verifyWebhookSignature(
   const providedBytes = hexToBytes(providedHex);
   if (!providedBytes) return false;
 
-  return timingSafeEqual(await hmacSha256(rawBody, secret), providedBytes);
+  return bytesEqual(await hmacSha256(rawBody, secret), providedBytes);
 }
 
 /** HMAC-SHA256 of the body with the webhook secret. */

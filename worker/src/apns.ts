@@ -12,6 +12,7 @@
  * We cache the signed JWT for ~50 minutes (APNs accepts up to 60).
  */
 
+import { base64url } from "./bytes";
 import {
   PUSH_PAYLOAD_KEY,
   type PushEnvironment,
@@ -76,17 +77,8 @@ export function _resetApnsJwtCache(): void {
 
 const FIFTY_MINUTES_MS = 50 * 60 * 1000;
 
-/** Base64url without padding. Works on raw bytes. */
-function b64url(bytes: Uint8Array): string {
-  let bin = "";
-  for (const b of bytes) {
-    bin += String.fromCharCode(b);
-  }
-  return btoa(bin).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
-}
-
 function b64urlString(str: string): string {
-  return b64url(new TextEncoder().encode(str));
+  return base64url(new TextEncoder().encode(str));
 }
 
 /**
@@ -148,7 +140,7 @@ async function mintApnsJwt(env: Env, nowMs: number): Promise<string> {
     key,
     new TextEncoder().encode(signingInput),
   );
-  return `${signingInput}.${b64url(new Uint8Array(sig))}`;
+  return `${signingInput}.${base64url(new Uint8Array(sig))}`;
 }
 
 /**

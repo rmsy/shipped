@@ -9,7 +9,7 @@
  * Addresses are trimmed and lower-cased first, as GitHub matches them.
  */
 
-import { hex } from "./link-keys";
+import { hex } from "./bytes";
 
 /** The shortest EMAIL_HASH_KEY accepted: 32 characters. */
 export const EMAIL_HASH_KEY_MIN_LENGTH = 32;
