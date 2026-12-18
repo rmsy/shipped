@@ -15,6 +15,7 @@ import {
   LOG_OVERLAP_SECONDS,
   mergeRows,
   notePullRequest,
+  PENDING_SQUASH,
   readLog,
   writeCounted,
   type LogWrite,
@@ -433,10 +434,16 @@ describe("writeCounted", () => {
     ]);
 
     expect(
-      rows.map((r) => [r.account_id, r.repo, r.branch, r.received_at]),
+      rows.map((r) => [
+        r.account_id,
+        r.repo,
+        r.branch,
+        r.received_at,
+        r.changed,
+      ]),
     ).toEqual([
-      [ALICE, "alice/private-plans", "secret-launch", 100],
-      [BOB, "bob/lookalike", "trap", 200],
+      [ALICE, "alice/private-plans", "secret-launch", 100, false],
+      [BOB, "bob/lookalike", "trap", 200, true],
     ]);
     // Read as Bob's device reads the log, his row alone.
     expect(await readLog(env.DB, { accountIds: [BOB], now: 300 })).toEqual(
@@ -447,9 +454,109 @@ describe("writeCounted", () => {
   it("answers nothing for nothing to write", async () => {
     expect(await writeCounted(env.DB, [])).toEqual([]);
   });
+
+  it("marks a row changed only when the write changed it", async () => {
+    await seedAccount(ALICE);
+    await seedLog({ account: ALICE, id: "abcdefabcdef", receivedAt: 100 });
+    const changed = async (over: Partial<LogWrite>) =>
+      (await writeCounted(env.DB, [write({ account: ALICE, ...over })])).map(
+        (r) => r.changed,
+      );
+
+    // Later, with nothing new: the row stays as it was.
+    expect(await changed({ receivedAt: 200 })).toEqual([false]);
+    // It lands.
+    expect(await changed({ receivedAt: 200, landedAt: 200 })).toEqual([true]);
+    expect(await changed({ receivedAt: 300, landedAt: 300 })).toEqual([false]);
+    expect(await changed({ receivedAt: 300, coAuthor: true })).toEqual([true]);
+  });
+
+  it("marks the squash it completed and the rows it raised, not another repo's", async () => {
+    await seedAccount(ALICE);
+    await seedAccount(BOB);
+    await seedAccount(CAROL);
+    await seedLog(
+      // Carol's pull request, noted before its push.
+      {
+        account: CAROL,
+        id: "abcdefabcdef",
+        repo: "carol/app",
+        receivedAt: PENDING_SQUASH,
+        weight: 4,
+        squash: true,
+      },
+      // Alice's own commit with the same ID, elsewhere.
+      {
+        account: ALICE,
+        id: "abcdefabcdef",
+        repo: "alice/lookalike",
+        receivedAt: 100,
+      },
+    );
+
+    // Bob pushes the squash alone.
+    const rows = await writeCounted(
+      env.DB,
+      [
+        write({
+          account: BOB,
+          repo: "carol/app",
+          receivedAt: 200,
+          landedAt: 200,
+        }),
+      ],
+      {
+        id: "abcdefabcdef",
+        repo: "carol/app",
+        branch: "main",
+        receivedAt: 200,
+      },
+    );
+
+    expect(
+      rows.map((r) => [r.account_id, r.repo, r.weight, r.changed]),
+    ).toEqual([
+      [ALICE, "alice/lookalike", 1, false],
+      [BOB, "carol/app", 4, true],
+      [CAROL, "carol/app", 4, true],
+    ]);
+  });
 });
 
 describe("notePullRequest", () => {
+  it("marks the rows it raised, and none when noted again", async () => {
+    await seedAccount(ALICE);
+    await seedAccount(BOB);
+    // Bob pushed Alice's squash alone.
+    await seedLog({
+      account: BOB,
+      id: "abcdefabcdef",
+      repo: "alice/app",
+      receivedAt: 100,
+      landedAt: 100,
+    });
+    const note = async () =>
+      (
+        await notePullRequest(env.DB, {
+          id: "abcdefabcdef",
+          repo: "alice/app",
+          defaultBranch: "main",
+          author: ALICE,
+          commits: 4,
+        })
+      ).map((r) => [r.account_id, r.weight, r.changed]);
+
+    expect(await note()).toEqual([
+      [ALICE, 4, true],
+      [BOB, 4, true],
+    ]);
+    // GitHub delivers it again.
+    expect(await note()).toEqual([
+      [ALICE, 4, false],
+      [BOB, 4, false],
+    ]);
+  });
+
   it("leaves the author's row in another repo alone when it is written while the pull request is noted", async () => {
     await seedAccount(ALICE);
     await seedAccount(BOB);

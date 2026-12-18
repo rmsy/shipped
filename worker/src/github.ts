@@ -7,7 +7,7 @@
  *    `receivedAt`, in the log and in every device's push.
  * 3. The body is validated with Zod and dispatched by `X-GitHub-Event`:
  *    - `push`: counted (counting.ts), written to the 7-day log (log.ts) and
- *      sent to every device linked to the accounts it counts for;
+ *      sent to every device linked to an account whose rows it changed;
  *    - `pull_request`, closed and merged: a possible squash merge's weight
  *      and credit (log.ts, `notePullRequest`);
  *    - the events that say an account lost access (access.ts, #92): the
@@ -52,6 +52,7 @@ import {
   writeCounted,
   type CommitLogRow,
   type LogWrite,
+  type WrittenRow,
 } from "./log";
 import {
   buildPushPayload,
@@ -175,11 +176,12 @@ interface GitHubEnv {
 export const github = new Hono<GitHubEnv>();
 
 /**
- * What one delivery sends: every account's log rows of its commits (see
- * `commitsForDevice`), the commits the push brought, and the notice.
+ * What one delivery sends: every account's log rows of its commits, those
+ * it wrote or changed marked `changed` (see `deliver`), the commits the push
+ * brought, and the notice.
  */
 export interface Outgoing {
-  readonly rows: readonly CommitLogRow[];
+  readonly rows: readonly WrittenRow[];
   /** In the push's order, with their message lines. */
   readonly pushed: readonly PushedCommit[];
   readonly uncounted?: UncountedNotice | undefined;
@@ -262,7 +264,7 @@ github.post("/webhook", async (c) => {
 
 /**
  * Counts a push and writes it to the log. Answers what to send, or null
- * when nothing counted and nothing is to be said.
+ * when it changed no row and has nothing to say.
  */
 export async function handlePush(
   db: D1Database,
@@ -292,7 +294,9 @@ export async function handlePush(
     count.commits.flatMap((commit) => logWrites(commit)),
     count.squash,
   );
-  if (rows.length === 0 && count.uncounted === undefined) return null;
+  if (!rows.some((r) => r.changed) && count.uncounted === undefined) {
+    return null;
+  }
   return {
     rows,
     pushed: pushedCommits(count, rows),
@@ -432,7 +436,7 @@ export async function handlePullRequest(
     author: pr.user.id,
     commits: pr.commits,
   });
-  return rows.length > 0 ? { rows, pushed: [] } : null;
+  return rows.some((r) => r.changed) ? { rows, pushed: [] } : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -440,22 +444,31 @@ export async function handlePullRequest(
 // ---------------------------------------------------------------------------
 
 /**
- * One silent push per device linked to any account the delivery counted
- * for, or to the pusher when there is a notice. Failures are left to the
- * device's catch-up from the log.
+ * One silent push per device linked to an account whose rows the delivery
+ * wrote or changed, or to the pusher when there is a notice (#417). A row
+ * the delivery left as it was, such as another account's commit whose ID
+ * starts the same, reaches no one: its timing would tell that device that
+ * someone pushed a matching ID, and it would spend the device's background
+ * pushes for nothing. Failures are left to the device's catch-up from the
+ * log.
  */
 export async function deliver(
   env: Env,
   deliveryId: string,
   outgoing: Outgoing,
 ): Promise<void> {
+  const changed = outgoing.rows.filter((r) => r.changed);
+  // Devices are looked up by every row's account, not only the changed
+  // ones: a device's `accountIds` are only the accounts asked for, and a
+  // commit is merged from all of its accounts' rows, as `GET /log` does.
+  // `payloadFor` then leaves out a device whose rows didn't change.
   const accountIds = new Set(outgoing.rows.map((r) => r.account_id));
   if (outgoing.uncounted !== undefined) {
     accountIds.add(outgoing.uncounted.account);
   }
   const devices = await linkedDevices(env.DB, [...accountIds]);
   const sends = devices.flatMap((device) => {
-    const payload = payloadFor(device, outgoing);
+    const payload = payloadFor(device, outgoing, changed);
     return payload === null
       ? []
       : [pushToDevice(env, device, buildSilentPushPayload(payload))];
@@ -470,7 +483,7 @@ export async function deliver(
   ).length;
   console.log(
     `webhook ${deliveryId}: ` +
-      `${new Set(outgoing.rows.map((r) => r.commit_id)).size} commits, ` +
+      `${new Set(changed.map((r) => r.commit_id)).size} commits, ` +
       `pushed ${sent} of ${sends.length} devices`,
   );
 }
@@ -512,9 +525,23 @@ async function linkedDevices(
   return [...byDevice.values()];
 }
 
-function payloadFor(device: LinkedDevice, outgoing: Outgoing) {
+/**
+ * A device's push: the commits of which the delivery changed a row
+ * (`changed`, the outgoing rows marked so) of one of the device's accounts, each merged from all of its accounts' rows (see
+ * `commitsForDevice`), and the notice if it hears the pusher. Null for
+ * nothing to send.
+ */
+function payloadFor(
+  device: LinkedDevice,
+  outgoing: Outgoing,
+  changed: readonly WrittenRow[],
+) {
+  const hears = new Set(device.accountIds);
+  const changedIds = new Set(
+    changed.filter((r) => hears.has(r.account_id)).map((r) => r.commit_id),
+  );
   const commits = commitsForDevice(
-    outgoing.rows,
+    outgoing.rows.filter((r) => changedIds.has(r.commit_id)),
     device.accountIds,
     outgoing.pushed,
   );
