@@ -236,15 +236,26 @@ final class GitHubConnectTests: XCTestCase {
         XCTAssertEqual(keysChanged, 1)
     }
 
-    func testConnectSendsEveryKeyItHolds() async throws {
+    func testConnectSendsOnlyTheSignedInAccountsKey() async throws {
         try link(WireAccount(id: 5, login: "five", state: .active))
-        try keys.save(try key("t"), for: 3)
-        try keys.save(try key("o"), for: 1)
         try keys.save(try key("f"), for: 5)
+        try keys.save(try key("z"), for: isaac.id)
 
         _ = await connect().connect()
 
-        XCTAssertEqual(worker.connectKeys, [[try key("o"), try key("t"), try key("f")]], "by account ID")
+        XCTAssertEqual(worker.connectKeys, [[try key("z")]])
+    }
+
+    func testConnectWhenGitHubCannotSayWhoSignedInSendsNoKeyAndGetsANewOne() async throws {
+        try link(isaac)
+        try keys.save(try key("z"), for: isaac.id)
+        signedInAs = .failure(URLError(.notConnectedToInternet))
+
+        let outcome = await connect().connect()
+
+        guard case .connected = outcome else { return XCTFail("expected connected, got \(outcome)") }
+        XCTAssertEqual(worker.connectKeys, [[]])
+        XCTAssertEqual(try keys.key(for: isaac.id), try key("a"))
     }
 
     func testAKeyIniCloudKeychainBeforeTheSettingsArriveIsKept() async throws {

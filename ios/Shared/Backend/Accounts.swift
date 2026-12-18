@@ -7,14 +7,14 @@ import FoundationNetworking
 /// Connect, refresh and remove a linked account.
 extension WorkerClient {
     /// Links the account `request.githubToken` belongs to and returns it,
-    /// with a new link key unless one of `linkKeys` (the keys this device
-    /// holds, at most the contract's 10 of them) is already the account's.
+    /// with a new link key unless one of `linkKeys` (keys this device holds,
+    /// at most the contract's 10) is already the account's.
     /// Connecting an account again never cuts off its other keys. Throws
     /// `appNotInstalled` when the token reaches no installation of the
     /// Shipped GitHub App.
     public func connect(_ request: ConnectRequest, linkKeys: [LinkKey] = []) async throws -> ConnectResponse {
         let data = try await send(try self.request("POST", "accounts/connect", body: request,
-                                                   linkKeys: Array(linkKeys.prefix(Ingest.maxLinkKeys))))
+                                                   linkKeys: linkKeys))
         return try ContractCoding.decoder().decode(ConnectResponse.self, from: data)
     }
 
