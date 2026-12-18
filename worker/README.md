@@ -179,7 +179,9 @@ disagrees with it.
   `coAuthors` cut to the device's own, and the notice if it hears the pusher.
   Commits are added in the push's order until the next would take the payload
   over the contract's 3,584 bytes or 20 commits; then `more` tells the device
-  to catch up from the log. The first line of each message (at most 100 bytes)
+  to catch up from the log. A push that tells devices of changed accounts (see
+  "Lost access") is measured the same way, accounts first; one left out also
+  sets `more`, and the log's answer carries each account's state. The first line of each message (at most 100 bytes)
   is passed through and never written to the database or to logs.
 - **Order of work**: the log is written before the webhook answers, so a
   failure is a 500 that GitHub shows on the delivery and can redeliver. The

@@ -193,10 +193,11 @@ export async function tellDevices(
 }
 
 /**
- * The push payload for accounts whose state changed. A device hears at most
- * LINK_KEYS_MAX (10) accounts of under 100 bytes each, so it fits in the
- * contract's 3,584 bytes with room to spare.
+ * The push payload for accounts whose state changed, and no commits.
+ * `buildPushPayload` keeps it within the contract's size; a device hears at
+ * most LINK_KEYS_MAX (10) accounts of under 100 bytes each, so all of them
+ * fit.
  */
 export function accountsPayload(accounts: readonly Account[]): PushPayload {
-  return { ...buildPushPayload([]), accounts: [...accounts] };
+  return buildPushPayload([], undefined, accounts);
 }
