@@ -98,6 +98,7 @@ struct StreakPageView: View {
     let page: StreakPage
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
     @State private var shown: Int
 
     init(page: StreakPage) {
@@ -108,11 +109,7 @@ struct StreakPageView: View {
     var body: some View {
         RecapPageFrame {
             Eyebrow(text: Text("Goal met", tableName: "Recap", comment: "Title of the streak page after the recap."))
-            Text(shown, format: .number)
-                .shippedFont(.display)
-                .lineLimit(1)
-                .minimumScaleFactor(0.3)
-                .contentTransition(.numericText(value: Double(shown)))
+            Self.number(shown, locale: locale)
                 .padding(.top, Spacing.xs)
             Group {
                 // Without the number, so two strings: a plural variation must
@@ -135,6 +132,16 @@ struct StreakPageView: View {
             try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 700))
             withShippedAnimation(Motion.pop, reduceMotion: reduceMotion) { shown = page.length }
         }
+    }
+
+    /// The streak at display size, its last digit whole, rolling from one
+    /// number to the next.
+    static func number(_ value: Int, locale: Locale) -> some View {
+        Text(trackedNumber: value.formatted(.number.locale(locale)))
+            .shippedFont(.display)
+            .lineLimit(1)
+            .minimumScaleFactor(0.3)
+            .contentTransition(.numericText(value: Double(value)))
     }
 
     private var weekRow: some View {
@@ -257,15 +264,13 @@ struct WeekPageView: View {
     let page: WeekPage
 
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.locale) private var locale
     @State private var grown = false
 
     var body: some View {
         RecapPageFrame {
             Eyebrow(text: Text("This week so far", tableName: "Recap", comment: "Title of the week page after the recap."))
-            Text(page.total, format: .number)
-                .shippedFont(.numeral)
-                .lineLimit(1)
-                .minimumScaleFactor(0.3)
+            Self.total(page.total, locale: locale)
                 .padding(.top, Spacing.xs)
             CommitsUnit(count: page.total)
                 .shippedFont(.title)
@@ -279,6 +284,14 @@ struct WeekPageView: View {
             }
         }
         .onAppear { grown = true }
+    }
+
+    /// The week's total, its last digit whole.
+    static func total(_ value: Int, locale: Locale) -> some View {
+        Text(trackedNumber: value.formatted(.number.locale(locale)))
+            .shippedFont(.numeral)
+            .lineLimit(1)
+            .minimumScaleFactor(0.3)
     }
 
     private var bars: some View {
