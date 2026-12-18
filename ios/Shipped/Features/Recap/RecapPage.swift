@@ -140,9 +140,8 @@ struct CountUp: View {
     @State private var shown = 0
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
+        HStack(alignment: .firstTextBaseline, spacing: unitSpacing) {
             Self.number(shown, locale: locale)
-                .padding(.trailing, statTracking)
             CommitsUnit(count: shown)
                 .shippedFont(.emphasis)
                 .foregroundStyle(.textSecondary)
@@ -163,12 +162,12 @@ struct CountUp: View {
             .minimumScaleFactor(0.5)
     }
 
-    /// `stat`'s tracking at this text size (negative). The count no longer
-    /// has it after its last digit, so that digit isn't cut off; as the
-    /// count's trailing padding it pulls what follows back to where it was.
-    private var statTracking: CGFloat {
+    /// The gap before "commits", less `stat`'s tracking (negative): the
+    /// count no longer tracks after its last digit, so the gap takes it back
+    /// and the unit stays where it was, as `BigCount.unitSpacing` does.
+    private var unitSpacing: CGFloat {
         let style = ShippedTextStyle.stat
-        return style.tracking(at: style.pointSize(at: UIContentSizeCategory(dynamicTypeSize)))
+        return Spacing.s + style.tracking(at: style.pointSize(at: UIContentSizeCategory(dynamicTypeSize)))
     }
 
     private func count() async {

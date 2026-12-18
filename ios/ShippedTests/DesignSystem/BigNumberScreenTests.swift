@@ -44,6 +44,7 @@ final class BigNumberScreenTests: XCTestCase {
     /// How many points of empty space `view` leaves at its right edge, drawn
     /// at the largest text size: 0 when ink reaches the edge (it was cut
     /// off, or runs past it).
+    /// The same measure as `TrackedNumberTests`; keep the two in step.
     private func trailingGap<V: View>(_ view: V, file: StaticString, line: UInt) throws -> Int {
         let renderer = ImageRenderer(content: view
             .foregroundStyle(.black)
