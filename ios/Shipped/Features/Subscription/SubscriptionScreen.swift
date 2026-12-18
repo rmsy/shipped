@@ -128,6 +128,7 @@ struct SubscriptionScreen: View {
                 Task { _ = await model.restore() }
             }
         }
+        .frame(maxWidth: .infinity)
         .shippedAnimation(Motion.fade, value: model?.message)
     }
 
