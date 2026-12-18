@@ -72,15 +72,19 @@ final class SubscriptionsTests: XCTestCase {
     }
 
     func testTheReminderGoesOnceThereIsNoTrial() async throws {
+        // A reminder an earlier launch scheduled; this launch can't
+        // schedule one.
+        center.pending = (t0.addingTimeInterval(5 * 86_400), "Earlier launch")
+        center.permission = .denied
         let (subscriptions, _) = try makeSubscriptions()
         subscriptions.start(with: IdleBackend())
         subscriptions.record(state(.trial, at: t0))
         await subscriptions.updateReminder().value
-        XCTAssertEqual(center.cancels, 0)
-        // Also a reminder from an earlier launch, unknown to this one.
+        XCTAssertNotNil(center.pending, "The trial keeps it")
+
         subscriptions.record(state(.active, at: t0.addingTimeInterval(1), expires: 365 * 86_400))
         await subscriptions.updateReminder().value
-        XCTAssertEqual(center.cancels, 1)
+        XCTAssertNil(center.pending, "Converted: it's gone")
     }
 
     func testStartingReadsTheStateAndFollowsChanges() async throws {
@@ -309,7 +313,7 @@ private final class ReminderCenter {
     private(set) var asks = 0
     private(set) var cancels = 0
     private(set) var scheduled: [(date: Date, body: String)] = []
-    private(set) var pending: (date: Date, body: String)?
+    var pending: (date: Date, body: String)?
     var holdsAdds = false
     private var held: [CheckedContinuation<Void, Never>] = []
     var heldAdds: Int { held.count }
