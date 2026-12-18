@@ -51,11 +51,8 @@
     "Keep these apps" : {
       "comment" : "Choose apps step, back on it with apps already picked: goes on with them."
     },
-    "Lock apps each morning." : {
-      "comment" : "Screen Time step's headline when every day of the week counts."
-    },
-    "Lock apps on your days." : {
-      "comment" : "Screen Time step's headline when only some days count."
+    "Lock apps in the morning." : {
+      "comment" : "Screen Time step's headline."
     },
     "Lock Screen" : {
       "comment" : "Notifications step: above the preview of the notifications on the Lock Screen."

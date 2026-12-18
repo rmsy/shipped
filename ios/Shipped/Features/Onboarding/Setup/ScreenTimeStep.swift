@@ -61,13 +61,9 @@ struct ScreenTimeStep: View {
             return Text("Screen Time access is off.", tableName: "OnboardingSetup",
                         comment: "Screen Time step's headline after Apple's prompt was declined.")
         }
-        // Every day counts: the apps lock each morning, not on some days.
-        let everyDay = model.settings.countingDays.value.days.count == Weekday.allCases.count
-        return everyDay
-            ? Text("Lock apps each morning.", tableName: "OnboardingSetup",
-                   comment: "Screen Time step's headline when every day of the week counts.")
-            : Text("Lock apps on your days.", tableName: "OnboardingSetup",
-                   comment: "Screen Time step's headline when only some days count.")
+        // True whether or not some days are off.
+        return Text("Lock apps in the morning.", tableName: "OnboardingSetup",
+                    comment: "Screen Time step's headline.")
     }
 
     private var info: Text {
