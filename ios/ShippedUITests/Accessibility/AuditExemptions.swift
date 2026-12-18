@@ -43,6 +43,12 @@ enum AuditExemptions {
             reason: "The big count stops growing at its maximum size, on purpose (#87).",
             issue: 210
         ),
+        AuditExemption(
+            scene: "today", type: .contrast, element: #"Shipped keeps working.*"#,
+            reason: "At the largest size the payment card's line runs below the fold, under the debug controls, "
+                + "which the audit measures it against. Its colours pass ColorTests (textSecondary on surface).",
+            issue: 321
+        ),
 
         // Recap
         AuditExemption(
