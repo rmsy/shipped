@@ -35,6 +35,7 @@ struct CardLink<Label: View>: View {
         Link(destination: destination) {
             label
                 .shippedFont(.button)
+                .multilineTextAlignment(.leading)
                 .underline()
                 .foregroundStyle(.textPrimary)
                 .frame(minHeight: Size.minimumHitTarget, alignment: .leading)
@@ -53,14 +54,14 @@ struct CardActions<Content: View>: View {
 
     var body: some View {
         let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.s))
             : AnyLayout(HStackLayout(alignment: .center, spacing: Spacing.l))
         VStack(alignment: .leading, spacing: 0) {
             Hairline()
             layout { content }
                 .padding(.top, Spacing.xxs)
         }
-        .padding(.top, Spacing.s)
+        .padding(.top, Spacing.m)
     }
 }
 
@@ -75,6 +76,7 @@ struct CardActionButton<Label: View>: View {
         Button(action: action) {
             label
                 .shippedFont(.footnote)
+                .multilineTextAlignment(.leading)
                 .foregroundStyle(.textSecondary)
                 .frame(minWidth: Size.minimumHitTarget, minHeight: Size.minimumHitTarget, alignment: .leading)
                 .contentShape(Rectangle())

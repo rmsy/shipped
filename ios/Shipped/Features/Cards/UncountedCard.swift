@@ -23,6 +23,7 @@ struct UncountedCard: View {
 
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// GitHub's page for adding an email to the account.
     static let emailSettings = URL(string: "https://github.com/settings/emails")
@@ -77,7 +78,10 @@ struct UncountedCard: View {
     }
 
     private var explanation: Text {
-        let emails = Text(content.emails.formatted(.list(type: .and))).bold()
+        // A run's own font, at the message style's size: `.bold()` alone
+        // loses to the weight `shippedFont` sets on the whole text.
+        let size = ShippedTextStyle.message.pointSize(at: UIContentSizeCategory(typeSize))
+        let emails = Text(content.emails.formatted(.list(type: .and))).font(.system(size: size, weight: .bold))
         if content.emails.count == 1 {
             return Text("You pushed them, but they were made with an email that isn’t on your GitHub account: \(emails). Add it on GitHub and they’ll count.",
                         tableName: "Cards",
