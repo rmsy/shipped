@@ -35,7 +35,10 @@ struct TodayCardOffer: Identifiable {
 /// banner come with #122, the problem cards with #123, the payment card
 /// with #124.
 enum TodayCardSources {
-    @MainActor static let all: [@MainActor (AppModel) -> TodayCardOffer?] = []
+    @MainActor static let all: [@MainActor (AppModel) -> TodayCardOffer?] = [
+        ProblemCards.appsUnreadable,
+        ProblemCards.registrationFailing,
+    ]
 }
 
 /// The stacking rule: one card at a time, the most urgent; between equally
