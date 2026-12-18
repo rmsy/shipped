@@ -57,6 +57,21 @@ final class PaywallModel {
     /// The plan a purchase waiting for approval is for. The wait outlasts
     /// the message: a restore or another plan's purchase may come between.
     private(set) var pendingPlan: Plan?
+    /// Purchases and restores ended so far: each lets pass any state the
+    /// store reports while it runs (`stateChanged`).
+    private var actionsEnded = 0
+
+    /// What the screen follows a wait for approval by (`followApproval`).
+    struct ApprovalWait: Equatable {
+        let plan: Plan?
+        let actionsEnded: Int
+    }
+
+    /// Changes when the wait starts, moves to another plan or ends, and
+    /// once each purchase or restore ends: the store won't report again an
+    /// approval it reported while one ran, so the screen follows afresh,
+    /// reading the state once more.
+    var approvalWait: ApprovalWait { ApprovalWait(plan: pendingPlan, actionsEnded: actionsEnded) }
 
     init(backend: PurchaseBackend,
          reminder: TrialReminder,
@@ -102,7 +117,7 @@ final class PaywallModel {
     func subscribe(choice: NotificationChoice) async -> Next {
         guard !isBusy, let offer = selectedOffer else { return .stay }
         isBusy = true
-        defer { isBusy = false }
+        defer { endAction() }
         message = nil
         do {
             switch try await backend.purchase(offer.plan) {
@@ -121,6 +136,26 @@ final class PaywallModel {
             message = .purchaseFailed
             return .stay
         }
+    }
+
+    /// While a purchase waits for approval, goes on once the store reports
+    /// it approved: listens first, then reads the state once, so an
+    /// approval between the two isn't missed. `.stay` if the wait ends or
+    /// the store stops reporting first. The screen runs it again each time
+    /// `approvalWait` changes, since a state reported while a purchase or
+    /// restore ran was let pass. `choice` is read as each state arrives.
+    func followApproval(choice: @MainActor () -> NotificationChoice) async -> Next {
+        guard pendingPlan != nil else { return .stay }
+        let changes = backend.stateChanges()
+        func approved(_ state: SubscriptionState) async -> Next? {
+            let next = await stateChanged(state, choice: choice())
+            return next == .stay ? nil : next
+        }
+        if let state = try? await backend.currentState(), let next = await approved(state) { return next }
+        for await state in changes {
+            if let next = await approved(state) { return next }
+        }
+        return .stay
     }
 
     /// While a purchase waits for approval, the store reported `state`:
@@ -144,7 +179,7 @@ final class PaywallModel {
     func restore() async -> Next {
         guard !isBusy else { return .stay }
         isBusy = true
-        defer { isBusy = false }
+        defer { endAction() }
         message = nil
         do {
             let state = try await backend.restore()
@@ -179,6 +214,12 @@ final class PaywallModel {
     /// Back from the reminder's step shows the paywall again.
     func backFromReminder() {
         isAskingForReminder = false
+    }
+
+    /// The buttons are free again, and the screen follows any wait afresh.
+    private func endAction() {
+        isBusy = false
+        actionsEnded += 1
     }
 
     /// After a purchase: on a free trial, the user who chose Never is asked

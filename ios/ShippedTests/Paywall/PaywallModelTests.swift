@@ -199,6 +199,85 @@ final class PaywallModelTests: XCTestCase {
         XCTAssertEqual(recorded, [trial])
     }
 
+    /// An approval the store reports while a restore that finds nothing,
+    /// or another plan's purchase that is cancelled, runs is let pass, and
+    /// the store doesn't report it again. Once the action ends the wait
+    /// is followed afresh, which reads the approved state and goes on.
+    func testAnApprovalReportedWhileBusyGoesOnOnceTheActionEnds() async {
+        let actions: [(String, @MainActor (PaywallModel) async -> PaywallModel.Next)] = [
+            ("restore", { await $0.restore() }),
+            ("another plan's purchase", { model in
+                model.select(.monthly)
+                return await model.subscribe(choice: .never)
+            }),
+        ]
+        for (name, action) in actions {
+            backend = FakeBackend()
+            backend.outcome = .pending
+            let model = await makeModel()
+            _ = await model.subscribe(choice: .never)
+            let before = model.approvalWait
+            XCTAssertEqual(before.plan, .yearly, name)
+
+            backend.outcome = .cancelled
+            backend.during = { [unowned self] in
+                // The approval lands while the action runs.
+                self.backend.current = self.trial
+                let dropped = await model.stateChanged(self.trial, choice: .never)
+                XCTAssertEqual(dropped, .stay, name)
+            }
+            let next = await action(model)
+            backend.during = nil
+            XCTAssertEqual(next, .stay, name)
+            XCTAssertEqual(model.pendingPlan, .yearly, "\(name): the wait is still on")
+            XCTAssertNotEqual(model.approvalWait, before, "\(name): the screen follows afresh")
+
+            let approved = await model.followApproval { .never }
+            XCTAssertEqual(approved, .askForReminder, name)
+            XCTAssertTrue(model.isAskingForReminder, name)
+            XCTAssertNil(model.pendingPlan, name)
+        }
+    }
+
+    func testFollowingTheWaitReadsTheStateThenListens() async {
+        backend.outcome = .pending
+        let model = await makeModel()
+        _ = await model.subscribe(choice: .bigMoments)
+
+        backend.keepsListening = true
+        let follow = Task { await model.followApproval { .bigMoments } }
+        await backend.listening()
+        backend.report(SubscriptionState(status: .none, checkedAt: now))
+        backend.report(trial)
+        let next = await follow.value
+        XCTAssertEqual(next, .finish)
+        XCTAssertNil(model.pendingPlan)
+    }
+
+    func testFollowingWithoutAWaitDoesNothing() async {
+        backend.current = trial
+        let model = await makeModel()
+        let next = await model.followApproval { .never }
+        XCTAssertEqual(next, .stay)
+        XCTAssertEqual(backend.listeners, 0)
+    }
+
+    func testARestoreThatFindsASubscriptionLeavesNothingToFollow() async {
+        backend.outcome = .pending
+        let model = await makeModel()
+        _ = await model.subscribe(choice: .never)
+        backend.restored = trial
+        backend.current = trial
+        let next = await model.restore()
+        XCTAssertEqual(next, .finish)
+        XCTAssertNil(model.approvalWait.plan)
+
+        let after = await model.followApproval { .never }
+        XCTAssertEqual(after, .stay)
+        XCTAssertFalse(model.isAskingForReminder)
+        XCTAssertEqual(center.asks, 0)
+    }
+
     func testStateChangesWithoutAPendingPurchaseDoNothing() async {
         let model = await makeModel()
         let next = await model.stateChanged(trial, choice: .never)
@@ -265,7 +344,13 @@ private final class FakeBackend: PurchaseBackend {
     var failsOffers = false
     var restored = SubscriptionState(status: .none, checkedAt: .distantPast)
     var restoreError: Error?
+    /// What `currentState` reads.
+    var current = SubscriptionState(status: .none, checkedAt: .distantPast)
+    /// Runs while a purchase or restore waits for the store.
+    var during: (@MainActor () async -> Void)?
     private(set) var bought: [Plan] = []
+    private(set) var listeners = 0
+    private var changes: AsyncStream<SubscriptionState>.Continuation?
 
     func offers() async throws -> [PlanOffer] {
         if failsOffers { throw URLError(.notConnectedToInternet) }
@@ -274,18 +359,40 @@ private final class FakeBackend: PurchaseBackend {
 
     func purchase(_ plan: Plan) async throws -> PurchaseOutcome {
         bought.append(plan)
+        await during?()
         if failsPurchase { throw URLError(.notConnectedToInternet) }
         return outcome
     }
 
     func restore() async throws -> SubscriptionState {
+        await during?()
         if let restoreError { throw restoreError }
         return restored
     }
 
-    func currentState() async throws -> SubscriptionState { restored }
+    func currentState() async throws -> SubscriptionState { current }
 
-    func stateChanges() -> AsyncStream<SubscriptionState> { AsyncStream { $0.finish() } }
+    /// A listener that is never told anything ends at once, so a follow
+    /// that misses its approval returns rather than waits forever.
+    func stateChanges() -> AsyncStream<SubscriptionState> {
+        listeners += 1
+        let (stream, continuation) = AsyncStream<SubscriptionState>.makeStream()
+        if keepsListening { changes = continuation } else { continuation.finish() }
+        return stream
+    }
+
+    /// Whether listeners stay open for `report`.
+    var keepsListening = false
+
+    /// Waits until a listener is open.
+    func listening() async {
+        for _ in 0..<100 where changes == nil { await Task.yield() }
+        XCTAssertNotNil(changes, "Nothing listened")
+    }
+
+    func report(_ state: SubscriptionState) {
+        changes?.yield(state)
+    }
 }
 
 /// Stands in for the notification center.
