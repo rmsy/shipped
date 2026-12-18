@@ -1,14 +1,74 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "GitHub isn't connected" : {
-      "comment" : "Title of the screen shown when no GitHub account is linked."
+    "Choose at least one repo for Shipped." : {
+      "comment" : "Connecting GitHub failed: the GitHub App was installed with no repos."
+    },
+    "Connect GitHub" : {
+      "comment" : "GitHub isn't connected screen: the button that connects a GitHub account."
+    },
+    "GitHub didn’t sign you in. Try again." : {
+      "comment" : "Connecting GitHub failed: GitHub refused the sign-in, or it came back wrong."
+    },
+    "GitHub isn’t connected." : {
+      "comment" : "GitHub isn't connected screen: the headline, when no account is linked or the App is installed nowhere."
+    },
+    "New commits may be late" : {
+      "comment" : "Card on Today when registering this phone for commits keeps failing: the title."
+    },
+    "No connection. Try again." : {
+      "comment" : "Connecting GitHub failed: no internet connection."
+    },
+    "Open Settings" : {
+      "comment" : "Screen Time access is off, after Apple's prompt was declined: opens iOS Settings."
+    },
+    "Pick apps" : {
+      "comment" : "Card on Today when the picked apps can't be read: opens the Locked apps page."
+    },
+    "Pick your apps again" : {
+      "comment" : "Card on Today when the picked apps can't be read, as on a restored phone: the title."
     },
     "Reconnect GitHub" : {
-      "comment" : "Title of the screen shown when every GitHub account needs reconnecting."
+      "comment" : "Reconnect GitHub screen: the button that signs in to GitHub again."
     },
-    "Screen Time access is off" : {
-      "comment" : "Title of the screen shown when Screen Time access was turned off."
+    "Reconnect GitHub." : {
+      "comment" : "Reconnect GitHub screen: the headline, when no linked account works."
+    },
+    "Screen Time access is off." : {
+      "comment" : "Screen Time access is off screen: the headline."
+    },
+    "Shipped can’t lock your apps without it. Your streak and history are safe." : {
+      "comment" : "Screen Time access is off screen: the line under the headline."
+    },
+    "Shipped can’t see your commits right now, so your apps stay locked until you reconnect GitHub." : {
+      "comment" : "Reconnect GitHub screen: the line under the headline."
+    },
+    "Shipped needs access to your repos to see your commits. You choose which repos." : {
+      "comment" : "GitHub isn't connected screen: the line under the headline."
+    },
+    "Shipped will keep trying." : {
+      "comment" : "Card on Today when registering this phone keeps failing: the line under the title."
+    },
+    "That didn’t work. Try again." : {
+      "comment" : "Connecting GitHub failed for any other reason."
+    },
+    "That’s another GitHub account. Sign in as %@." : {
+      "comment" : "Reconnecting GitHub failed: the user signed in as another account. The placeholder is the GitHub username to sign in as."
+    },
+    "Too many tries. Try again in a few minutes." : {
+      "comment" : "Connecting GitHub failed: too many tries."
+    },
+    "Try again" : {
+      "comment" : "Card on Today when registering this phone keeps failing: tries again now."
+    },
+    "Trying…" : {
+      "comment" : "Card on Today when registering this phone keeps failing: while it tries again."
+    },
+    "Turn it back on" : {
+      "comment" : "Screen Time access is off screen: the button that asks for Screen Time access again."
+    },
+    "Your apps are unlocked until you do." : {
+      "comment" : "Card on Today when the picked apps can't be read: the line under the title."
     }
   },
   "version" : "1.0"

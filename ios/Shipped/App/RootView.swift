@@ -13,6 +13,7 @@ struct RootView: View {
 
     var body: some View {
         content
+            .checksScreenTimeAccess()
             .routePresentations(router)
             .environment(router)
             .task { await model.watchChanges() }

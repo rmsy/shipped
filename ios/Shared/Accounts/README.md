@@ -94,7 +94,9 @@ and after connecting or removing.
 - **A failure** is tried again after 30 seconds, doubling to an hour, or after the
   Worker's `retryAfter`. A change is tried at once unless the Worker asked to wait.
   `PushRegistration.status` carries the failures in a row and the accounts to
-  reauthorize, for #123 and #104. The last result is also in `DeviceMarkers`.
+  reauthorize, for #123 and #104, and `tryAgain()` registers at once, unless
+  the Worker asked to wait (Today's card, #123). The last refusal is also in
+  `DeviceMarkers`.
 - **No key left**: a device that registered before is taken off the Worker
   (`DELETE /device/:pushToken`).
 
