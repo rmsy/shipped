@@ -39,7 +39,8 @@ public enum PassRules {
     }
 
     /// The uses with one per week: of two in the same week, the one that
-    /// started first, whole. Oldest first.
+    /// started first, whole. Oldest first. The same whatever order the uses
+    /// come in, so iCloud sync keeps it as it is (`Merge.passUses`).
     public static func merged(_ uses: [PassUse]) -> [PassUse] {
         var byWeek: [DayKey: PassUse] = [:]
         for use in uses {
@@ -48,20 +49,22 @@ public enum PassRules {
         return byWeek.values.sorted { $0.week < $1.week }
     }
 
-    /// Where the pass stands at `now`. A running pass wins, even one from
-    /// the week before that runs past Monday's reset; then this week's use;
-    /// otherwise the pass is available.
+    /// The pass running at `now`, or `nil`: of two in one week, only the
+    /// earlier one's hour. Two weeks' passes can only overlap when two
+    /// devices used them offline either side of the reset: then the one
+    /// that ends last is running. The lock reads this.
+    public static func running(uses: [PassUse], at now: Date) -> PassUse? {
+        merged(uses).filter { $0.startedAt <= now && now < $0.endsAt }.max { $0.endsAt < $1.endsAt }
+    }
+
+    /// Where the pass stands at `now`. A running pass wins (`running`), even
+    /// one from the week before that runs past Monday's reset; then this
+    /// week's use; otherwise the pass is available.
     public static func availability(uses: [PassUse], now: Date, dayEnd: DayEnd,
                                     timeZone: TimeZone) throws -> PassAvailability {
-        let uses = merged(uses)
-        // Two weeks' passes can only overlap when two devices used them
-        // offline either side of the reset: the one that ends last is
-        // running, as the lock decision reads it.
-        if let running = uses.filter({ $0.startedAt <= now && now < $0.endsAt }).max(by: { $0.endsAt < $1.endsAt }) {
-            return .running(running)
-        }
+        if let running = running(uses: uses, at: now) { return .running(running) }
         let week = try week(containing: now, dayEnd: dayEnd, timeZone: timeZone)
-        guard let used = uses.first(where: { $0.week == week }) else { return .available }
+        guard let used = merged(uses).first(where: { $0.week == week }) else { return .available }
         guard let nextWeek = week.adding(days: 7) else { throw DayOutOfRange() }
         return .used(used, nextAt: try start(ofWeek: nextWeek, dayEnd: dayEnd, timeZone: timeZone))
     }
@@ -77,10 +80,14 @@ public enum PassRules {
                        endsAt: now.addingTimeInterval(duration), usedOn: deviceID)
     }
 
-    /// Of two uses in the same week, the one that started first. A tie
-    /// picks the same one whichever comes first, so two devices agree.
+    /// Of two uses in the same week, the one that started first; then the
+    /// one that ends first, then the device. Two that still tie (they differ
+    /// only in fields a newer version wrote) settle as sync's other ties do
+    /// (`Merge.tieBreak`, the larger by stored JSON), so the pick is the
+    /// same whichever comes first and two devices keep the same use.
     private static func earlier(_ a: PassUse, _ b: PassUse) -> PassUse {
-        (a.startedAt, a.endsAt, a.usedOn?.uuidString ?? "") <= (b.startedAt, b.endsAt, b.usedOn?.uuidString ?? "")
-            ? a : b
+        let (ka, kb) = ((a.startedAt, a.endsAt, a.usedOn?.uuidString ?? ""),
+                        (b.startedAt, b.endsAt, b.usedOn?.uuidString ?? ""))
+        return ka == kb ? Merge.tieBreak(a, b) : ka < kb ? a : b
     }
 }

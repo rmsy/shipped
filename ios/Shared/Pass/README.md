@@ -12,19 +12,23 @@ extensions share about it (#101). The screen is in
   day ending at 4:00) is the week before's. A pass lasts
   `PassRules.duration`, one hour, from the moment it is used.
   `availability` says whether it is available, running (`.running(use)`)
-  or used (`.used(use, nextAt:)`); `use(at:…)` makes the use, or `nil` if
-  the pass isn't available.
+  or used (`.used(use, nextAt:)`); `running(uses:at:)` says only which use
+  is running, with no week arithmetic; `use(at:…)` makes the use, or `nil`
+  if the pass isn't available.
 - **Two devices.** A use is a `PassUse` in the synced store
   (`StoreKey.passUses`). Two uses in the same week (two devices offline)
   are one: the one that started first, whole (`PassRules.merged`), so the
-  user gets one hour, not two. iCloud sync (`Merge.passUses`) and the lock
-  decision read them by this same rule.
+  user gets one hour, not two. A tie goes to the one that ends first, then
+  by device, then the larger by stored JSON (two that differ only in fields
+  a newer version wrote), so the pick is the same in any order. iCloud sync
+  (`Merge.passUses`) is this rule alone, and the lock decision reads uses
+  by it too.
   Uses in different weeks are kept, even if they overlap either side of
   Monday's reset; then the one ending last is running, as the lock
   decision reads it.
 - **The lock.** A pass never touches a day's record: the day still needs
   its goal met, and the streak is not protected. `LockDecision` reads the
-  running pass through `PassRules.availability`, as the pass screen does
+  running pass through `PassRules.running`, as the pass screen does
   (see [Lock](../Lock/README.md)).
 - **Ending it** (`PassSchedule`): using the pass registers a one-off
   Screen Time activity, `shipped.pass`, from its start to its end rounded up
