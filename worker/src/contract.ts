@@ -289,15 +289,22 @@ export const logResponseSchema = z.object({
 // Accounts
 // ---------------------------------------------------------------------------
 
-/** `POST /accounts/connect`: the user token from Shipped's own sign-in. */
+/**
+ * `POST /accounts/connect`: the user token from Shipped's own sign-in. The
+ * link keys the device already holds may go in LINK_KEYS_HEADER (#317).
+ */
 export const connectRequestSchema = z.object({
   githubToken: z.string().min(1),
 });
 
-/** A new link key for the account. The Worker keeps only its hash. */
+/**
+ * The account, and a new link key for it, whose hash is all the Worker
+ * keeps. No key when one the device sent is already the account's: the
+ * device keeps that one (#317).
+ */
 export const connectResponseSchema = z.object({
   account,
-  linkKey,
+  linkKey: linkKey.optional(),
 });
 
 /** `POST /accounts/:id/refresh`, with the link key in LINK_KEYS_HEADER. */

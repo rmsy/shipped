@@ -66,8 +66,8 @@ final class GitHubConnectTests: XCTestCase {
                 XCTAssertEqual(token, "ghu_the-code")
                 return try signedInAs.get()
             },
-            connectAccount: { [worker] request in
-                worker?.record(connect: request)
+            connectAccount: { [worker] request, keys in
+                worker?.record(connect: request, keys: keys)
                 return try connectAnswer.get()
             },
             refreshAccount: { [worker] account, _, key in
@@ -114,6 +114,7 @@ final class GitHubConnectTests: XCTestCase {
         XCTAssertNil(authorize.queryValue("prompt"), "the first account: no account picker")
 
         XCTAssertEqual(worker.connected, [ConnectRequest(githubToken: "ghu_the-code")])
+        XCTAssertEqual(worker.connectKeys, [[]], "no key held here")
         XCTAssertEqual(try keys.key(for: isaac.id), try key("a"))
         XCTAssertEqual(try tokens.storage(for: isaac.id).getString(account: TokenManager.accessAccount), "ghu_the-code")
         XCTAssertEqual(keysChanged, 1, "registers for the account's commits")
@@ -209,15 +210,79 @@ final class GitHubConnectTests: XCTestCase {
     func testAnAccountAlreadyLinkedHereChangesNothing() async throws {
         try link(isaac)
         try keys.save(try key("z"), for: isaac.id)
+        // The Worker found the key this device sent, so it made none.
+        connectAnswer = .success(ConnectResponse(account: isaac, linkKey: nil))
         let before = try settings()
 
         let outcome = await connect().connect()
 
         XCTAssertEqual(outcome, .alreadyLinked(try XCTUnwrap(before.accounts.first)))
+        XCTAssertEqual(worker.connectKeys, [[try key("z")]], "sends the key it holds")
         XCTAssertEqual(try settings(), before)
         XCTAssertEqual(try keys.key(for: isaac.id), try key("z"))
         XCTAssertEqual(try tokens.accounts(), [isaac.id], "this device keeps the token it signed in for")
         XCTAssertEqual(keysChanged, 0)
+    }
+
+    func testALinkedAccountWhoseKeyNoLongerWorksTakesTheNewKey() async throws {
+        try link(isaac)
+        try keys.save(try key("z"), for: isaac.id)
+
+        // The Worker didn't know the key sent, so it made a new one.
+        let outcome = await connect().connect()
+
+        guard case .connected = outcome else { return XCTFail("expected connected, got \(outcome)") }
+        XCTAssertEqual(try keys.key(for: isaac.id), try key("a"))
+        XCTAssertEqual(keysChanged, 1)
+    }
+
+    func testConnectSendsEveryKeyItHolds() async throws {
+        try link(WireAccount(id: 5, login: "five", state: .active))
+        try keys.save(try key("t"), for: 3)
+        try keys.save(try key("o"), for: 1)
+        try keys.save(try key("f"), for: 5)
+
+        _ = await connect().connect()
+
+        XCTAssertEqual(worker.connectKeys, [[try key("o"), try key("t"), try key("f")]], "by account ID")
+    }
+
+    func testAKeyIniCloudKeychainBeforeTheSettingsArriveIsKept() async throws {
+        try keys.save(try key("z"), for: isaac.id)
+        connectAnswer = .success(ConnectResponse(account: isaac, linkKey: nil))
+
+        let outcome = await connect().connect()
+
+        guard case .connected(let entry) = outcome else { return XCTFail("expected connected, got \(outcome)") }
+        XCTAssertEqual(entry.id, isaac.id)
+        XCTAssertEqual(try keys.key(for: isaac.id), try key("z"))
+        XCTAssertEqual(try tokens.accounts(), [isaac.id])
+        XCTAssertEqual(keysChanged, 1, "registers for the account's commits")
+    }
+
+    func testAnAnswerWithoutAKeyWhenThisDeviceHoldsNoneFails() async throws {
+        connectAnswer = .success(ConnectResponse(account: isaac, linkKey: nil))
+        let before = try settings()
+
+        let outcome = await connect().connect()
+
+        XCTAssertEqual(outcome, .failed(.notSaved))
+        XCTAssertEqual(try settings(), before)
+        XCTAssertEqual(keysChanged, 0)
+    }
+
+    func testConnectingAnAccountThatNeedsReconnectingWithAWorkingKeyKeepsIt() async throws {
+        try link(isaac)
+        try store.update(.settings) { $0.accounts[0].state = .needsReconnect }
+        try keys.save(try key("z"), for: isaac.id)
+        connectAnswer = .success(ConnectResponse(account: isaac, linkKey: nil))
+
+        let outcome = await connect().connect()
+
+        guard case .connected(let entry) = outcome else { return XCTFail("expected connected, got \(outcome)") }
+        XCTAssertEqual(entry.state, .active)
+        XCTAssertEqual(try keys.key(for: isaac.id), try key("z"))
+        XCTAssertEqual(keysChanged, 1)
     }
 
     func testConnectingAnAccountThatNeedsReconnectingMakesItWorkAgain() async throws {
@@ -260,6 +325,7 @@ final class GitHubConnectTests: XCTestCase {
 
         guard case .connected = outcome else { return XCTFail("expected connected, got \(outcome)") }
         XCTAssertEqual(worker.connected.count, 1, "connecting again adds a key; the others keep working")
+        XCTAssertEqual(worker.connectKeys, [[]], "no key here to keep")
         XCTAssertEqual(try keys.key(for: isaac.id), try key("a"))
         XCTAssertEqual(try tokens.accounts(), [isaac.id])
         XCTAssertEqual(keysChanged, 1)
@@ -273,6 +339,7 @@ final class GitHubConnectTests: XCTestCase {
         let outcome = await connect().reauthorize(isaac.id)
 
         guard case .connected = outcome else { return XCTFail("expected connected, got \(outcome)") }
+        XCTAssertEqual(worker.connectKeys, [[]], "the refused key isn't sent")
         XCTAssertEqual(try keys.key(for: isaac.id), try key("a"))
     }
 
@@ -355,13 +422,17 @@ final class FakeWeb: WebSignIn {
 /// What the fake Worker was asked.
 final class WorkerCalls: @unchecked Sendable {
     private let lock = NSLock()
-    private var connects: [ConnectRequest] = []
+    private var connects: [(request: ConnectRequest, keys: [LinkKey])] = []
     private var refreshes: [(GitHubUserID, LinkKey)] = []
 
-    var connected: [ConnectRequest] { lock.withLock { connects } }
+    var connected: [ConnectRequest] { lock.withLock { connects.map(\.request) } }
+    /// The link keys each connect sent.
+    var connectKeys: [[LinkKey]] { lock.withLock { connects.map(\.keys) } }
     var refreshed: [(GitHubUserID, LinkKey)] { lock.withLock { refreshes } }
 
-    func record(connect request: ConnectRequest) { lock.withLock { connects.append(request) } }
+    func record(connect request: ConnectRequest, keys: [LinkKey]) {
+        lock.withLock { connects.append((request, keys)) }
+    }
     func record(refresh account: GitHubUserID, _ key: LinkKey) { lock.withLock { refreshes.append((account, key)) } }
 }
 

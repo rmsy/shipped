@@ -131,8 +131,13 @@ async function call(
   );
 }
 
-function connect(token = TOKEN): Promise<Response> {
-  return call("POST", "/accounts/connect", { body: { githubToken: token } });
+function connect(token = TOKEN, keys?: string): Promise<Response> {
+  const body = { githubToken: token };
+  return call(
+    "POST",
+    "/accounts/connect",
+    keys === undefined ? { body } : { body, keys },
+  );
 }
 
 function refresh(id: number, key: string, token = TOKEN): Promise<Response> {
@@ -146,11 +151,20 @@ function remove(id: number, key: string): Promise<Response> {
   return call("DELETE", `/accounts/${id}`, { keys: key });
 }
 
-async function connected(fake: FakeGitHub = {}) {
+/** A successful connect's answer, with or without a key. */
+async function connectAnswer(fake: FakeGitHub = {}, keys?: string) {
   fakeGitHub(fake);
-  const res = await connect();
+  const res = await connect(TOKEN, keys);
   expect(res.status).toBe(200);
+  expect(res.headers.get("cache-control")).toBe("no-store");
   return connectResponseSchema.parse(await res.json());
+}
+
+/** A successful connect that made a new key. */
+async function connected(fake: FakeGitHub = {}, keys?: string) {
+  const body = await connectAnswer(fake, keys);
+  expect(body.linkKey).toBeDefined();
+  return { ...body, linkKey: body.linkKey ?? "" };
 }
 
 // --- Reading the database -----------------------------------------------------
@@ -204,11 +218,7 @@ async function everythingStored(): Promise<string> {
 
 describe("POST /accounts/connect", () => {
   it("stores the account, its installations and keyed email hashes, and returns a link key", async () => {
-    fakeGitHub({});
-    const res = await connect();
-    expect(res.status).toBe(200);
-    expect(res.headers.get("cache-control")).toBe("no-store");
-    const body = connectResponseSchema.parse(await res.json());
+    const body = await connected();
     expect(body.account).toEqual({
       id: 5550001,
       login: "octo-shipper",
@@ -286,6 +296,96 @@ describe("POST /accounts/connect", () => {
     fakeGitHub({});
     expect((await refresh(5550001, first.linkKey)).status).toBe(200);
     expect((await refresh(5550001, second.linkKey)).status).toBe(200);
+  });
+
+  describe("with the keys the device holds (#317)", () => {
+    const OTHER = { user: { id: 5550002, login: "other-shipper" } };
+
+    it("adds no key when one of them is the account's, and answers without one", async () => {
+      const { linkKey } = await connected();
+      const again = await connectAnswer({}, linkKey);
+      expect(again).toEqual({
+        account: { id: 5550001, login: "octo-shipper", state: "active" },
+      });
+      expect(await count("link_keys", 5550001)).toBe(1);
+
+      fakeGitHub({});
+      expect((await refresh(5550001, linkKey)).status).toBe(200);
+    });
+
+    it("finds the account's key among other accounts' keys and unknown ones", async () => {
+      const theirs = await connected(OTHER);
+      const mine = await connected();
+      const again = await connectAnswer(
+        {},
+        [theirs.linkKey, newLinkKey(), mine.linkKey].join(","),
+      );
+      expect(again.linkKey).toBeUndefined();
+      expect(again.account.id).toBe(5550001);
+      expect(await count("link_keys", 5550001)).toBe(1);
+      expect(await count("link_keys", 5550002)).toBe(1);
+    });
+
+    it("revokes no key: every key the account had keeps working", async () => {
+      const first = await connected();
+      const second = await connected();
+      await connectAnswer({}, first.linkKey);
+      expect(await count("link_keys", 5550001)).toBe(2);
+
+      fakeGitHub({});
+      expect((await refresh(5550001, first.linkKey)).status).toBe(200);
+      expect((await refresh(5550001, second.linkKey)).status).toBe(200);
+    });
+
+    it("makes a new key when they are only other accounts' keys", async () => {
+      const theirs = await connected(OTHER);
+      const mine = await connected({}, theirs.linkKey);
+      expect(mine.account.id).toBe(5550001);
+      expect(await count("link_keys", 5550001)).toBe(1);
+      expect(await count("link_keys", 5550002)).toBe(1);
+      // The token decided the account: the other account's key didn't
+      // reach it.
+      expect((await rows("SELECT * FROM accounts")).length).toBe(2);
+      fakeGitHub({});
+      expect((await refresh(5550001, mine.linkKey)).status).toBe(200);
+    });
+
+    it("makes a new key when the Worker knows none of them", async () => {
+      await connected({}, newLinkKey());
+      expect(await count("link_keys", 5550001)).toBe(1);
+    });
+
+    it("makes a new key when the account was removed since", async () => {
+      const { linkKey } = await connected();
+      fakeGitHub({});
+      expect((await remove(5550001, linkKey)).status).toBe(204);
+      const again = await connected({}, linkKey);
+      expect(again.linkKey).not.toBe(linkKey);
+      expect(await count("link_keys", 5550001)).toBe(1);
+    });
+
+    it("clears a needs-reconnecting mark and keeps the key", async () => {
+      const { linkKey } = await connected();
+      await env.DB.prepare(
+        "UPDATE accounts SET state = 'needsReconnect' WHERE id = 5550001",
+      ).run();
+      const again = await connectAnswer({}, linkKey);
+      expect(again).toEqual({
+        account: { id: 5550001, login: "octo-shipper", state: "active" },
+      });
+      expect(await count("link_keys", 5550001)).toBe(1);
+    });
+
+    it("refuses a malformed header before asking GitHub", async () => {
+      fakeGitHub({});
+      await expectError(
+        await connect(TOKEN, "not-a-link-key"),
+        400,
+        "invalidRequest",
+      );
+      expect(githubCalls()).toBe(0);
+      expect(await rows("SELECT * FROM accounts")).toHaveLength(0);
+    });
   });
 
   it("clears a needs-reconnecting mark", async () => {

@@ -61,6 +61,17 @@ final class ContractFixtureTests: XCTestCase {
         }
     }
 
+    func testAConnectAnswerCarriesANewKeyOrNone() throws {
+        let dir = Self.fixturesDirectory.appendingPathComponent("connect-response")
+        let read = { (name: String) in
+            try ContractCoding.decoder().decode(ConnectResponse.self,
+                                                from: Data(contentsOf: dir.appendingPathComponent(name)))
+        }
+        XCTAssertNotNil(try read("new-key.json").linkKey)
+        // One of the keys the device sent is the account's: it keeps it (#317).
+        XCTAssertNil(try read("held-key.json").linkKey)
+    }
+
     func testEveryFixtureDecodesAndEncodesBackToTheSameJSON() throws {
         for (folder, files) in try fixtures() {
             let roundTrip = try XCTUnwrap(Self.formats[folder], "unknown format \(folder)")
