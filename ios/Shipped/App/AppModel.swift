@@ -295,16 +295,20 @@ extension AppModel {
         /// scenes, previews and tests.
         @MainActor
         static func fixed(_ status: CloudSyncStatus) -> ICloudSync {
-            let fixed = FixedStatus(status)
+            let fixed = FixedICloudStatus(status)
             return ICloudSync(status: { fixed.status }, resumeAfterDeletion: { fixed.status = .on })
-        }
-
-        @MainActor
-        @Observable
-        private final class FixedStatus {
-            var status: CloudSyncStatus
-            init(_ status: CloudSyncStatus) { self.status = status }
         }
         #endif
     }
 }
+
+#if DEBUG
+/// `ICloudSync.fixed`'s status. At file scope: `@Observable`'s extension
+/// can't reach a private nested type.
+@MainActor
+@Observable
+private final class FixedICloudStatus {
+    var status: CloudSyncStatus
+    init(_ status: CloudSyncStatus) { self.status = status }
+}
+#endif
