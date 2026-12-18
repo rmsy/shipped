@@ -200,6 +200,14 @@ bundle exec fastlane beta   # TestFlight
   whenever they, the push token or the push environment (read from the
   provisioning profile) change, and refreshes accounts about daily. GitHub is
   never the user's identity. See `ios/Shared/Accounts/README.md`.
+- **Reading GitHub on the device (#103)** (`ios/Shared/Backfill/`, calls in
+  `Backend/GitHubHistory.swift`): only a device that holds a GitHub token reads
+  GitHub, for three things: `Baseline` (the 28 days before setup, for the goal
+  step only, never stored), `GapFill` (holes older than the Worker's 7-day log,
+  noticed by the log's `asOf` and added through `Arrival`) and `RepoList` (the
+  synced `RepoCatalog`, written only when every linked account could be read).
+  An expired token stops them quietly. The app's entry points are on `Backfill`.
+  See `ios/Shared/Backfill/README.md`.
 - **Notification permission** is asked only for a choice that notifies (#120):
   `ios/Shipped/Services/Notifications.swift` is the one place that reads it,
   asks for it and tells the Worker this device's push mode. Unlock never needs
