@@ -127,9 +127,7 @@ enum SettingsSummary {
     /// The day end as a time on the day containing `now`, for formatting
     /// in the locale ("4:00 AM", "04:00").
     static func time(of dayEnd: DayEnd, near now: Date, timeZone: TimeZone) -> Date {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        let minutes = dayEnd.minutesAfterMidnight
-        return calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: now) ?? now
+        DayKey(containing: now, in: timeZone)?
+            .time(minutesAfterMidnight: dayEnd.minutesAfterMidnight, in: timeZone) ?? now
     }
 }
