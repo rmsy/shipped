@@ -11,7 +11,8 @@ import Foundation
 ///    unreadable: unlocked;
 /// 2. subscription ended, after Apple's grace period: unlocked;
 /// 3. today is a day off: unlocked until the day ends;
-/// 4. an emergency pass is running: unlocked until it ends;
+/// 4. an emergency pass is running, as the pass screen reads it
+///    (`PassRules.availability`): unlocked until it ends;
 /// 5. today's goal is met: unlocked until the day ends;
 /// 6. otherwise locked, with the reason "reconnect" when every linked
 ///    account needs reconnecting.
@@ -33,8 +34,12 @@ public enum LockDecision {
         if !DayProgress.isCountingDay(today.day, settings: settings) {
             return LockOutcome(reason: .dayOff, until: today.end)
         }
-        if let passEnd = runningPassEnd(input.passUses, at: input.now) {
-            return LockOutcome(reason: .passRunning, until: passEnd)
+        // The pass screen's own reading, so two uses in one week (two
+        // devices offline) open the apps for the earlier one's hour only.
+        if case .running(let pass) = try PassRules.availability(uses: input.passUses, now: input.now,
+                                                                 dayEnd: settings.dayEnd.value,
+                                                                 timeZone: input.timeZone) {
+            return LockOutcome(reason: .passRunning, until: pass.endsAt)
         }
         // A record for another day (one the caller read before the day
         // turned) says nothing about today. Today is still open even if
@@ -66,10 +71,5 @@ public enum LockDecision {
     /// The accounts linked now: every one not removed.
     static func linkedAccounts(_ settings: UserSettings) -> [LinkedAccount] {
         settings.accounts.filter { $0.removedAt == nil }
-    }
-
-    /// When the pass running at `now` ends, or `nil` if none is.
-    static func runningPassEnd(_ uses: [PassUse], at now: Date) -> Date? {
-        uses.filter { $0.startedAt <= now && now < $0.endsAt }.map(\.endsAt).max()
     }
 }

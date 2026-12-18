@@ -15,7 +15,9 @@ shield up or takes it down. It runs in the app and in the
   down and rethrows.
 - **The decision** (`LockDecision.decide`) is pure, and checks in this order:
   not set up, Screen Time off or picks unreadable (unlocked); subscription
-  ended after its grace period (unlocked); a day off; a pass still running;
+  ended after its grace period (unlocked); a day off; a pass still running
+  (as the pass screen reads it, `PassRules.availability`, so two uses in one
+  week open the apps for the earlier one's hour);
   the goal met; otherwise locked, with the reason `reconnect` when every
   linked account needs reconnecting. It returns the reason and until when it
   holds. `SubscriptionLapse` says when a subscription ended.

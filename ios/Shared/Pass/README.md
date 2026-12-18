@@ -17,14 +17,15 @@ extensions share about it (#101). The screen is in
 - **Two devices.** A use is a `PassUse` in the synced store
   (`StoreKey.passUses`). Two uses in the same week (two devices offline)
   are one: the one that started first, whole (`PassRules.merged`), so the
-  user gets one hour, not two. iCloud sync and the lock decision should
-  read them by this same rule (#280).
+  user gets one hour, not two. iCloud sync (`Merge.passUses`) and the lock
+  decision read them by this same rule.
   Uses in different weeks are kept, even if they overlap either side of
   Monday's reset; then the one ending last is running, as the lock
   decision reads it.
 - **The lock.** A pass never touches a day's record: the day still needs
   its goal met, and the streak is not protected. `LockDecision` reads the
-  pass's end time from the uses (see [Lock](../Lock/README.md)).
+  running pass through `PassRules.availability`, as the pass screen does
+  (see [Lock](../Lock/README.md)).
 - **Ending it** (`PassSchedule`): using the pass registers a one-off
   Screen Time activity, `shipped.pass`, from its start to its end rounded up
   to the minute. The `DeviceActivityMonitor` extension runs

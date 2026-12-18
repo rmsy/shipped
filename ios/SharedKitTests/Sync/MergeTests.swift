@@ -32,6 +32,15 @@ final class MergeTests: XCTestCase {
         return results[0]
     }
 
+    /// `value` as a newer version of the app would write it, with a field
+    /// this version doesn't know.
+    private func withNewerField<T: Codable>(_ value: T) throws -> T {
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(
+            with: ContractCoding.modelEncoder().encode(value)) as? [String: Any])
+        json["mood"] = "great"
+        return try ContractCoding.decoder().decode(T.self, from: JSONSerialization.data(withJSONObject: json))
+    }
+
     private func day(_ commits: [CommitRecord], goalMetAt: Date? = nil, recapSeenAt: Date? = nil,
                      close: DayClose? = nil) throws -> DayRecord {
         DayLedger.adding(commits, to: DayRecord(day: try C.day("2026-12-15"), goalMetAt: goalMetAt,
@@ -140,11 +149,7 @@ final class MergeTests: XCTestCase {
     func testFieldsFromANewerVersionAreKeptWhicheverIsLocal() throws {
         let t = try C.time("2026-12-15T15:00:00Z")
         let older = try day([C.direct(1, at: t)])
-        var json = try XCTUnwrap(JSONSerialization.jsonObject(
-            with: ContractCoding.modelEncoder().encode(try day([C.direct(2, at: t)]))) as? [String: Any])
-        json["mood"] = "great"
-        let newer = try ContractCoding.decoder().decode(DayRecord.self,
-                                                       from: JSONSerialization.data(withJSONObject: json))
+        let newer = try withNewerField(try day([C.direct(2, at: t)]))
         XCTAssertFalse(newer.unknown.isEmpty)
         let merged = try symmetric(older, newer, Merge.days)
         XCTAssertEqual(merged.unknown, newer.unknown)
@@ -305,6 +310,34 @@ final class MergeTests: XCTestCase {
         let third = PassUse(week: try C.day("2026-12-14"), startedAt: try C.time("2026-12-16T12:00:00Z"),
                             endsAt: try C.time("2026-12-16T13:00:00Z"))
         XCTAssertEqual(threeWay([first], [second], [third], Merge.passUses), [first, second])
+    }
+
+    func testPassUsesTieByThePassRule() throws {
+        // Two uses that started at the same moment: the pass's own rule
+        // picks, the earlier end and then the device, so every device, the
+        // lock and the pass screen keep the same one.
+        let start = try C.time("2026-12-15T12:00:00Z")
+        func use(minutes: Double, on device: UUID) throws -> PassUse {
+            PassUse(week: try C.day("2026-12-14"), startedAt: start, endsAt: start.addingTimeInterval(minutes * 60),
+                    usedOn: device)
+        }
+        let short = try use(minutes: 30, on: UUID())
+        let long = try use(minutes: 60, on: UUID())
+        XCTAssertEqual(symmetric([long], [short], Merge.passUses), [short])
+        let devices = [UUID(), UUID()].sorted { $0.uuidString < $1.uuidString }
+        let first = try use(minutes: 60, on: devices[0])
+        let second = try use(minutes: 60, on: devices[1])
+        XCTAssertEqual(symmetric([second], [first], Merge.passUses), [first])
+        XCTAssertEqual(Merge.passUses([second], [first]), PassRules.merged([second, first]))
+    }
+
+    func testPassUsesDifferingOnlyInNewerFieldsPickTheSameWhicheverIsLocal() throws {
+        let use = PassUse(week: try C.day("2026-12-14"), startedAt: try C.time("2026-12-15T12:00:00Z"),
+                          endsAt: try C.time("2026-12-15T13:00:00Z"), usedOn: UUID())
+        let newer = try withNewerField(use)
+        XCTAssertNotEqual(newer, use)
+        XCTAssertEqual(symmetric([use], [newer], Merge.passUses).count, 1)
+        _ = threeWay([use], [newer], [], Merge.passUses)
     }
 
     // MARK: Markers and the repo list

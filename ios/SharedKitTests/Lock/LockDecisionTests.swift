@@ -69,10 +69,41 @@ final class LockDecisionTests: XCTestCase {
     func testPassBeforeOrAfterIsNotRunning() throws {
         let earlier = try Lock.pass(from: "2026-12-16T16:00:00Z")
         let later = try Lock.pass(from: "2026-12-16T19:00:00Z")
-        XCTAssertEqual(try decide(passUses: [earlier, later]), try outcome(.goalNotMet, until: dayEnd))
+        XCTAssertEqual(try decide(passUses: [earlier]), try outcome(.goalNotMet, until: dayEnd))
+        XCTAssertEqual(try decide(passUses: [later]), try outcome(.goalNotMet, until: dayEnd))
         // It ends on the dot.
         let endsNow = try Lock.pass(from: "2026-12-16T17:00:00Z")
         XCTAssertEqual(try decide(passUses: [endsNow]), try outcome(.goalNotMet, until: dayEnd))
+    }
+
+    func testTwoUsesInOneWeekRunForTheEarlierOnesHour() throws {
+        // Two devices used the pass offline, 15 minutes apart: the apps
+        // lock when the earlier use ends, not the later.
+        let phone = try Lock.pass(from: "2026-12-16T17:30:00Z", on: UUID())
+        let pad = try Lock.pass(from: "2026-12-16T17:45:00Z", on: UUID())
+        let running = try outcome(.passRunning, until: "2026-12-16T18:30:00Z")
+        XCTAssertEqual(try decide(passUses: [phone, pad]), running)
+        XCTAssertEqual(try decide(passUses: [pad, phone]), running)
+        XCTAssertEqual(try decide(now: "2026-12-16T18:30:00Z", passUses: [phone, pad]),
+                       try outcome(.goalNotMet, until: dayEnd))
+    }
+
+    func testALaterUseInTheSameWeekDoesNotRun() throws {
+        // The week's pass was used and ended; a second use that week, from
+        // a device that hadn't heard of the first, doesn't open the apps.
+        let first = try Lock.pass(from: "2026-12-15T12:00:00Z")
+        let second = try Lock.pass(from: "2026-12-16T17:30:00Z")
+        XCTAssertEqual(try decide(passUses: [first, second]), try outcome(.goalNotMet, until: dayEnd))
+    }
+
+    func testUsesEitherSideOfMondaysResetRunToTheLaterEnd() throws {
+        // Monday, December 21: the week turns at 10:00 UTC. Last week's
+        // pass runs past it, and this week's starts before it ends; both
+        // count, so the later end holds.
+        let lastWeek = try Lock.pass(from: "2026-12-21T09:45:00Z")
+        let thisWeek = try Lock.pass(from: "2026-12-21T10:10:00Z", week: "2026-12-21")
+        XCTAssertEqual(try decide(now: "2026-12-21T10:15:00Z", passUses: [lastWeek, thisWeek]),
+                       try outcome(.passRunning, until: "2026-12-21T11:10:00Z"))
     }
 
     func testGoalMet() throws {

@@ -36,10 +36,12 @@ enum Lock {
         return DayLedger.adding(commits, to: DayRecord(day: try Counting.day(day)))
     }
 
-    static func pass(from start: String, minutes: Int = 60) throws -> PassUse {
+    /// A pass used at `start`, in the pass week named by `week` (a Monday).
+    static func pass(from start: String, minutes: Int = 60, week: String = "2026-12-14",
+                     on device: UUID? = nil) throws -> PassUse {
         let started = try Counting.time(start)
-        return PassUse(week: try Counting.day("2026-12-14"), startedAt: started,
-                       endsAt: started.addingTimeInterval(Double(minutes) * 60))
+        return PassUse(week: try Counting.day(week), startedAt: started,
+                       endsAt: started.addingTimeInterval(Double(minutes) * 60), usedOn: device)
     }
 }
 
