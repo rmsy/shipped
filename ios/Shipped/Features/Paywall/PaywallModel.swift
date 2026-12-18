@@ -127,6 +127,13 @@ final class PaywallModel {
 
     /// Restores a subscription bought before. Done if one works; otherwise
     /// says there's nothing to restore.
+    ///
+    /// One that works also ends any wait for approval, before the buttons
+    /// are free again: the store may report the restored state as a change
+    /// afterwards (RevenueCat's stream does), and `stateChanged` must not
+    /// take it for the approval and schedule a reminder or ask for one
+    /// after the step is done. A restore that finds nothing keeps the
+    /// wait, and the state it found can't pass for an approval.
     func restore() async -> Next {
         guard !isBusy else { return .stay }
         isBusy = true
@@ -135,7 +142,10 @@ final class PaywallModel {
         do {
             let state = try await backend.restore()
             record(state)
-            if state.works(at: clock()) { return .finish }
+            if state.works(at: clock()) {
+                pendingPlan = nil
+                return .finish
+            }
             message = .nothingToRestore
         } catch {
             // Cancelling the App Store's sign-in is not a failure.

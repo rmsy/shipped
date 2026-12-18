@@ -52,7 +52,10 @@ can still have it included). Yearly is selected to start.
   Cancelled stays quietly; pending (Ask to Buy) says so and goes on by
   itself once approved; a failure says so.
 - Restore ends the step if a subscription still works, and otherwise says
-  there's nothing to restore.
+  there's nothing to restore. A restore that finds one also ends any wait
+  for an Ask to Buy approval, so the restored state, which RevenueCat's
+  stream reports again, is never taken for the approval: no trial reminder
+  and no 12c follow it (#336). One that finds nothing keeps the wait.
 - **The trial reminder** (`TrialReminder`): when a yearly trial starts, one
   local notification is scheduled two days before it ends. If the user chose
   Never for notifications and iOS hasn't been asked, board 12c asks, for
