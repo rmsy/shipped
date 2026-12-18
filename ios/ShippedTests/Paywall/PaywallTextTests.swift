@@ -18,6 +18,10 @@ final class PaywallTextTests: XCTestCase {
         XCTAssertEqual(PaywallText.reminderBody(yearly), "Your free trial ends in 2 days. Then it’s $29.99 a year.")
     }
 
+    func testTheReminderWhenThePriceIsntKnown() {
+        XCTAssertEqual(PaywallText.reminderBody(nil), "Your free trial ends in 2 days.")
+    }
+
     func testMonthly() {
         XCTAssertEqual(PaywallText.headline(monthly), "$4.99 a month.")
         XCTAssertEqual(PaywallText.detail(monthly), "Renews every month.")

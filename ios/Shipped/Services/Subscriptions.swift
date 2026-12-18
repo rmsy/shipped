@@ -7,6 +7,7 @@ import Observation
 import RevenueCat
 import SharedKit
 import StoreKit
+import UIKit
 
 /// The two plans, by their App Store product IDs (#51).
 enum Plan: String, CaseIterable, Sendable {
@@ -146,7 +147,8 @@ extension PurchaseBackend {
 /// state from the store's backend, follows its changes, and keeps it in the
 /// shared store: on every change it writes it, then decides the lock.
 /// Extensions read the store, never RevenueCat. It also keeps the plan the
-/// subscription is on, in memory, for screens (`AppModel.plan`).
+/// subscription is on, in memory, for screens (`AppModel.plan`), and the
+/// trial reminder in step with the trial, however the trial got here.
 @MainActor
 @Observable
 final class Subscriptions {
@@ -162,6 +164,7 @@ final class Subscriptions {
     @ObservationIgnored private(set) var backend: PurchaseBackend?
     private let open: () throws -> SharedStore
     private let reminder: TrialReminder
+    private let clock: () -> Date
     /// When the newest state recorded was read. A slower answer to an older
     /// question (the launch read, finishing after a purchase) must not undo
     /// a newer one. A read is stamped when it was asked; a purchase or a
@@ -171,10 +174,31 @@ final class Subscriptions {
     /// state from a purchase can be stamped after the reading that brings
     /// its plan, so the plan keeps its own stamp.
     @ObservationIgnored private var newestPlanAsked: Date?
+    /// Whether a state was recorded this launch. Until one is, nothing is
+    /// known of the trial, and the reminder is left as it is.
+    @ObservationIgnored private var hasRecorded = false
+    /// When the trial the newest state recorded is on ends; nil when that
+    /// state isn't a trial, or doesn't say.
+    @ObservationIgnored private var trialEndsAt: Date?
+    /// The reminder this launch scheduled, so a refresh of the same trial
+    /// doesn't schedule it again.
+    @ObservationIgnored private var reminded: ScheduledReminder?
+    /// The reminder's latest update. Each one waits for the one before, so
+    /// a cancel can't land before a schedule that was already under way.
+    @ObservationIgnored private var reminderWork: Task<Void, Never>?
+    @ObservationIgnored private var becameActive: NSObjectProtocol?
 
-    init(open: @escaping () throws -> SharedStore = { try SharedStore.open() }, reminder: TrialReminder = .current) {
+    private struct ScheduledReminder: Equatable {
+        var trialEndsAt: Date
+        var plan: CurrentPlan?
+    }
+
+    init(open: @escaping () throws -> SharedStore = { try SharedStore.open() },
+         reminder: TrialReminder = .current,
+         clock: @escaping () -> Date = Date.init) {
         self.open = open
         self.reminder = reminder
+        self.clock = clock
     }
 
     /// At launch: RevenueCat if this build has its key (StoreKit directly
@@ -191,6 +215,13 @@ final class Subscriptions {
     func start(with backend: PurchaseBackend) {
         guard self.backend == nil else { return }
         self.backend = backend
+        // Notifications allowed since (on the paywall's step, in Settings)
+        // let a trial's reminder be scheduled.
+        becameActive = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { _ = self?.updateReminder() }
+        }
         // Listening first, so a change during the first read isn't lost.
         let changes = backend.readingChanges()
         Task { [weak self] in
@@ -218,27 +249,82 @@ final class Subscriptions {
     }
 
     /// Keeps `state` in the shared store if its standing changed, then
-    /// decides the lock, and drops the trial reminder once there's no
-    /// trial. Does nothing before `start`. Returns whether it wrote.
+    /// decides the lock, and brings the trial reminder in step: scheduled
+    /// for a trial, dropped once there's none. Does nothing before `start`.
+    /// Returns whether it wrote.
     @discardableResult
     func record(_ state: SubscriptionState) -> Bool {
         guard backend != nil else { return false }
         if let newestAsked, state.checkedAt < newestAsked { return false }
         newestAsked = state.checkedAt
+        let changed: Bool
         do {
             let store = try open()
-            let changed = try store.update(.subscription) { current -> Bool in
+            changed = try store.update(.subscription) { current -> Bool in
                 if let current, current.hasSameStanding(as: state) { return false }
                 current = state
                 return true
             }
-            guard changed else { return false }
-            if state.status != .trial { reminder.cancel() }
-            _ = try? LockEnforcer.run(.settingsChanged, store: store)
-            return true
+            if changed { _ = try? LockEnforcer.run(.settingsChanged, store: store) }
         } catch {
             // The next launch or change reads it again.
             return false
+        }
+        hasRecorded = true
+        trialEndsAt = state.status == .trial ? state.expiresAt : nil
+        // A state that isn't a trial matters only when it's new: the
+        // reminder, maybe from an earlier launch, goes.
+        if trialEndsAt != nil || changed { updateReminder() }
+        return changed
+    }
+
+    /// Brings the trial reminder in step with the newest state recorded,
+    /// after any update already under way. A trial gets its reminder once
+    /// notifications are allowed, never asking for them; one that ended
+    /// or converted loses it. The paywall calls this after its permission
+    /// step.
+    @discardableResult
+    func updateReminder() -> Task<Void, Never> {
+        let previous = reminderWork
+        let work = Task { [weak self] in
+            await previous?.value
+            await self?.followTrial()
+        }
+        reminderWork = work
+        return work
+    }
+
+    private func followTrial() async {
+        // Offline at launch nothing may be recorded: that's no reason to
+        // drop a reminder an earlier launch scheduled.
+        guard let backend, hasRecorded else { return }
+        guard let endsAt = trialEndsAt else {
+            reminder.cancel()
+            reminded = nil
+            return
+        }
+        // The plan names the price, and may arrive after the trial (the
+        // paywall records a purchase's state without one).
+        let wanted = ScheduledReminder(trialEndsAt: endsAt, plan: plan)
+        guard reminded != wanted, await reminder.permission() == .allowed else { return }
+        var offer: PlanOffer?
+        if let plan = wanted.plan.flatMap({ Plan($0) }) {
+            var offers = backend.loadedOffers
+            if offers == nil { offers = try? await backend.offers() }
+            offer = offers?.first { $0.plan == plan }
+        }
+        await reminder.schedule(trialEndsAt: endsAt, offer: offer, now: clock())
+        reminded = wanted
+    }
+}
+
+extension Plan {
+    /// The plan a subscription is on, if it's one of these.
+    init?(_ plan: CurrentPlan) {
+        switch plan {
+        case .yearly: self = .yearly
+        case .monthly: self = .monthly
+        case .lifetime: return nil
         }
     }
 }

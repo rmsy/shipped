@@ -164,8 +164,10 @@ bundle exec fastlane beta   # TestFlight
   public key, StoreKit 2 alone when not), and writes every change of the
   subscription state to the store, then runs `LockEnforcer`. The plan
   (yearly, monthly, lifetime) isn't in the contract: the service keeps it
-  in memory and screens read `AppModel.plan` (#272). Extensions read
-  the store, never RevenueCat. See `ios/Shipped/Features/Paywall/README.md`.
+  in memory and screens read `AppModel.plan` (#272). It also schedules the
+  trial reminder for any trial it records, and removes it when the trial
+  ends (#287). Extensions read the store, never RevenueCat. See
+  `ios/Shipped/Features/Paywall/README.md`.
 - **Linked accounts (#102)** (`ios/Shared/Accounts/`). "Connect GitHub"
   (`GitHubConnect`) installs the GitHub App, runs Shipped's own PKCE sign-in and
   links the account with the Worker. Its link key is a synchronisable keychain
@@ -181,8 +183,9 @@ bundle exec fastlane beta   # TestFlight
   it: commits arrive as silent `content-available: 1` pushes, which need no
   permission, and connecting GitHub never asks for it. When iOS has notifications off, only that device goes quiet:
   the synced choice stays, and Notifications says so. The trial reminder is
-  a local notification; after the paywall, it asks only when the choice is
-  Never and iOS hasn't been asked (#52; it asks iOS itself until #313). See `ios/Shipped/Features/Notifications/README.md`.
+  a local notification, scheduled only once notifications are allowed; after
+  the paywall, it asks only when the choice is Never and iOS hasn't been
+  asked (#52, #287; it asks iOS itself until #313). See `ios/Shipped/Features/Notifications/README.md`.
 
 ## Conventions
 

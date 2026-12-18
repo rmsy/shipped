@@ -3,24 +3,31 @@ import XCTest
 import SharedKit
 @testable import Shipped
 
-/// Buying, restoring and the trial reminder, over a backend and a
-/// notification center that stand in for the store and iOS.
+/// Buying, restoring and the trial reminder's permission step, over a
+/// backend and a notification center that stand in for the store and iOS.
+/// The paywall never schedules the reminder: the service does, from the
+/// state the paywall records.
 @MainActor
 final class PaywallModelTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_797_350_531)
     private var backend: FakeBackend!
     private var center: FakeCenter!
     private var recorded: [SubscriptionState] = []
+    /// How often the service was told to schedule the reminder.
+    private var reminds = 0
 
     override func setUp() async throws {
         backend = FakeBackend()
         center = FakeCenter()
         recorded = []
+        reminds = 0
     }
 
     private func makeModel() async -> PaywallModel {
         let model = PaywallModel(backend: backend, reminder: center.reminder,
-                                 record: { [unowned self] in self.recorded.append($0) }, clock: { [now] in now })
+                                 record: { [unowned self] in self.recorded.append($0) },
+                                 remind: { [unowned self] in self.reminds += 1 },
+                                 clock: { [now] in now })
         await model.load()
         return model
     }
@@ -37,20 +44,31 @@ final class PaywallModelTests: XCTestCase {
         XCTAssertEqual(model.selectedOffer?.plan, .monthly)
     }
 
-    func testAYearlyTrialSchedulesTheReminderAndAsksAfterNever() async {
+    func testAYearlyTrialAsksForTheReminderAfterNever() async {
         backend.outcome = .purchased(trial)
         let model = await makeModel()
         let next = await model.subscribe(choice: .never)
         XCTAssertEqual(next, .askForReminder)
         XCTAssertTrue(model.isAskingForReminder)
         XCTAssertEqual(recorded, [trial])
-        XCTAssertEqual(center.scheduled.map(\.date), [now.addingTimeInterval(5 * 86_400)])
-        XCTAssertEqual(center.scheduled.first?.body, "Your free trial ends in 2 days. Then it’s $29.99 a year.")
+        XCTAssertTrue(center.scheduled.isEmpty, "The service schedules it")
 
         let allowed = await model.allowReminder()
         XCTAssertEqual(allowed, .finish)
         XCTAssertEqual(center.asks, 1)
+        XCTAssertEqual(reminds, 1, "Allowed: the service schedules it now")
         XCTAssertFalse(model.isAskingForReminder)
+    }
+
+    func testDecliningOnTheReminderStepStillFinishes() async {
+        backend.outcome = .purchased(trial)
+        center.grants = false
+        let model = await makeModel()
+        _ = await model.subscribe(choice: .never)
+        let next = await model.allowReminder()
+        XCTAssertEqual(next, .finish)
+        XCTAssertEqual(center.asks, 1)
+        XCTAssertEqual(reminds, 0)
     }
 
     func testNotAskedAgainWhenAllowedDeniedOrAChoiceWasMade() async {
@@ -63,7 +81,8 @@ final class PaywallModelTests: XCTestCase {
             XCTAssertEqual(next, .finish, "\(permission), \(choice)")
         }
         XCTAssertEqual(center.asks, 0)
-        XCTAssertEqual(center.scheduled.count, 4, "Scheduled each time, to show once allowed")
+        XCTAssertTrue(center.scheduled.isEmpty)
+        XCTAssertEqual(reminds, 0)
     }
 
     func testSkippingTheReminderStillFinishes() async {
@@ -128,7 +147,16 @@ final class PaywallModelTests: XCTestCase {
         let approved = await model.stateChanged(trial, choice: .bigMoments)
         XCTAssertEqual(approved, .finish)
         XCTAssertNil(model.message)
-        XCTAssertEqual(center.scheduled.count, 1, "The trial bought through Ask to Buy gets its reminder")
+        XCTAssertTrue(center.scheduled.isEmpty, "The service schedules the approved trial's reminder")
+    }
+
+    func testAnApprovedTrialAsksForTheReminderAfterNever() async {
+        backend.outcome = .pending
+        let model = await makeModel()
+        _ = await model.subscribe(choice: .never)
+        let approved = await model.stateChanged(trial, choice: .never)
+        XCTAssertEqual(approved, .askForReminder)
+        XCTAssertTrue(model.isAskingForReminder)
     }
 
     func testAnApprovalAfterARestoreThatFoundNothingStillGoesOn() async {
@@ -148,7 +176,6 @@ final class PaywallModelTests: XCTestCase {
         let approved = await model.stateChanged(trial, choice: .bigMoments)
         XCTAssertEqual(approved, .finish)
         XCTAssertNil(model.pendingPlan)
-        XCTAssertEqual(center.scheduled.count, 1, "The trial bought through Ask to Buy gets its reminder")
     }
 
     func testARestoreThatFindsASubscriptionIsNotTheApproval() async {
@@ -218,7 +245,7 @@ final class PaywallModelTests: XCTestCase {
 
     func testPlansLoadedBeforeShowAtOnce() {
         backend.loadedOffers = FakeBackend.offers
-        let model = PaywallModel(backend: backend, reminder: center.reminder, record: { _ in })
+        let model = PaywallModel(backend: backend, reminder: center.reminder, record: { _ in }, remind: {})
         XCTAssertEqual(model.loading, .ready)
         XCTAssertEqual(model.offers, FakeBackend.offers)
     }
@@ -265,19 +292,20 @@ private final class FakeBackend: PurchaseBackend {
 @MainActor
 private final class FakeCenter {
     var permission: TrialReminder.Permission = .notAsked
+    /// What iOS answers when asked.
+    var grants = true
     private(set) var asks = 0
     private(set) var scheduled: [(date: Date, body: String)] = []
-    private(set) var cancels = 0
 
     var reminder: TrialReminder {
         TrialReminder(
             permission: { [unowned self] in self.permission },
             askPermission: { [unowned self] in
                 self.asks += 1
-                return true
+                return self.grants
             },
             add: { [unowned self] date, body in self.scheduled.append((date, body)) },
-            cancel: { [unowned self] in self.cancels += 1 }
+            cancel: {}
         )
     }
 }

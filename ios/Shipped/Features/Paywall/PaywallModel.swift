@@ -4,8 +4,9 @@ import Observation
 import SharedKit
 
 /// What the paywall shows and does: the plans, the one selected, buying and
-/// restoring, and whether to ask for the trial reminder after. The screen
-/// acts on what each action returns.
+/// restoring, and whether to ask permission for the trial reminder after.
+/// The subscription service schedules the reminder itself. The screen acts
+/// on what each action returns.
 @MainActor
 @Observable
 final class PaywallModel {
@@ -47,6 +48,11 @@ final class PaywallModel {
     @ObservationIgnored let backend: PurchaseBackend
     @ObservationIgnored private let reminder: TrialReminder
     @ObservationIgnored private let record: @MainActor (SubscriptionState) -> Void
+    /// Tells the service notifications may be allowed now, so the trial's
+    /// reminder can be scheduled. The service also tries whenever the app
+    /// becomes active, which the permission alert closing may cause, but
+    /// not surely after iOS has taken the answer.
+    @ObservationIgnored private let remind: @MainActor () async -> Void
     @ObservationIgnored private let clock: () -> Date
     /// The plan a purchase waiting for approval is for. The wait outlasts
     /// the message: a restore or another plan's purchase may come between.
@@ -55,10 +61,12 @@ final class PaywallModel {
     init(backend: PurchaseBackend,
          reminder: TrialReminder,
          record: @escaping @MainActor (SubscriptionState) -> Void,
+         remind: @escaping @MainActor () async -> Void,
          clock: @escaping () -> Date = Date.init) {
         self.backend = backend
         self.reminder = reminder
         self.record = record
+        self.remind = remind
         self.clock = clock
         offers = backend.loadedOffers ?? []
     }
@@ -101,7 +109,7 @@ final class PaywallModel {
             case .purchased(let state):
                 pendingPlan = nil
                 record(state)
-                return await purchased(state, offer: offer, choice: choice)
+                return await purchased(state, choice: choice)
             case .cancelled:
                 return .stay
             case .pending:
@@ -118,11 +126,10 @@ final class PaywallModel {
     /// While a purchase waits for approval, the store reported `state`:
     /// once it works, the purchase went through.
     func stateChanged(_ state: SubscriptionState, choice: NotificationChoice) async -> Next {
-        guard !isBusy, let plan = pendingPlan, state.works(at: clock()),
-              let offer = offers.first(where: { $0.plan == plan }) else { return .stay }
+        guard !isBusy, pendingPlan != nil, state.works(at: clock()) else { return .stay }
         pendingPlan = nil
         if message == .pending { message = nil }
-        return await purchased(state, offer: offer, choice: choice)
+        return await purchased(state, choice: choice)
     }
 
     /// Restores a subscription bought before. Done if one works; otherwise
@@ -131,8 +138,8 @@ final class PaywallModel {
     /// One that works also ends any wait for approval, before the buttons
     /// are free again: the store may report the restored state as a change
     /// afterwards (RevenueCat's stream does), and `stateChanged` must not
-    /// take it for the approval and schedule a reminder or ask for one
-    /// after the step is done. A restore that finds nothing keeps the
+    /// take it for the approval and ask permission for the reminder after
+    /// the step is done. A restore that finds nothing keeps the
     /// wait, and the state it found can't pass for an approval.
     func restore() async -> Next {
         guard !isBusy else { return .stay }
@@ -154,10 +161,11 @@ final class PaywallModel {
         return .stay
     }
 
-    /// "Allow notifications" on the reminder's step: ask iOS, whatever it
+    /// "Allow notifications" on the reminder's step: ask iOS, and if it
+    /// allows them, have the service schedule the reminder. Whatever it
     /// answers the step is done.
     func allowReminder() async -> Next {
-        _ = await reminder.askPermission()
+        if await reminder.askPermission() { await remind() }
         isAskingForReminder = false
         return .finish
     }
@@ -173,14 +181,11 @@ final class PaywallModel {
         isAskingForReminder = false
     }
 
-    /// After a purchase: a free trial gets its reminder, and the user who
-    /// chose Never is asked for permission once, unless iOS was asked
-    /// before. Anything else is done.
-    private func purchased(_ state: SubscriptionState, offer: PlanOffer, choice: NotificationChoice) async -> Next {
-        let now = clock()
-        guard state.status == .trial, let trial = offer.trial else { return .finish }
-        let endsAt = state.expiresAt ?? trial.end(from: now) ?? now
-        await reminder.schedule(trialEndsAt: endsAt, offer: offer, now: now)
+    /// After a purchase: on a free trial, the user who chose Never is asked
+    /// to allow the trial's reminder once, unless iOS was asked before.
+    /// Anything else is done. The service schedules the reminder.
+    private func purchased(_ state: SubscriptionState, choice: NotificationChoice) async -> Next {
+        guard state.status == .trial else { return .finish }
         if choice == .never, await reminder.permission() == .notAsked {
             isAskingForReminder = true
             return .askForReminder
@@ -196,7 +201,8 @@ extension PaywallModel {
     /// with its test file under `-storeKit`; those record nothing.
     static func current() -> PaywallModel {
         PaywallModel(backend: currentBackend(), reminder: .current,
-                     record: { Subscriptions.shared.record($0) })
+                     record: { Subscriptions.shared.record($0) },
+                     remind: { await Subscriptions.shared.updateReminder().value })
     }
 
     private static func currentBackend() -> PurchaseBackend {
