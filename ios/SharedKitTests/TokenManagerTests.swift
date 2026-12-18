@@ -304,6 +304,26 @@ final class TokenManagerTests: XCTestCase {
         }
     }
 
+    /// The Worker's own errors come in the contract's error body, which the
+    /// summary shows in full, so an App Check refusal reads as one.
+    func testWorkerErrorShowsItsCodeAndMessage() async throws {
+        let manager = makeManager(storage: InMemoryTokenStorage())
+        TokenMockURLProtocol.handler = { _ in
+            TokenMockURLProtocol.json(#"{"code":"appCheckFailed","message":"missing"}"#, status: 401)
+        }
+
+        do {
+            _ = try await manager.exchangeCode(code: "c", codeVerifier: "v",
+                                               redirectURI: "shipped://oauth-callback")
+            XCTFail("expected TokenManagerError.tokenRequestFailed")
+        } catch let error as TokenManagerError {
+            XCTAssertEqual(error, .tokenRequestFailed(
+                status: 401,
+                summary: #"{code="appCheckFailed", message="missing"}"#
+            ))
+        }
+    }
+
     // MARK: - summary(of:)
 
     /// GitHub answers form-encoded when it doesn't honour `Accept`.
@@ -326,6 +346,50 @@ final class TokenManagerTests: XCTestCase {
             TokenManager.summary(of: body),
             #"{error="bad_verification_code", error_description="The code passed is incorrect or expired.", error_uri="https://docs.github.com"}"#
         )
+    }
+
+    func testSummaryShowsTheContractsErrorBody() {
+        XCTAssertEqual(TokenManager.summary(of: Data(#"{"code":"invalidRequest","message":"body"}"#.utf8)),
+                       #"{code="invalidRequest", message="body"}"#)
+        XCTAssertEqual(TokenManager.summary(of: Data(#"{"code":"githubUnreachable"}"#.utf8)),
+                       #"{code="githubUnreachable"}"#)
+        XCTAssertEqual(TokenManager.summary(of: Data(#"{"code":"rateLimited","retryAfter":30}"#.utf8)),
+                       #"{code="rateLimited", retryAfter=30}"#)
+    }
+
+    /// A `code` that isn't one of the contract's could be an authorization
+    /// code, so it stays hidden, and so does the rest of the body.
+    func testSummaryHidesACodeThatIsNotAContractCode() {
+        XCTAssertEqual(TokenManager.summary(of: Data(#"{"code":"0123456789abcdef0123","message":"m"}"#.utf8)),
+                       "{code=<20ch>, message=<1ch>}")
+    }
+
+    /// A contract code beside any other key isn't the contract's error body:
+    /// it shows only what a body from GitHub would.
+    func testSummaryHidesAContractCodeBesideOtherKeys() {
+        XCTAssertEqual(
+            TokenManager.summary(of: Data(#"{"code":"internal","message":"m","access_token":"ghu_secretAccess"}"#.utf8)),
+            "{access_token=<16ch>, code=<8ch>, message=<1ch>}"
+        )
+        XCTAssertEqual(
+            TokenManager.summary(of: Data(#"{"code":"internal","error":"bad_verification_code"}"#.utf8)),
+            #"{code=<8ch>, error="bad_verification_code"}"#
+        )
+    }
+
+    /// A key sent twice shows only the copy that decoded as `ErrorBody`.
+    func testSummaryOfARepeatedCodeShowsOnlyAContractCode() {
+        let summary = TokenManager.summary(of: Data(#"{"code":"internal","code":"0123456789abcdef0123"}"#.utf8))
+        XCTAssertFalse(summary?.contains("0123456789abcdef0123") ?? true, summary ?? "nil")
+    }
+
+    /// A contract body whose fields have the wrong types doesn't decode as
+    /// `ErrorBody`, so its values stay hidden.
+    func testSummaryHidesAContractBodyOfTheWrongShape() {
+        XCTAssertEqual(TokenManager.summary(of: Data(#"{"code":"internal","message":["m"]}"#.utf8)),
+                       "{code=<8ch>, message=<hidden>}")
+        XCTAssertEqual(TokenManager.summary(of: Data(#"{"message":"m"}"#.utf8)),
+                       "{message=<1ch>}")
     }
 
     // MARK: - Request log

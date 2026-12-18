@@ -191,7 +191,8 @@ public actor TokenManager {
     /// failures (bad code, expired code, verifier mismatch) as HTTP 200 with
     /// a JSON body like `{"error": "...", "error_description": "..."}`, and
     /// the Worker proxies that verbatim — so we inspect the body before
-    /// attempting success decode.
+    /// attempting success decode. The Worker's own errors come with a non-2xx
+    /// status and the contract's error body.
     private func postDecoded(path: String, json: [String: String]) async throws -> TokenResponse {
         let url = workerBaseURL.appendingPathComponent(path)
         var req = URLRequest(url: url)
@@ -235,26 +236,43 @@ public actor TokenManager {
     // MARK: - Token-free logging
 
     /// The response keys whose values may appear in a log or an error: the
-    /// OAuth error fields, which GitHub sends and the Worker's OAuth routes
-    /// use for their own errors too. Every other value, a token above all,
-    /// shows only its length, so a key added later stays hidden until it is
-    /// listed here. `code` stays hidden: it names the authorization code.
+    /// OAuth error fields GitHub sends, which the Worker passes back as is.
+    /// Every other value, a token above all, shows only its length, so a key
+    /// added later stays hidden until it is listed here. `code` stays hidden:
+    /// in a body from GitHub it could be an authorization code.
     static let loggableResponseKeys: Set<String> = ["error", "error_description", "error_uri"]
+
+    /// The keys of the contract's error body (`ErrorBody`), which the
+    /// Worker's OAuth routes answer their own errors with: App Check, a bad
+    /// body, GitHub unreachable. A body shows them only when it is exactly
+    /// that (see `summary(of:)`).
+    static let contractErrorKeys: Set<String> = ["code", "message", "retryAfter"]
 
     /// The request keys whose values the debug log shows. The rest (the
     /// authorization code, the PKCE verifier, the refresh token) show only
     /// their length.
     static let loggableRequestKeys: Set<String> = ["redirect_uri"]
 
-    /// A response body as it may be logged or carried in an error: a JSON
-    /// object as `fields(_:showing:)` with `loggableResponseKeys`; anything
-    /// else shows only its size, since GitHub answers form-encoded
-    /// (`access_token=…&…`) when it doesn't honour `Accept`. Nil for an
-    /// empty body.
+    /// A response body as it may be logged or carried in an error: the
+    /// contract's error body in full; any other JSON object as
+    /// `fields(_:showing:)` with `loggableResponseKeys`; anything else shows
+    /// only its size, since GitHub answers form-encoded (`access_token=…&…`)
+    /// when it doesn't honour `Accept`. Nil for an empty body.
     static func summary(of data: Data) -> String? {
         guard !data.isEmpty else { return nil }
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             return "<\(data.count) bytes, not a JSON object>"
+        }
+        // The contract's error body has no other key, and decodes as
+        // `ErrorBody`, so its `code` is one of `ErrorCode`'s names and never
+        // an authorization code. Its values come from that decode, so a key
+        // sent twice can't show a copy the decode didn't check.
+        if object.keys.allSatisfy(contractErrorKeys.contains),
+           let error = try? ContractCoding.decoder().decode(ErrorBody.self, from: data) {
+            var decoded: [String: Any] = ["code": error.code.rawValue]
+            decoded["message"] = error.message
+            decoded["retryAfter"] = error.retryAfter
+            return fields(decoded, showing: contractErrorKeys)
         }
         return fields(object, showing: loggableResponseKeys)
     }
