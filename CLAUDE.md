@@ -571,3 +571,10 @@ a command through; give Isaac the command.
   `start` calls risks OOM on the hot unlock path. Don't add Sentry to
   extensions without a concrete debugging need and a plan for the memory
   cost.
+- **Sentry records no request URL** (#390): `sentryOptions()` in
+  `ios/Shipped/AppDelegate.swift` turns off network breadcrumbs, `http.client`
+  spans and failed-request events, because our paths carry push tokens, user
+  IDs and repo names. Sentry may record crashes, app hangs, the errors and
+  messages we capture, and traces without network spans; never request
+  headers, bodies or IP addresses. Keep URLs, tokens and repo names out of
+  what we pass to `SentrySDK.capture`.

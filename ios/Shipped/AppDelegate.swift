@@ -36,19 +36,31 @@ private func startSentry() {
     return
     #else
     guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
-    SentrySDK.start { options in
-        options.dsn = "https://f60b8f8292657cf63af9e236cbde7b42@o225140.ingest.us.sentry.io/4511252871118848"
-        // sendDefaultPii stays at its default (false): crash and error
-        // reports don't need IP addresses or request data. Environment
-        // defaults to "production".
-        #if DEBUG
-        options.environment = "development"
-        options.tracesSampleRate = 1.0
-        #else
-        options.tracesSampleRate = 0.1
-        #endif
-    }
+    SentrySDK.start(options: sentryOptions())
     #endif
+}
+
+/// Sentry's options, kept apart from `startSentry()` so tests can check
+/// them on a simulator.
+func sentryOptions() -> Options {
+    let options = Options()
+    options.dsn = "https://f60b8f8292657cf63af9e236cbde7b42@o225140.ingest.us.sentry.io/4511252871118848"
+    // sendDefaultPii stays at its default (false): crash and error
+    // reports don't need IP addresses or request data. Environment
+    // defaults to "production".
+    #if DEBUG
+    options.environment = "development"
+    options.tracesSampleRate = 1.0
+    #else
+    options.tracesSampleRate = 0.1
+    #endif
+    // No request URL reaches Sentry (#390): our paths carry push tokens,
+    // GitHub user IDs and repo names. Turned off rather than scrubbed, so a
+    // new path can't leak by missing a scrub rule.
+    options.enableNetworkBreadcrumbs = false
+    options.enableNetworkTracking = false
+    options.enableCaptureFailedRequests = false
+    return options
 }
 
 final class AppDelegate: NSObject, UIApplicationDelegate {
