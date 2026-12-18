@@ -18,7 +18,7 @@ import type { Context } from "hono";
 import { z } from "zod";
 
 import type { Env } from "./env";
-import { contractError } from "./errors";
+import { contractError, parseBody } from "./errors";
 
 const tokenEndpoint = "https://github.com/login/oauth/access_token";
 
@@ -39,53 +39,33 @@ type HonoCtx = Context<{ Bindings: Env }>;
 
 /** POST /oauth/exchange */
 export async function handleExchange(c: HonoCtx): Promise<Response> {
-  const parsed = await parseJsonBody(c, exchangeBodySchema);
-  if (parsed.kind === "error") return parsed.response;
+  const parsed = await parseBody(c, exchangeBodySchema);
+  if (!parsed.ok) return parsed.response;
 
   return forwardToGitHub(c, {
     client_id: c.env.GITHUB_CLIENT_ID,
     client_secret: c.env.GITHUB_CLIENT_SECRET,
     grant_type: "authorization_code",
-    code: parsed.value.code,
-    code_verifier: parsed.value.code_verifier,
-    redirect_uri: parsed.value.redirect_uri,
+    code: parsed.data.code,
+    code_verifier: parsed.data.code_verifier,
+    redirect_uri: parsed.data.redirect_uri,
   });
 }
 
 /** POST /oauth/refresh */
 export async function handleRefresh(c: HonoCtx): Promise<Response> {
-  const parsed = await parseJsonBody(c, refreshBodySchema);
-  if (parsed.kind === "error") return parsed.response;
+  const parsed = await parseBody(c, refreshBodySchema);
+  if (!parsed.ok) return parsed.response;
 
   return forwardToGitHub(c, {
     client_id: c.env.GITHUB_CLIENT_ID,
     client_secret: c.env.GITHUB_CLIENT_SECRET,
     grant_type: "refresh_token",
-    refresh_token: parsed.value.refresh_token,
+    refresh_token: parsed.data.refresh_token,
   });
 }
 
 // ---------------------------------------------------------------------------
-
-interface ParseOk<T> {
-  kind: "ok";
-  value: T;
-}
-interface ParseErr {
-  kind: "error";
-  response: Response;
-}
-
-async function parseJsonBody<T>(
-  c: HonoCtx,
-  schema: z.ZodType<T>,
-): Promise<ParseOk<T> | ParseErr> {
-  const raw: unknown = await c.req.json().catch(() => undefined);
-  const parsed = schema.safeParse(raw);
-  return parsed.success
-    ? { kind: "ok", value: parsed.data }
-    : { kind: "error", response: contractError(c, "invalidRequest", "body") };
-}
 
 async function forwardToGitHub(
   c: HonoCtx,

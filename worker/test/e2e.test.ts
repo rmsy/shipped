@@ -11,6 +11,7 @@ import {
 } from "../src/contract";
 import { emailHash } from "../src/email-hash";
 import type { Env } from "../src/env";
+import { unixNow } from "../src/errors";
 import { LOG_DAYS, PENDING_SQUASH, readLog } from "../src/log";
 import {
   appCheckJwksHandler,
@@ -79,7 +80,7 @@ async function seedAccount(
   login: string,
   opts: { installations?: number[]; emails?: string[] } = {},
 ): Promise<void> {
-  const now = Math.floor(Date.now() / 1000);
+  const now = unixNow();
   await env.DB.prepare(
     `INSERT INTO accounts (id, login, state, created_at, updated_at)
      VALUES (?1, ?2, 'active', ?3, ?3)`,
@@ -228,7 +229,7 @@ function withoutMessage(record: PushPayload["commits"][number] | undefined) {
 async function logFor(accounts: number[]) {
   return readLog(env.DB, {
     accountIds: accounts,
-    now: Math.floor(Date.now() / 1000) + 1,
+    now: unixNow() + 1,
   });
 }
 
@@ -321,7 +322,7 @@ describe("POST /github/webhook: who a commit counts for", () => {
     await seedAccount(OCTO, "octo-shipper");
     const phone = await seedDevice(1, [OCTO]);
     const sent = mockApns();
-    const before = Math.floor(Date.now() / 1000);
+    const before = unixNow();
 
     const res = await deliver(
       "push",
@@ -880,7 +881,7 @@ describe("POST /github/webhook: the merge queue", () => {
 describe("the daily job", () => {
   it("prunes rows outside the 7-day window and keeps the rest", async () => {
     await seedAccount(OCTO, "octo-shipper");
-    const now = Math.floor(Date.now() / 1000);
+    const now = unixNow();
     const old = now - LOG_DAYS * 86400 - 60;
     const row = (
       id: string,

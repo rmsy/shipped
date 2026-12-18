@@ -25,6 +25,7 @@ import type { Env } from "../src/env";
 import { hashLinkKey, insertKeyStatement, newLinkKey } from "../src/link-keys";
 import {
   appCheckJwksHandler,
+  envWithFakeLimiters,
   installP8IntoEnv,
   makeTestP8,
   mockFetch,
@@ -67,7 +68,6 @@ interface FakeGitHub {
 
 let handle: FetchMockHandle | null = null;
 let github: FakeGitHub = { installations: [PERSONAL] };
-const allow: RateLimit = { limit: () => Promise.resolve({ success: true }) };
 let workerEnv: Env = env;
 
 beforeEach(async () => {
@@ -75,7 +75,7 @@ beforeEach(async () => {
   _resetApnsJwtCache();
   _resetJwksCacheForTests();
   installP8IntoEnv(await makeTestP8());
-  workerEnv = { ...env, REGISTER_RATE_LIMIT: allow };
+  workerEnv = envWithFakeLimiters().env;
   github = { installations: [PERSONAL] };
   handle = mockFetch(
     appCheckJwksHandler((req) => {

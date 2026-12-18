@@ -12,6 +12,7 @@ import {
   type PushTarget,
 } from "../src/apns";
 import type { PushEnvironment, PushPayload } from "../src/contract";
+import { unixNow } from "../src/errors";
 import {
   installP8IntoEnv,
   makeTestP8,
@@ -75,9 +76,9 @@ describe("getApnsJwt", () => {
   });
 
   it("produces a JWT whose header+claims match spec", async () => {
-    const before = Math.floor(Date.now() / 1000);
+    const before = unixNow();
     const token = await getApnsJwt(env);
-    const after = Math.floor(Date.now() / 1000);
+    const after = unixNow();
     const { header, claims, sigBytes } = decodeJwt(token);
     expect(header.alg).toBe("ES256");
     expect(header.kid).toBe(env.APNS_KEY_ID);
