@@ -9,10 +9,12 @@ import SharedKit
 /// (`AccountRefresh`). It registers when the push token, the keys or the
 /// push environment change, and when the app opens or comes back, at most
 /// once a day; a failure is tried again with backoff and shows in
-/// `status`.
+/// `status`. With each check it also finishes on the Worker the removals
+/// that arrived through iCloud for accounts it holds keys for
+/// (`AccountRemoval.finish`).
 ///
-/// What it last sent and when it refreshed are kept on this device, in the
-/// app's own defaults.
+/// What it last sent, when it refreshed and the removals it has seen are
+/// kept on this device, in the app's own defaults.
 @MainActor
 @Observable
 final class PushRegistration {
@@ -36,11 +38,13 @@ final class PushRegistration {
     @ObservationIgnored private var running = false
     @ObservationIgnored private var queued: DeviceRegistration.Trigger?
     @ObservationIgnored private var refreshing = false
+    @ObservationIgnored private var finishing = false
     @ObservationIgnored private var wake: Task<Void, Never>?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
     private static let stateKey = "pushRegistration.state"
     private static let refreshKey = "accountRefresh.state"
+    private static let removalKey = "accountRemoval.state"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -58,7 +62,8 @@ final class PushRegistration {
             Task { @MainActor in await PushRegistration.shared.check(.appOpen) }
         })
         // Linked accounts arriving through iCloud may bring keys with them,
-        // and a push or the log may report a renamed account.
+        // a removal may need finishing on the Worker, and a push or the log
+        // may report a renamed account.
         observers.append(NotificationCenter.default.addObserver(
             forName: SharedStore.didChange, object: nil, queue: .main
         ) { notification in
@@ -93,6 +98,7 @@ final class PushRegistration {
 
     private func check(_ trigger: DeviceRegistration.Trigger) async {
         await register(trigger)
+        await finishRemovals()
         await refreshAccounts()
     }
 
@@ -146,6 +152,24 @@ final class PushRegistration {
         var state = load(RefreshState.self, Self.refreshKey) ?? RefreshState()
         await AccountRefresh(client: client, store: store).run(state: &state, now: Date())
         save(state, Self.refreshKey)
+    }
+
+    /// Finishes on the Worker the removals made on a device with no key for
+    /// the account; one that fails is tried again at the next check.
+    private func finishRemovals() async {
+        guard let client, !finishing, let store = try? SharedStore.open() else { return }
+        finishing = true
+        defer { finishing = false }
+        let removal = AccountRemoval(client: client, store: store)
+        let loaded = load(RemovalState.self, Self.removalKey) ?? RemovalState()
+        var state = loaded
+        // Kept before the Worker is called, so a pass cut short still knows
+        // which keys came later.
+        removal.see(&state, now: Date())
+        if state != loaded { save(state, Self.removalKey) }
+        let seen = state
+        await removal.finish(state: &state, now: Date())
+        if state != seen { save(state, Self.removalKey) }
     }
 
     private func load<Value: Decodable>(_ type: Value.Type, _ key: String) -> Value? {

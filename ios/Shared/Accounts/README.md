@@ -59,6 +59,32 @@ changes and the user can try again, and the same when the keychain can't be read
 (`keychainUnavailable`): deleting a key it couldn't read would lose the only way to
 remove the account from the Worker.
 
+**How a removal reaches the Worker.** A device with the account's key removes it
+there at once. A device without one (iCloud Keychain off, or the key not arrived
+yet) can only mark the account removed in the synced settings, so the first device
+that holds the key finishes it (`AccountRemoval.finish`, #389): `PushRegistration`
+runs it with every check (app open, coming back, a settings change, such as the
+removal arriving through iCloud). It calls `DELETE /accounts/:id` with the key, then
+deletes the key and this device's token. `badLinkKey` or `notFound` means another
+device finished it first; any other failure leaves the key and is tried at the next
+check. Only while this device's settings still mark the account removed: an account
+linked again here, or whose linking again has synced here, is never deleted, and the
+key and token of linking it again during the call stay on this device.
+
+A device finishes a removal at once with the key it held when it first saw the
+removal. A key that came later, or replaced that one, may be the key of linking
+the account again on another device, ahead of the settings that say so, so it
+waits a day (`laterKeyWait`) before finishing the removal. What each device has
+seen is kept in the app's own defaults (`RemovalState`), with a hash of the key,
+never the key, and saved before the Worker is called. A removal whose time moved
+(two devices' removals merging) stays the same removal.
+
+Not covered: a device whose settings haven't caught up with the account being
+linked again elsewhere, and that still holds a key the Worker accepts (the old key,
+when its first try failed, or linking again kept it), deletes the account linked
+again. Its devices are then offered to reauthorize it. Only the Worker can tell
+(#419).
+
 At launch, `PushRegistration` also deletes 0.1's single GitHub token pair, which
 nothing reads now.
 
