@@ -255,9 +255,10 @@ A removal applies only while the row still holds the token that was pushed to.
 
 ## What the Worker keeps
 
-The schema is `migrations/0002_v1.sql`. Times are Unix seconds. Nothing here is
-a GitHub token, a link key, an email address, a commit message, a filter or a
-goal.
+The schema is `migrations/0002_v1.sql`, plus an index in
+`migrations/0003_commit_log_commit_id.sql`. Times are Unix seconds. Nothing
+here is a GitHub token, a link key, an email address, a commit message, a
+filter or a goal.
 
 | Table                   | What it holds                                                                                                                                                                                |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -270,6 +271,10 @@ goal.
 | `commit_log`            | 7 days of counted commits, one row per commit and account: repo, branches, both arrival times, weight, squash, co-author or not. Also a merged pull request's pending squash, until its push |
 
 The 0.1 `devices` rows are dropped by the migration, not kept.
+
+`commit_log` is indexed by commit ID as well as by its key (account and commit
+ID), so the webhook finds a commit's rows for every account without reading the
+whole log (#309).
 
 ## The GitHub App
 
