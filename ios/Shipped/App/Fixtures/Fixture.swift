@@ -60,6 +60,9 @@ enum Fixture: String, CaseIterable, Sendable {
     case secondDevice
     /// The only account needs reconnecting.
     case reconnectGitHub
+    /// Two linked accounts, as in `twoAccounts`; the second needs
+    /// reconnecting.
+    case accountToReconnect
     /// The only account was removed.
     case gitHubNotConnected
     /// Screen Time access turned off after setup.
@@ -257,6 +260,11 @@ private struct FixtureBuilder {
         case .reconnectGitHub:
             var snapshot = setUp(today: 3, history: history(missed: [14]))
             snapshot.settings.accounts[0].state = .needsReconnect
+            return snapshot
+
+        case .accountToReconnect:
+            var snapshot = snapshot(for: .twoAccounts)
+            snapshot.settings.accounts[1].state = .needsReconnect
             return snapshot
 
         case .gitHubNotConnected:

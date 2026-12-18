@@ -106,7 +106,15 @@ enum SceneRegistry {
         SceneEntry("notificationsOff", ticket: 120, fixtures: [.threeOfFive]) {
             NotificationSettingsScreen().environment(\.notificationSystem, FakeNotificationSystem.starting(.denied))
         },
-        SceneEntry("accounts", ticket: 104, fixtures: [.twoAccounts, .reconnectGitHub]) { AccountsScreen() },
+        SceneEntry("accounts", ticket: 104, fixtures: [.twoAccounts, .accountToReconnect, .reconnectGitHub]) {
+            AccountsScreen()
+        },
+        SceneEntry("accountsReauthorize", ticket: 104, fixtures: [.twoAccounts]) { AccountsScene(.reauthorize) },
+        SceneEntry("accountsConnectFails", ticket: 104, fixtures: [.twoAccounts]) { AccountsScene(.connectFails) },
+        SceneEntry("accountsRemoveFails", ticket: 104, fixtures: [.twoAccounts]) { AccountsScene(.removeFails) },
+        SceneEntry("accountAdded", ticket: 104, fixtures: [.twoAccounts], inNavigationStack: false) {
+            AccountAddedScreen(login: "mona-oss", linked: 3) {}
+        },
         SceneEntry("emergencyPass", ticket: 101, fixtures: [.threeOfFive, .passRunning, .passUsed]) {
             EmergencyPassScreen()
         },

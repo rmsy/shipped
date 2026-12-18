@@ -47,8 +47,8 @@ Its outcomes: `connected`, `alreadyLinked` (linked and working here, and the
 Worker made no key: only this device's token is kept), `cancelled`,
 `appNotInstalled`, and `failed` with a reason the screen can
 show (`offline`, `gitHubRefused`, `signInFailed`, `otherAccount`, `tryLater`,
-`server`, `notSaved`, `notLinked`). The screens are #110 (onboarding) and #104
-(Settings).
+`server`, `notSaved`, `notLinked`). The screens are #110 (onboarding) and
+[GitHub accounts](../../Shipped/Features/Accounts/README.md) in Settings (#104).
 
 **Reauthorize** (`reauthorize(_:)`) runs only the sign-in, for an account already
 linked, and is never part of setup. With a working key here it calls the Worker's
