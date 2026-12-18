@@ -168,19 +168,21 @@ struct GitHubConnect {
         let anyLinked = (try? store().read(.settings)).map { !LinkedAccounts.linked($0).isEmpty } ?? false
         do {
             let signedIn = try await signIn(login: nil, selectAccount: anyLinked)
-            // Every key held here goes with it, so connecting an account
-            // that already works here makes no key nobody holds (#317).
-            // None if the keychain can't be read: the Worker then makes one.
-            let held = (try? keys.allKeys()) ?? [:]
+            // The key this device holds for the account signed in goes with
+            // it, so connecting an account that already works here makes no
+            // key nobody holds (#317). None if GitHub or the keychain can't
+            // say: the Worker then makes a new key, as it always did.
+            let account = try? await signedInUser(signedIn.accessToken)
+            let held = account.flatMap { try? keys.key(for: $0) }
             let response = try await connectAccount(ConnectRequest(githubToken: signedIn.accessToken),
-                                                    held.sorted { $0.key < $1.key }.map(\.value))
+                                                    held.map { [$0] } ?? [])
             // A new key: this device had none for the account that worked.
             if let key = response.linkKey {
                 return try await save(response.account, key: key, tokens: signedIn)
             }
-            // The Worker found the account's own key among this device's,
-            // so it made none: the key here stays.
-            guard held[response.account.id] != nil else { throw Failure.notSaved }
+            // The Worker found the account's own key in the one sent, so it
+            // made none: the key here stays.
+            guard held != nil, account == response.account.id else { throw Failure.notSaved }
             if let entry = (try? store().read(.settings)).flatMap({ LinkedAccounts.entry(response.account.id, in: $0) }),
                entry.state == .active {
                 // Linked and working here: only this device's token is new.

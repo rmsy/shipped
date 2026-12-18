@@ -29,10 +29,11 @@ sheet:
 2. Runs Shipped's own sign-in with PKCE and a random state, and exchanges the code
    for tokens through the Worker's `/oauth/exchange`. Adding a second account asks
    GitHub for its account picker.
-3. `POST /accounts/connect` with the token and every link key this device holds
-   (at most 10, by account ID): the Worker checks the token with
-   GitHub and answers with the account, and a new link key unless one of the keys
-   sent is already that account's (#317).
+3. Asks GitHub which account signed in, then `POST /accounts/connect` with the
+   token and this device's link key for that account, if it holds one: the Worker
+   checks the token with GitHub and answers with the account, and a new link key
+   unless the key sent is already that account's (#317). If GitHub can't say, no
+   key is sent and the Worker makes a new one.
 4. Keeps a new key in iCloud Keychain (or the key it has, when the answer has
    none), the token on this device, and the account in the synced settings
    (`LinkedAccounts.connected`), then registers again.
