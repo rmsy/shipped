@@ -224,16 +224,13 @@ async function installationsOf(id: number): Promise<number[]> {
 function told(token: string, ids: number[]): Sent {
   return {
     token,
-    payload: {
-      v: 1,
-      commits: [],
-      more: false,
-      accounts: ids.map((id) => ({
+    payload: accountsPayload(
+      ids.map((id) => ({
         id,
         login: LOGINS[id] ?? "",
         state: "needsReconnect",
       })),
-    },
+    ),
   };
 }
 

@@ -1,69 +1,72 @@
 /**
  * Lost access (#92): what the webhook does when GitHub says an account can
- * no longer read what Shipped sends it.
+ * no longer read what Shipped sends it. The deliveries and what each one
+ * changes are in worker/README.md, "Lost access".
  *
- * | Delivery                                     | What changes                                                     |
- * | -------------------------------------------- | ---------------------------------------------------------------- |
- * | `github_app_authorization` `revoked`         | The account is marked `needsReconnect`                           |
- * | `installation` `deleted` or `suspend`        | Every account loses the installation                             |
- * | `organization` `member_removed`              | The member loses the org's installation                          |
- * | `member` `removed`                           | The collaborator loses the repo owner's installation             |
- * | `installation_repositories`, anything else   | Nothing: GitHub stops sending pushes from repos it took away     |
- *
- * An account that loses its last installation is marked `needsReconnect`
- * too. Each account whose state changed is sent, in the contract's push
- * payload (`accounts`), to the devices linked to it. Losing an installation
- * is enough to stop its commits reaching the account: counting only looks
- * at accounts whose installations include the push's (`directoryFor` in
- * github.ts), co-authors included.
- *
- * Connecting or refreshing the account (accounts.ts) clears the mark and
- * puts back the installations GitHub still lists for it.
+ * An account loses the installation it lost access to; one revoked, or left
+ * with no installation, is marked `needsReconnect`, and its devices are sent
+ * its new state in the contract's push payload (`accounts`). Losing an
+ * installation is enough to stop its commits reaching the account: counting
+ * only looks at accounts whose installations include the push's
+ * (`directoryFor` in github.ts), co-authors included. Connecting or
+ * refreshing the account (accounts.ts) clears the mark and puts back the
+ * installations GitHub still lists for it.
  */
 
 import { z } from "zod";
 
 import { buildSilentPushPayload, pushToDevice } from "./apns";
-import {
-  PUSH_PAYLOAD_VERSION,
-  githubUserId,
-  type Account,
-  type PushPayload,
-} from "./contract";
-import { devicesForAccounts } from "./devices";
+import { githubUserId, type Account, type PushPayload } from "./contract";
+import type { LinkedDevice } from "./devices";
 import type { Env } from "./env";
-
-/** The `X-GitHub-Event`s this module reads. */
-export const ACCESS_EVENTS: ReadonlySet<string> = new Set([
-  "github_app_authorization",
-  "installation",
-  "installation_repositories",
-  "member",
-  "organization",
-]);
+import { buildPushPayload } from "./payload";
 
 // ---------------------------------------------------------------------------
 // Bodies
 // ---------------------------------------------------------------------------
 
-const action = z.object({ action: z.string() });
+/** What a delivery takes away: a sign-in, or an installation. */
+type Loss =
+  | { readonly revoked: number }
+  | { readonly installation: number; readonly account: number | null };
+
 const installation = z.object({ id: z.number().int().positive() });
 const user = z.object({ id: githubUserId });
 
-/** `github_app_authorization` `revoked`: only the user, as `sender`. */
-const revokedSchema = z.object({ sender: user });
+/** An installation lost by one user, who GitHub's schema lets be null. */
+const lostBy = (who: { id: number } | null, id: number): Loss | null =>
+  who === null ? null : { installation: id, account: who.id };
 
-/** `installation` `deleted` or `suspend`. */
-const installationSchema = z.object({ installation });
+/** `installation` `deleted` or `suspend`: every account loses it. */
+const uninstalled = z
+  .object({ installation })
+  .transform((b) => ({ installation: b.installation.id, account: null }));
 
-/** `organization` `member_removed`: GitHub's schema lets `user` be null. */
-const memberRemovedSchema = z.object({
-  installation,
-  membership: z.object({ user: user.nullable() }),
-});
+/**
+ * The deliveries that take access away, by `event.action`, each read into
+ * what it takes away (null: nothing). Unknown keys are ignored.
+ */
+const LOSSES: Readonly<Record<string, z.ZodType<Loss | null>>> = {
+  // Carries only the user, as `sender`.
+  "github_app_authorization.revoked": z
+    .object({ sender: user })
+    .transform((b) => ({ revoked: b.sender.id })),
+  "installation.deleted": uninstalled,
+  "installation.suspend": uninstalled,
+  "organization.member_removed": z
+    .object({ installation, membership: z.object({ user: user.nullable() }) })
+    .transform((b) => lostBy(b.membership.user, b.installation.id)),
+  "member.removed": z
+    .object({ installation, member: user.nullable() })
+    .transform((b) => lostBy(b.member, b.installation.id)),
+};
 
-/** `member` `removed`: the collaborator, who can also be null. */
-const memberSchema = z.object({ installation, member: user.nullable() });
+/** The `X-GitHub-Event`s this module reads. */
+export const ACCESS_EVENTS: ReadonlySet<string> = new Set(
+  Object.keys(LOSSES).map((key) => key.slice(0, key.indexOf("."))),
+);
+
+const actionSchema = z.object({ action: z.string() });
 
 /** What one delivery changed: the accounts to tell their devices about. */
 export type AccessResult =
@@ -73,7 +76,7 @@ export type AccessResult =
 /**
  * Applies one access delivery to the database and answers the accounts
  * whose state changed. `ok: false` is a body that doesn't match its event
- * and action.
+ * and action; an action that takes nothing away changes nothing.
  */
 export async function handleAccess(
   db: D1Database,
@@ -81,79 +84,28 @@ export async function handleAccess(
   body: unknown,
   now: number,
 ): Promise<AccessResult> {
-  const head = action.safeParse(body);
+  const head = actionSchema.safeParse(body);
   if (!head.success) return { ok: false };
-  const read = <T>(schema: z.ZodType<T>) => schema.safeParse(body);
-
-  switch (`${event}.${head.data.action}`) {
-    case "github_app_authorization.revoked": {
-      const parsed = read(revokedSchema);
-      if (!parsed.success) return { ok: false };
-      return {
-        ok: true,
-        changed: await markRevoked(db, parsed.data.sender.id, now),
-      };
-    }
-    case "installation.deleted":
-    case "installation.suspend": {
-      const parsed = read(installationSchema);
-      if (!parsed.success) return { ok: false };
-      return {
-        ok: true,
-        changed: await dropInstallation(
+  const schema = LOSSES[`${event}.${head.data.action}`];
+  if (schema === undefined) return { ok: true, changed: [] };
+  const loss = schema.safeParse(body);
+  if (!loss.success) return { ok: false };
+  if (loss.data === null) return { ok: true, changed: [] };
+  const changed =
+    "revoked" in loss.data
+      ? await markRevoked(db, loss.data.revoked, now)
+      : await dropInstallation(
           db,
-          parsed.data.installation.id,
-          null,
+          loss.data.installation,
+          loss.data.account,
           now,
-        ),
-      };
-    }
-    case "organization.member_removed": {
-      const parsed = read(memberRemovedSchema);
-      if (!parsed.success) return { ok: false };
-      const who = parsed.data.membership.user;
-      if (who === null) return { ok: true, changed: [] };
-      return {
-        ok: true,
-        changed: await dropInstallation(
-          db,
-          parsed.data.installation.id,
-          who.id,
-          now,
-        ),
-      };
-    }
-    case "member.removed": {
-      const parsed = read(memberSchema);
-      if (!parsed.success) return { ok: false };
-      const who = parsed.data.member;
-      if (who === null) return { ok: true, changed: [] };
-      return {
-        ok: true,
-        changed: await dropInstallation(
-          db,
-          parsed.data.installation.id,
-          who.id,
-          now,
-        ),
-      };
-    }
-    default:
-      // `installation_repositories` `removed` among them: GitHub stops
-      // sending pushes from those repos, so nothing here needs to change.
-      return { ok: true, changed: [] };
-  }
+        );
+  return { ok: true, changed };
 }
 
 // ---------------------------------------------------------------------------
 // Storage
 // ---------------------------------------------------------------------------
-
-interface AccountRow {
-  id: number;
-  login: string;
-  state: "active" | "needsReconnect";
-}
 
 /** Marks an active account `needsReconnect`, answering it if it changed. */
 async function markRevoked(
@@ -168,7 +120,7 @@ async function markRevoked(
        RETURNING id, login, state`,
     )
     .bind(accountId, now)
-    .all<AccountRow>();
+    .all<Account>();
   return results;
 }
 
@@ -183,17 +135,16 @@ async function dropInstallation(
   accountId: number | null,
   now: number,
 ): Promise<Account[]> {
-  // ?3 IS NULL: every account with the installation.
-  const losing = `SELECT account_id FROM account_installations
-                   WHERE installation_id = ?1
-                     AND (?3 IS NULL OR account_id = ?3)`;
-  const [marked] = await db.batch<AccountRow>([
+  const [marked] = await db.batch<Account>([
     // Marked before the rows go, while they still say who had it.
     db
       .prepare(
         `UPDATE accounts SET state = 'needsReconnect', updated_at = ?2
           WHERE state = 'active'
-            AND id IN (${losing})
+            AND id IN (
+              SELECT account_id FROM account_installations
+               WHERE installation_id = ?1
+                 AND (?3 IS NULL OR account_id = ?3))
             AND NOT EXISTS (
               SELECT 1 FROM account_installations o
                WHERE o.account_id = accounts.id AND o.installation_id <> ?1)
@@ -214,40 +165,30 @@ async function dropInstallation(
 // Telling devices
 // ---------------------------------------------------------------------------
 
-/** The most account IDs one `devicesForAccounts` query binds (D1's limit). */
-const ACCOUNTS_PER_QUERY = 100;
-
 /**
- * One silent push to each device linked to a changed account, carrying the
- * changed accounts it hears and no commits. A device linked to accounts in
- * two groups of a hundred gets one push per group. Failures are left to the
- * device's next registration, whose answer carries the same state.
+ * One silent push to each of `devices` (those linked to a changed account),
+ * carrying the changed accounts it hears and no commits. Failures are left
+ * to the device's next registration, whose answer carries the same state.
  */
 export async function tellDevices(
   env: Env,
   deliveryId: string,
   changed: readonly Account[],
+  devices: readonly LinkedDevice[],
 ): Promise<void> {
-  const sends: Promise<unknown>[] = [];
-  for (let i = 0; i < changed.length; i += ACCOUNTS_PER_QUERY) {
-    const group = changed.slice(i, i + ACCOUNTS_PER_QUERY);
-    const devices = await devicesForAccounts(
-      env.DB,
-      group.map((a) => a.id),
-    );
-    for (const device of devices) {
+  const outcomes = await Promise.allSettled(
+    devices.map((device) => {
       const hears = new Set(device.accountIds);
-      const payload = accountsPayload(group.filter((a) => hears.has(a.id)));
-      sends.push(pushToDevice(env, device, buildSilentPushPayload(payload)));
-    }
-  }
-  const outcomes = await Promise.allSettled(sends);
+      const payload = accountsPayload(changed.filter((a) => hears.has(a.id)));
+      return pushToDevice(env, device, buildSilentPushPayload(payload));
+    }),
+  );
   for (const o of outcomes) {
     if (o.status === "rejected") console.error("access: push failed", o.reason);
   }
   console.log(
     `webhook ${deliveryId}: ${changed.length} accounts changed, ` +
-      `told ${sends.length} devices`,
+      `told ${devices.length} devices`,
   );
 }
 
@@ -257,10 +198,5 @@ export async function tellDevices(
  * contract's 3,584 bytes with room to spare.
  */
 export function accountsPayload(accounts: readonly Account[]): PushPayload {
-  return {
-    v: PUSH_PAYLOAD_VERSION,
-    commits: [],
-    more: false,
-    accounts: [...accounts],
-  };
+  return { ...buildPushPayload([]), accounts: [...accounts] };
 }
