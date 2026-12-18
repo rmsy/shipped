@@ -191,11 +191,10 @@ struct AccountsScreen: View {
         Task {
             let result: AccountsResult
             switch action {
-            case .add:
-                result = .after(await accounts.connect(), for: action)
-            case .reconnect:
-                // GitHub stopped answering for it: the whole connect step,
-                // which can reinstall the App.
+            case .add, .reconnect:
+                // Reconnecting runs the whole connect step too: GitHub
+                // stopped answering for the account, and the step can
+                // install the App again.
                 result = .after(await accounts.connect(), for: action)
             case .reauthorize(let account, _):
                 result = .after(await accounts.reauthorize(account), for: action)
