@@ -44,6 +44,8 @@ actor CloudSync {
     private var status: CloudSyncStatus = .starting
     private var started = false
     private var refetched = false
+    /// Whether iCloud has answered once this launch (`noteAnswered`).
+    private var answered = false
     private var observers: [NSObjectProtocol] = []
 
     init(stateFile: CloudSyncStateFile = .standard) {
@@ -175,14 +177,44 @@ actor CloudSync {
                                                            stateSerialization: state.engineState,
                                                            delegate: self)
             let engine = CKSyncEngine(configuration)
-            if state.engineState == nil {
+            let firstSync = state.engineState == nil
+            if firstSync {
                 engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: Self.zoneID))])
             }
             self.engine = engine
             saveState()
+            // A device that synced with this account before has its data
+            // already; only a first sync has anything to wait for.
+            if firstSync {
+                Task { await firstFetch(engine) }
+            } else {
+                noteAnswered()
+            }
         }
         if status != .full { setStatus(.on) }
         queue(try? replica.allRecords())
+    }
+
+    /// On a first sync, asks the engine to fetch what iCloud holds now,
+    /// rather than when it gets to it, so a new device waiting before
+    /// onboarding (#106) hears back soon. The fetch's end
+    /// (`.didFetchChanges`, after its records are merged) is the answer;
+    /// one that fails leaves the wait to its limit, while the engine
+    /// tries again by itself.
+    private func firstFetch(_ engine: CKSyncEngine) async {
+        do {
+            try await engine.fetchChanges()
+        } catch {
+            log.error("first fetch: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// iCloud has answered for the first time this launch: with what it
+    /// holds, or with a reason this device works alone.
+    private func noteAnswered() {
+        guard !answered else { return }
+        answered = true
+        Task { @MainActor in CloudSyncStatusModel.shared.hasAnswered = true }
     }
 
     /// Stops the engine. What it knows stays saved, so the same account
@@ -236,6 +268,13 @@ actor CloudSync {
     // MARK: Status
 
     private func setStatus(_ status: CloudSyncStatus) {
+        switch status {
+        case .signedOut, .restricted, .unavailable, .differentAccount, .deletedInICloud:
+            // An answer too: nothing is coming from iCloud for now.
+            noteAnswered()
+        case .starting, .on, .full:
+            break
+        }
         guard status != self.status else { return }
         self.status = status
         Task { @MainActor in CloudSyncStatusModel.shared.status = status }
@@ -278,7 +317,10 @@ extension CloudSync: CKSyncEngineDelegate {
             if sent.failedZoneSaves.contains(where: { $0.error.code == .quotaExceeded }) { setStatus(.full) }
         case .sentRecordZoneChanges(let sent):
             self.sent(sent, engine: syncEngine)
-        case .willFetchChanges, .willFetchRecordZoneChanges, .didFetchRecordZoneChanges, .didFetchChanges,
+        case .didFetchChanges:
+            // What iCloud held is merged: iCloud has answered.
+            noteAnswered()
+        case .willFetchChanges, .willFetchRecordZoneChanges, .didFetchRecordZoneChanges,
              .willSendChanges, .didSendChanges:
             break
         @unknown default:
@@ -587,6 +629,10 @@ final class CloudSyncStatusModel {
     static let shared = CloudSyncStatusModel()
 
     fileprivate(set) var status: CloudSyncStatus = .starting
+    /// Whether iCloud has answered once this launch: its data fetched and
+    /// merged into the store, or a status that says this device works
+    /// alone. Never set where sync doesn't run (`CloudSync.mayRunHere`).
+    fileprivate(set) var hasAnswered = false
 }
 
 // MARK: - Entitlement

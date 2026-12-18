@@ -10,7 +10,10 @@ lines in `SceneRegistry.swift`.
   not finished on this device shows onboarding, unless iCloud brought an
   account another device connected, which shows the second-device flow;
   otherwise the three tabs. A flow stays until it calls
-  `AppModel.finishSetup()`. While a problem applies (`Problem.current`:
+  `AppModel.finishSetup()`. Before onboarding starts on a device, it first
+  waits up to a few seconds for iCloud's first answer (`ICloudWait`, #106),
+  so a returning user whose data is still on its way isn't taken for a new
+  one. While a problem applies (`Problem.current`:
   Screen Time off, no GitHub account, every account to reconnect), its
   screen shows in place of the tabs.
 - **The model.** `AppModel` reads everything screens need from the store and

@@ -29,7 +29,8 @@ struct RootView: View {
     @ViewBuilder private var content: some View {
         switch model.screen {
         case .onboarding:
-            OnboardingFlow().testMarker("root.onboarding")
+            // A new device first waits a little for iCloud (#106).
+            ICloudWait { OnboardingFlow().testMarker("root.onboarding") }
         case .secondDevice:
             SecondDeviceFlow().testMarker("root.secondDevice")
         case .tabs:
