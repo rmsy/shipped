@@ -6,6 +6,7 @@ import {
   PUSH_PAYLOAD_MAX_BYTES,
   pushPayloadSchema,
   utf8Length,
+  type Account,
   type Commit,
 } from "../src/contract";
 import { buildSilentPushPayload } from "../src/apns";
@@ -126,5 +127,107 @@ describe("buildPushPayload", () => {
   it("says to catch up when not even one commit fits", () => {
     const payload = buildPushPayload([commit(1, { branch: "b".repeat(4000) })]);
     expect(payload).toEqual({ v: 1, commits: [], more: true });
+  });
+
+  it("leaves accounts out unless given, and sends them even empty", () => {
+    expect(buildPushPayload([commit(1)])).not.toHaveProperty("accounts");
+    expect(buildPushPayload([], undefined, [])).toEqual({
+      v: 1,
+      commits: [],
+      more: false,
+      accounts: [],
+    });
+  });
+});
+
+describe("buildPushPayload with accounts", () => {
+  /** An account whose JSON is the same length for every `i` below 100. */
+  function account(i: number): Account {
+    return {
+      id: 2_000_000_000 + i,
+      login: `login-${String(i).padStart(2, "0")}`.padEnd(39, "x"),
+      state: "needsReconnect",
+    };
+  }
+  const accounts = Array.from({ length: 10 }, (_, i) => account(i));
+
+  /** A notice whose one email pads the payload to `bytes` with `accounts`. */
+  function noticeFor(bytes: number) {
+    const base = {
+      v: 1,
+      commits: [],
+      more: false,
+      uncounted: { account: 5550001, count: 1, emails: [""] },
+      accounts,
+    };
+    const pad = bytes - utf8Length(JSON.stringify(base));
+    return { account: 5550001, count: 1, emails: ["e".repeat(pad)] };
+  }
+
+  it("sends every account when the whole payload is exactly at the limit", () => {
+    const uncounted = noticeFor(PUSH_PAYLOAD_MAX_BYTES);
+    const payload = buildPushPayload([], uncounted, accounts);
+    expect(payload).toEqual({
+      v: 1,
+      commits: [],
+      more: false,
+      uncounted,
+      accounts,
+    });
+    expect(utf8Length(JSON.stringify(payload))).toBe(PUSH_PAYLOAD_MAX_BYTES);
+    expect(pushPayloadSchema.safeParse(payload).success).toBe(true);
+  });
+
+  it("leaves out the last account a byte over the limit and says to catch up", () => {
+    const uncounted = noticeFor(PUSH_PAYLOAD_MAX_BYTES + 1);
+    const payload = buildPushPayload([], uncounted, accounts);
+    expect(payload.accounts).toEqual(accounts.slice(0, -1));
+    expect(payload.more).toBe(true);
+    expect(utf8Length(JSON.stringify(payload))).toBeLessThanOrEqual(
+      PUSH_PAYLOAD_MAX_BYTES,
+    );
+    expect(pushPayloadSchema.safeParse(payload).success).toBe(true);
+  });
+
+  it("fits commits around the accounts, measuring them together", () => {
+    const commits = Array.from({ length: PUSH_MAX_COMMITS }, (_, i) =>
+      commit(i + 1, { message: "m".repeat(100) }),
+    );
+    const without = buildPushPayload(commits);
+    const withAccounts = buildPushPayload(commits, undefined, accounts);
+    expect(withAccounts.accounts).toEqual(accounts);
+    expect(withAccounts.commits.length).toBeGreaterThan(0);
+    expect(withAccounts.commits.length).toBeLessThan(without.commits.length);
+    expect(withAccounts.commits).toEqual(
+      commits.slice(0, withAccounts.commits.length),
+    );
+    expect(withAccounts.more).toBe(true);
+    expect(utf8Length(JSON.stringify(withAccounts))).toBeLessThanOrEqual(
+      PUSH_PAYLOAD_MAX_BYTES,
+    );
+    // One more commit would not have fitted.
+    const oneMore = {
+      ...withAccounts,
+      more: false,
+      commits: commits.slice(0, withAccounts.commits.length + 1),
+    };
+    expect(utf8Length(JSON.stringify(oneMore))).toBeGreaterThan(
+      PUSH_PAYLOAD_MAX_BYTES,
+    );
+  });
+
+  it("encodes accounts after the notice, in the contract's key order", () => {
+    const uncounted = { account: 5550001, count: 1, emails: ["a@b"] };
+    expect(
+      JSON.stringify(buildPushPayload([], uncounted, accounts.slice(0, 1))),
+    ).toBe(
+      JSON.stringify({
+        v: 1,
+        commits: [],
+        more: false,
+        uncounted,
+        accounts: accounts.slice(0, 1),
+      }),
+    );
   });
 });

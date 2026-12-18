@@ -503,6 +503,9 @@ describe("accountsPayload", () => {
     }));
     const payload = accountsPayload(accounts);
     expect(pushPayloadSchema.safeParse(payload).success).toBe(true);
-    expect(payload).toEqual({ v: 1, commits: [], more: false, accounts });
+    // Byte for byte what #92 sent before buildPushPayload took accounts.
+    expect(JSON.stringify(payload)).toBe(
+      JSON.stringify({ v: 1, commits: [], more: false, accounts }),
+    );
   });
 });
