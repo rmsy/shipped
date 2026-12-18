@@ -195,17 +195,18 @@ actor CloudSync {
         queue(try? replica.allRecords())
     }
 
-    /// On a first sync, fetches what iCloud holds as soon as the engine
-    /// starts, rather than when the engine gets to it, then counts that as
-    /// iCloud's first answer, whether or not the fetch worked: a new device
-    /// waits for it before showing onboarding (#106).
+    /// On a first sync, asks the engine to fetch what iCloud holds now,
+    /// rather than when it gets to it, so a new device waiting before
+    /// onboarding (#106) hears back soon. The fetch's end
+    /// (`.didFetchChanges`, after its records are merged) is the answer;
+    /// one that fails leaves the wait to its limit, while the engine
+    /// tries again by itself.
     private func firstFetch(_ engine: CKSyncEngine) async {
         do {
             try await engine.fetchChanges()
         } catch {
             log.error("first fetch: \(String(describing: error), privacy: .public)")
         }
-        noteAnswered()
     }
 
     /// iCloud has answered for the first time this launch: with what it
@@ -316,7 +317,10 @@ extension CloudSync: CKSyncEngineDelegate {
             if sent.failedZoneSaves.contains(where: { $0.error.code == .quotaExceeded }) { setStatus(.full) }
         case .sentRecordZoneChanges(let sent):
             self.sent(sent, engine: syncEngine)
-        case .willFetchChanges, .willFetchRecordZoneChanges, .didFetchRecordZoneChanges, .didFetchChanges,
+        case .didFetchChanges:
+            // What iCloud held is merged: iCloud has answered.
+            noteAnswered()
+        case .willFetchChanges, .willFetchRecordZoneChanges, .didFetchRecordZoneChanges,
              .willSendChanges, .didSendChanges:
             break
         @unknown default:

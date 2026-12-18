@@ -155,7 +155,7 @@ struct OtherICloudAccountPage: View {
             .accessibilityIdentifier("secondDevice.iCloud.merge")
             TextLinkButton(
                 Text("Not now", tableName: "SecondDevice",
-                     comment: "Second device, signed in to another iCloud account: goes on without merging; asked again next time."),
+                     comment: "Second device, signed in to another iCloud account: goes on without merging."),
                 id: "secondDevice.iCloud.notNow"
             ) { flow.keepICloudApart() }
             .disabled(merging)
