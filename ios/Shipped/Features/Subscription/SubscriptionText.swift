@@ -13,10 +13,8 @@ struct SubscriptionText {
     /// A day as the boards write it: "December 26", with the year when it
     /// isn't this year's.
     func day(_ date: Date) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
         var style = Date.FormatStyle.dateTime.month(.wide).day()
-        if calendar.component(.year, from: date) != calendar.component(.year, from: now) {
+        if DayKey(containing: date, in: timeZone)?.year != DayKey(containing: now, in: timeZone)?.year {
             style = style.year()
         }
         style.timeZone = timeZone
@@ -107,6 +105,11 @@ struct SubscriptionText {
                comment: "Subscription ended: the plans' prices couldn't be loaded, as when offline.")
     }
 
+    static var loadingPlans: String {
+        String(localized: "Loading plans", table: "Subscription",
+               comment: "VoiceOver: Subscription ended is loading the plans' prices.")
+    }
+
     static var tryAgain: String {
         String(localized: "Try again", table: "Subscription",
                comment: "Subscription ended: loads the plans again after they couldn't be loaded.")
@@ -144,10 +147,6 @@ struct SubscriptionText {
 
     static var planLabel: String {
         String(localized: "Plan", table: "Subscription", comment: "Subscription page: the row naming the plan.")
-    }
-
-    static func planName(_ plan: Plan) -> String {
-        PaywallText.name(plan)
     }
 
     /// The date row's label and value, if the standing has a date.

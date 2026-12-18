@@ -39,8 +39,9 @@ enum SubscriptionStanding: Equatable, Sendable {
             self = .unknown
             return
         }
+        let stillRetrying = state.status == .billingRetry
         if let endedAt = SubscriptionLapse.endedAt(state, now: now) {
-            self = .ended(at: endedAt, stillRetrying: state.status == .billingRetry)
+            self = .ended(at: endedAt, stillRetrying: stillRetrying)
             return
         }
         switch state.status {
@@ -53,7 +54,7 @@ enum SubscriptionStanding: Equatable, Sendable {
         case .billingRetry, .expired, .none:
             // `SubscriptionLapse` ends these. Kept here so a change to its
             // rule fails safe: shown as ended, as the lock would unlock.
-            self = .ended(at: now, stillRetrying: state.status == .billingRetry)
+            self = .ended(at: now, stillRetrying: stillRetrying)
         }
     }
 
