@@ -13,7 +13,7 @@ import Foundation
 /// goal step works without it.
 public enum Baseline {
     /// How many days it covers, ending yesterday.
-    public static let length = 28
+    public static let length = Stats.baselineDays
     /// How long the goal step waits for it.
     public static let timeLimit: TimeInterval = 5
     /// The most recently pushed repos it reads, at most.
@@ -45,8 +45,8 @@ public enum Baseline {
     /// The 28 days before the day containing `now`, by `settings`' day end
     /// in `timeZone`. `nil` when no linked account has a token here, GitHub
     /// refused or didn't answer, or `timeLimit` passed first.
-    public static func read(access: GitHubAccess, settings: UserSettings, now: Date, timeZone: TimeZone,
-                            timeLimit: TimeInterval = timeLimit) async -> Days? {
+    static func read(access: GitHubAccess, settings: UserSettings, now: Date, timeZone: TimeZone,
+                     timeLimit: TimeInterval = timeLimit) async -> Days? {
         let accounts = access.accounts(in: settings).held
         guard !accounts.isEmpty, let window = try? window(before: now, dayEnd: settings.dayEnd.value,
                                                           timeZone: timeZone) else { return nil }
@@ -77,17 +77,17 @@ public enum Baseline {
                 .filter { ($0.pushedAt ?? .distantFuture) >= since }
                 .sorted { ($0.pushedAt ?? .distantFuture) > ($1.pushedAt ?? .distantFuture) }
                 .prefix(maxRepos)
-            for batch in Array(repos).chunked(parallel) {
-                try await withThrowingTaskGroup(of: [GitHubHistory.Commit].self) { group in
-                    for repo in batch {
-                        group.addTask {
-                            try await history.commits(in: repo.fullName, author: account.login, since: since,
-                                                      until: until, token: token)
-                        }
-                    }
-                    for try await commits in group {
-                        for commit in commits { times[commit.sha.lowercased()] = commit.committedAt }
-                    }
+            let read: @Sendable (GitHubHistory.Repo) async throws -> [GitHubHistory.Commit] = { repo in
+                try await history.commits(in: repo.fullName, author: account.login, since: since, until: until,
+                                          token: token)
+            }
+            // At most `parallel` at once, the next starting as each ends.
+            try await withThrowingTaskGroup(of: [GitHubHistory.Commit].self) { group in
+                for repo in repos.prefix(parallel) { group.addTask { try await read(repo) } }
+                var waiting = repos.dropFirst(parallel).makeIterator()
+                while let commits = try await group.next() {
+                    for commit in commits { times[commit.sha.lowercased()] = commit.committedAt }
+                    if let repo = waiting.next() { group.addTask { try await read(repo) } }
                 }
             }
         }
@@ -119,12 +119,5 @@ public enum Baseline {
             group.cancelAll()
             return first
         }
-    }
-}
-
-extension Array {
-    /// The elements in runs of at most `size`.
-    func chunked(_ size: Int) -> [ArraySlice<Element>] {
-        stride(from: 0, to: count, by: Swift.max(size, 1)).map { self[$0..<Swift.min($0 + size, count)] }
     }
 }

@@ -12,12 +12,11 @@ import FoundationNetworking
 /// Every request is counted against the run's `RequestBudget`, so one run
 /// asks GitHub a bounded number of times. A "rate limited" answer throws
 /// `rateLimited` with the time GitHub said to wait until.
-public struct GitHubHistory: Sendable {
+struct GitHubHistory: Sendable {
     /// Sends a request and gives back the answer. `URLSession` outside tests.
-    public typealias Transport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
+    typealias Transport = WorkerClient.Transport
 
-    // swiftlint:disable:next force_unwrapping
-    public static let baseURL = URL(string: "https://api.github.com")!
+    static let baseURL = GitHubClient.defaultBaseURL
 
     /// How long one request waits for an answer.
     static let requestTimeout: TimeInterval = 15
@@ -26,7 +25,7 @@ public struct GitHubHistory: Sendable {
     /// How long to wait after a "slow down" answer that gives no time.
     static let defaultWait: TimeInterval = 60
 
-    public enum Failure: Error, Equatable, Sendable {
+    enum Failure: Error, Equatable, Sendable {
         /// The token expired or was revoked (401), or couldn't be renewed.
         case tokenStopped
         /// GitHub asked us to wait until then.
@@ -42,37 +41,32 @@ public struct GitHubHistory: Sendable {
     }
 
     /// An App installation the token can reach, and who it belongs to.
-    public struct Installation: Equatable, Sendable {
-        public var id: Int
-        public var owner: RepoCatalog.Owner
+    struct Installation: Equatable, Sendable {
+        var id: Int
+        var owner: RepoCatalog.Owner
     }
 
     /// A repo an installation reaches.
-    public struct Repo: Equatable, Sendable {
+    struct Repo: Equatable, Sendable {
         /// "owner/name", as GitHub spells it.
-        public var fullName: String
-        public var isPrivate: Bool
-        public var defaultBranch: String
+        var fullName: String
+        var isPrivate: Bool
+        var defaultBranch: String
         /// The last push to any branch; `nil` when GitHub didn't say.
-        public var pushedAt: Date?
+        var pushedAt: Date?
     }
 
     /// A commit on a repo's default branch.
-    public struct Commit: Equatable, Sendable {
-        public var sha: String
+    struct Commit: Equatable, Sendable {
+        var sha: String
         /// The committer's date: when it was last made or rebased.
-        public var committedAt: Date
-        public var message: String
+        var committedAt: Date
+        var message: String
     }
 
     let transport: Transport
     let budget: RequestBudget
     let now: @Sendable () -> Date
-
-    public init(budget: RequestBudget,
-                transport: @escaping Transport = { try await URLSession.shared.data(for: $0) }) {
-        self.init(budget: budget, now: { Date() }, transport: transport)
-    }
 
     init(budget: RequestBudget, now: @escaping @Sendable () -> Date, transport: @escaping Transport) {
         self.transport = transport
@@ -84,7 +78,7 @@ public struct GitHubHistory: Sendable {
 
     /// The App's installations the token can reach
     /// (`GET /user/installations`).
-    public func installations(token: String) async throws -> [Installation] {
+    func installations(token: String) async throws -> [Installation] {
         let read: [InstallationsPage] = try await pages("/user/installations", token: token)
         return read.flatMap(\.installations).map {
             Installation(id: $0.id, owner: RepoCatalog.Owner(login: $0.account.login,
@@ -94,7 +88,7 @@ public struct GitHubHistory: Sendable {
 
     /// The repos `installation` reaches for this token's user
     /// (`GET /user/installations/{id}/repositories`).
-    public func repos(of installation: Int, token: String) async throws -> [Repo] {
+    func repos(of installation: Int, token: String) async throws -> [Repo] {
         let read: [ReposPage] = try await pages("/user/installations/\(installation)/repositories", token: token)
         return read.flatMap(\.repositories).map {
             Repo(fullName: $0.fullName, isPrivate: $0.private, defaultBranch: $0.defaultBranch, pushedAt: $0.pushedAt)
@@ -103,7 +97,7 @@ public struct GitHubHistory: Sendable {
 
     /// Everything the token reaches through the App: each installation's
     /// owner, and each repo once, whichever installation reaches it.
-    public func reachable(token: String) async throws -> (owners: [RepoCatalog.Owner], repos: [Repo]) {
+    func reachable(token: String) async throws -> (owners: [RepoCatalog.Owner], repos: [Repo]) {
         var owners: [RepoCatalog.Owner] = []
         var found: [Repo] = []
         var seen = Set<String>()
@@ -121,7 +115,7 @@ public struct GitHubHistory: Sendable {
     /// from `since` up to `until` (`GET /repos/{owner}/{repo}/commits`).
     /// GitHub matches the author by username and by the emails on the
     /// account; a commit the account only co-authored isn't among them.
-    public func commits(in repo: String, author: String, since: Date, until: Date,
+    func commits(in repo: String, author: String, since: Date, until: Date,
                         token: String) async throws -> [Commit] {
         let query = [URLQueryItem(name: "author", value: author),
                      URLQueryItem(name: "since", value: Self.timestamp(since)),
@@ -137,7 +131,7 @@ public struct GitHubHistory: Sendable {
     /// pushes and merges since `since`, newest first
     /// (`GET /repos/{owner}/{repo}/activity`). Only the last commit of a
     /// push is named, so only it gets a time here.
-    public func pushTimes(in repo: String, branch: String, since: Date, token: String) async throws -> [String: Date] {
+    func pushTimes(in repo: String, branch: String, since: Date, token: String) async throws -> [String: Date] {
         let query = [URLQueryItem(name: "ref", value: "refs/heads/\(branch)"),
                      URLQueryItem(name: "direction", value: "desc")]
         var times: [String: Date] = [:]
@@ -246,7 +240,7 @@ public struct GitHubHistory: Sendable {
     }
 
     static func timestamp(_ date: Date) -> String {
-        ISO8601DateFormatter().string(from: date)
+        date.formatted(.iso8601)
     }
 
     static let decoder: JSONDecoder = {
@@ -265,11 +259,8 @@ public struct GitHubHistory: Sendable {
 
     /// GitHub's times: ISO 8601, with or without fractions of a second.
     static func parseTime(_ text: String) -> Date? {
-        let plain = ISO8601DateFormatter()
-        if let date = plain.date(from: text) { return date }
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return fractional.date(from: text)
+        let style = Date.ISO8601FormatStyle(includingFractionalSeconds: text.contains("."))
+        return try? style.parse(text)
     }
 
     // MARK: GitHub's shapes
@@ -323,10 +314,10 @@ public struct GitHubHistory: Sendable {
 
 /// How many requests one run may still make. Shared by everything the run
 /// calls, so it holds across accounts and repos.
-public final class RequestBudget: @unchecked Sendable {
+final class RequestBudget: @unchecked Sendable {
     private let remaining: Locked<Int>
 
-    public init(_ requests: Int) {
+    init(_ requests: Int) {
         remaining = Locked(requests)
     }
 
@@ -337,6 +328,4 @@ public final class RequestBudget: @unchecked Sendable {
             count -= 1
         }
     }
-
-    var left: Int { remaining.withLock { $0 } }
 }
