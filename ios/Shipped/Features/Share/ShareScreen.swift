@@ -20,11 +20,13 @@ struct ShareScreen: View {
     }
 
     private var facts: ShareFacts {
-        guard let day = model.todayInterval?.day, let counted = model.todayCount else { return .none }
+        guard let day = model.todayInterval?.day, let counted = model.todayCount,
+              let kind = model.todayKind else { return .none }
         return ShareFacts.make(
             subject: subject,
             days: model.days,
             today: Stats.Today(day: day, counted: counted, goal: model.goal),
+            todayKind: kind,
             streak: model.streak ?? 0,
             firstWeekday: Weekday(calendarWeekday: calendar.firstWeekday) ?? .monday,
             settings: model.settings,
