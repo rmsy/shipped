@@ -31,7 +31,8 @@ font of their own. It follows the approved design reference and Apple's HIG.
   The numeral styles (`display`, `numeral`, `stat`) track their digits
   tightly, and tracking also follows the last digit, which then gets cut
   off at large sizes. Set a number in them with `Text(trackedNumber:)`,
-  which leaves the last digit untracked.
+  which leaves the last digit untracked. Words set in them, such as
+  Settings' "5 days a week", go through it too, for their last letter.
 - **Parts** (`Shipped/DesignSystem/Components/`): the buttons
   (`.buttonStyle(.shippedPrimary)`, `StackedButtons`), `ShippedList` with
   `ValueRow` and `DetailRow`, `MessageCard`, `BigCount` and the fill
