@@ -38,11 +38,17 @@ shield up or takes it down. It runs in the app and in the
   the day before again, by both the old and the new day end (two days, or
   three when the change moves today itself). The closed day the moved
   boundary touches is worked out again by exactly the commits that crossed
-  its end (`DayProgress.movingEnd`): its count, whether it was met and its
+  its end (`DayProgress.movingBounds`): its count, whether it was met and its
   "met" time change; its goal and kind don't. Days before it stay as they
   ended, and an open day counts by the new day end when it closes. The new
   day end and zone are noted in the same write, so each change is filed
-  once; the first run on a device only notes them. A day that closed and
+  once; the first run on a device only notes them. Each close says which
+  day end it is counted by (`DayClose.countedBy`: the day end, the zone and
+  when the setting changed), so a close is worked out from the day end it
+  names, never twice, and one counted by a newer setting than this device
+  has is left alone. When today's or yesterday's close was counted by an
+  older setting (a device that hadn't caught up closed it, and iCloud kept
+  it), the run works it out the same way, or opens it again if it is today. A day that closed and
   is today again (a later day end, or a move west) loses its close and
   closes again when it ends by the new day end.
 - **The shield** (`LockShield`, `ManagedSettingsShield`) shields the picked

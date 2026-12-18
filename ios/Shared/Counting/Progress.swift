@@ -29,7 +29,7 @@ public struct CountedCommit: Equatable, Sendable {
 /// A day that has ended keeps the progress and goal it ended with: only
 /// `countedCommits` works it out again by the settings passed in. The one
 /// exception is a change of the day end or the time zone, which moves
-/// commits across the end of the day before today (`movingEnd`).
+/// commits across the bounds of the day before today (`movingBounds`).
 public enum DayProgress {
     /// The day's commits that count, each once, in commit ID order, by the
     /// settings passed in, even for a day that has ended.
@@ -96,65 +96,73 @@ public enum DayProgress {
     /// when the goal was met (`nil` unless it was met on a counting day). A
     /// day that already ended is returned unchanged, so later changes to the
     /// goal, filters or rules never rewrite it (only a moved day end does,
-    /// through `movingEnd`).
+    /// through `movingBounds`).
     public static func closeDay(_ record: DayRecord, settings: UserSettings, timeZone: TimeZone,
                                 closedAt: Date, subscriptionLapsed: Bool) throws -> DayRecord {
         guard record.close == nil else { return record }
         let commits = try countedCommits(record, settings: settings, timeZone: timeZone)
         let close = DayClose(goal: settings.goal.value, counted: total(commits),
                              kind: kind(of: record.day, settings: settings, subscriptionLapsed: subscriptionLapsed),
-                             closedAt: closedAt)
+                             closedAt: closedAt, countedBy: DayEndBasis(settings, timeZone: timeZone))
         var result = record
         result.close = close
         result.goalMetAt = close.met ? metAt(commits, goal: close.goal) : nil
         return result
     }
 
-    /// A closed day worked out again after its end moved from `closed.end`
-    /// to `newEnd`, because the day end or the time zone changed: the one
-    /// time a close changes after the fact. Only the commits whose arrival
-    /// now falls on the other side of the end change it: those that left
-    /// for the day after are taken off its progress, those that came from
-    /// it are added, each with the weight it counts for by `settings`.
-    /// Every other commit counts as it did when the day closed, and its
-    /// goal, kind and close time stay as they were. Whether it was met
-    /// follows, and so does the "met" time: kept if it is still before the
-    /// end, otherwise when the commits, in the order they arrived, first
-    /// reached the goal. A day that isn't closed, or that no commit crossed,
-    /// is returned unchanged. Its start doesn't move: the day before it
-    /// stays as it ended.
+    /// A closed day worked out again after its bounds moved from `closed`
+    /// to `new`, because the day end or the time zone changed: the one time
+    /// a close changes after the fact. Only the commits whose arrival now
+    /// falls on the other side of a bound change it: those that left the
+    /// day are taken off its progress, those that came in are added, each
+    /// with the weight it counts for by `settings`. Every other commit
+    /// counts as it did when the day closed, and its goal, kind and close
+    /// time stay as they were. Whether it was met follows, and so does the
+    /// "met" time: kept when no commit that moved came before it, otherwise
+    /// when the day's commits, in the order they arrived, first reached the
+    /// goal. A day that isn't closed, or that no commit crossed, is returned
+    /// unchanged.
     ///
     /// - Parameters:
     ///   - closed: The day as it was when it closed, by the old day end and
     ///     zone.
-    ///   - newEnd: When it ends by the new ones.
-    public static func movingEnd(of record: DayRecord, closed: DayInterval, to newEnd: Date,
-                                 settings: UserSettings) -> DayRecord {
-        guard let before = record.close, newEnd != closed.end else { return record }
-        let crossed = DayInterval(day: record.day, start: min(closed.end, newEnd), end: max(closed.end, newEnd))
-        let moved = record.commits.compactMap { counting($0, in: crossed, settings: settings) }
-        guard !moved.isEmpty else { return record }
-        let leaving = newEnd < closed.end
+    ///   - new: The day as it is now. A caller that leaves the day before as
+    ///     it ended passes `closed.start` as its start.
+    public static func movingBounds(of record: DayRecord, closed: DayInterval, to new: DayInterval,
+                                    settings: UserSettings) -> DayRecord {
+        guard let before = record.close, new != closed else { return record }
+        let either = DayInterval(day: record.day, start: min(closed.start, new.start),
+                                 end: max(closed.end, new.end))
+        var came: [CountedCommit] = []
+        var left: [CountedCommit] = []
+        for commit in record.commits {
+            guard let counted = counting(commit, in: either, settings: settings) else { continue }
+            switch (closed.contains(counted.countedAt), new.contains(counted.countedAt)) {
+            case (false, true): came.append(counted)
+            case (true, false): left.append(counted)
+            default: break
+            }
+        }
+        guard !came.isEmpty || !left.isEmpty else { return record }
         var close = before
-        close.counted = leaving ? max(before.counted - total(moved), 0) : before.counted + total(moved)
+        close.counted = max(before.counted - total(left) + total(came), 0)
         var result = record
         result.close = close
-        // A "met" time before the end stands while the day is still met.
-        let keepsTime = before.met && (!leaving || record.goalMetAt.map { $0 < newEnd } ?? true)
-        if !close.met {
+        guard close.met else {
             result.goalMetAt = nil
-        } else if !keepsTime, leaving {
-            // The "met" time left with the commits that moved: when what
-            // stayed reached the goal, or, if the filters now count less
-            // than the close did, the time it had.
-            let stayed = DayInterval(day: record.day, start: closed.start, end: newEnd)
-            result.goalMetAt = metAt(record.commits.compactMap { counting($0, in: stayed, settings: settings) },
-                                     goal: close.goal) ?? record.goalMetAt
-        } else if !keepsTime {
-            // Not met when it closed: when the commits that came in, on top
-            // of what it closed with, reached the goal.
-            result.goalMetAt = metAt(moved, goal: close.goal - before.counted)
+            return result
         }
+        // A "met" time no moved commit came before stands.
+        if before.met, let metAt = record.goalMetAt, new.contains(metAt),
+           !(came + left).contains(where: { $0.countedAt <= metAt }) {
+            return result
+        }
+        let counted = record.commits.compactMap { counting($0, in: new, settings: settings) }
+        // If the filters now count less than the close did: the time it had
+        // when only commits left, or when the ones that came in reached the
+        // goal on top of what it closed with.
+        result.goalMetAt = metAt(counted, goal: close.goal)
+            ?? (came.isEmpty ? record.goalMetAt : metAt(came, goal: close.goal - before.counted))
         return result
     }
 

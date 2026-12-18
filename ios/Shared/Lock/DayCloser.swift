@@ -102,50 +102,80 @@ enum DayCloser {
 /// and the day before, by both the old and the new ones (two days, or three
 /// when the change moves today itself). The closed day the moved boundary
 /// touches, the earliest of them, is worked out again by exactly the
-/// commits that crossed its end (`DayProgress.movingEnd`), even though it
-/// has ended. Days before it stay as they ended. A day that is still open
-/// needs nothing more: it counts by the new day end when it closes. A day
-/// that closed and is today again (a later day end, or a move west) is
-/// opened again, to close by the new day end.
+/// commits that crossed its end (`DayProgress.movingBounds`), even though it
+/// has ended, and its close then says it is counted by the new day end
+/// (`DayClose.countedBy`). Days before it stay as they ended. A day that is
+/// still open needs nothing more: it counts by the new day end when it
+/// closes. A day that closed and is today again (a later day end, or a move
+/// west) is opened again, to close by the new day end.
+///
+/// The same happens when today's or yesterday's close came from another
+/// device that counted it by an older day-end setting: it is worked out from
+/// the day end that close names, so whichever order iCloud brings the
+/// setting and the day in, each close is worked out once.
 enum DayRefiler {
-    /// Files again if the day end or zone moved since the last run, inside
-    /// the caller's write, and notes the ones it ran with. The first run on
-    /// a device only notes them.
+    /// Files again if the day end or zone moved since the last run, or a
+    /// close counted by an older day-end setting synced in, inside the
+    /// caller's write, and notes the day end and zone it ran with. The first
+    /// run on a device only notes them.
     static func refileIfMoved(_ transaction: StoreTransaction, settings: UserSettings, timeZone: TimeZone,
                               now: Date) throws {
         let current = DayEndSchedule.Registered(dayEnd: settings.dayEnd.value, timeZone: timeZone.identifier)
         let last = try transaction.read(.dayFiling)
-        guard last != current else { return }
-        var refiled: [DayRecord] = []
-        if let last, let lastZone = TimeZone(identifier: last.timeZone) {
-            refiled = try refile(transaction, from: (last.dayEnd, lastZone), to: (current.dayEnd, timeZone),
-                                 settings: settings, now: now)
+        let new = Basis(dayEnd: settings.dayEnd.value, zone: timeZone, stamp: DayEndBasis(settings, timeZone: timeZone))
+        var old: (dayEnd: DayEnd, zone: TimeZone)?
+        if last != current, let last, let zone = TimeZone(identifier: last.timeZone) {
+            old = (last.dayEnd, zone)
+        } else if last == current {
+            old = try staleSyncedClose(transaction, new: new, now: now)
         }
-        // Noted before the days are written: a closed day is worked out
-        // again by the difference, so doing it twice would be wrong, and
-        // missing it is not worse than before the change.
-        try transaction.write(.dayFiling, current)
+        let refiled = try old.map { try refile(transaction, from: $0, to: new, settings: settings, now: now) } ?? []
+        // Noted before the days are written: a close without `countedBy` is
+        // worked out again by the difference, so doing it twice would be
+        // wrong, and missing it is not worse than before the change.
+        if last != current { try transaction.write(.dayFiling, current) }
         for record in refiled {
             try transaction.write(.day(record.day), record)
         }
     }
 
+    /// The day end a run files by, and the close stamp that goes with it.
+    private struct Basis {
+        var dayEnd: DayEnd
+        var zone: TimeZone
+        var stamp: DayEndBasis
+    }
+
+    /// The day end and zone of today's or yesterday's close when it was
+    /// counted by a day-end setting older than the current one, as when a
+    /// device that hadn't caught up closed it. One counted by a newer
+    /// setting is left for when that setting arrives. Only the setting's
+    /// stamp is compared: devices in different zones count by their own,
+    /// and reworking each other's closes for it would never settle.
+    private static func staleSyncedClose(_ transaction: StoreTransaction, new: Basis,
+                                         now: Date) throws -> (dayEnd: DayEnd, zone: TimeZone)? {
+        let today = try DayBoundary.day(containing: now, dayEnd: new.dayEnd, timeZone: new.zone).day
+        for day in [today.adding(days: -1), today].compactMap({ $0 }) {
+            guard let countedBy = try DayCloser.readable(day, transaction)?.close?.countedBy,
+                  countedBy.changedAt < new.stamp.changedAt else { continue }
+            return (countedBy.dayEnd, TimeZone(identifier: countedBy.timeZone) ?? new.zone)
+        }
+        return nil
+    }
+
     /// The days the move changes, worked out again, not yet written.
     private static func refile(_ transaction: StoreTransaction, from old: (dayEnd: DayEnd, zone: TimeZone),
-                               to new: (dayEnd: DayEnd, zone: TimeZone), settings: UserSettings,
-                               now: Date) throws -> [DayRecord] {
+                               to new: Basis, settings: UserSettings, now: Date) throws -> [DayRecord] {
         let oldToday = try DayBoundary.day(containing: now, dayEnd: old.dayEnd, timeZone: old.zone).day
         let newToday = try DayBoundary.day(containing: now, dayEnd: new.dayEnd, timeZone: new.zone).day
         let first = min(oldToday, newToday).dayNumber - 1
         let days = (first...max(oldToday, newToday).dayNumber).compactMap(DayKey.init(dayNumber:))
         // A day from a newer version of the app is left as it is.
         let stored = try days.compactMap { try DayCloser.readable($0, transaction) }
-        let closed = try days.first.map { try DayBoundary.interval(of: $0, dayEnd: old.dayEnd, timeZone: old.zone) }
         let refiled = try DayLedger.refiling(stored, dayEnd: new.dayEnd, timeZone: new.zone).map { record in
-            if let closed, record.day == closed.day {
+            if record.day == days.first {
                 // The closed day the moved boundary touches.
-                let newEnd = try DayBoundary.interval(of: record.day, dayEnd: new.dayEnd, timeZone: new.zone).end
-                return DayProgress.movingEnd(of: record, closed: closed, to: newEnd, settings: settings)
+                return try moving(record, from: old, to: new, settings: settings, transaction)
             }
             if record.day >= newToday, record.close != nil {
                 // Today again, or still to come, after a later day end or a
@@ -156,6 +186,38 @@ enum DayRefiler {
             return record
         }
         return zip(stored, refiled).filter { $0 != $1 }.map(\.1)
+    }
+
+    /// `record`'s close, if it has one not yet counted by `new`, worked out
+    /// again from the day end it names (or, for a close from before
+    /// `countedBy`, from `old`), and stamped with `new`. Its end moves to
+    /// the new one. Its start moves only if the day before is already
+    /// counted by `new` (another device worked it out); otherwise the day
+    /// before stays as it ended, and so does the start.
+    private static func moving(_ record: DayRecord, from old: (dayEnd: DayEnd, zone: TimeZone), to new: Basis,
+                               settings: UserSettings, _ transaction: StoreTransaction) throws -> DayRecord {
+        guard let close = record.close, !isCounted(close, by: new.stamp) else { return record }
+        let from = close.countedBy.flatMap { countedBy in
+            TimeZone(identifier: countedBy.timeZone).map { (dayEnd: countedBy.dayEnd, zone: $0) }
+        } ?? old
+        let closed = try DayBoundary.interval(of: record.day, dayEnd: from.dayEnd, timeZone: from.zone)
+        var moved = try DayBoundary.interval(of: record.day, dayEnd: new.dayEnd, timeZone: new.zone)
+        let dayBefore = try record.day.adding(days: -1).flatMap { try DayCloser.readable($0, transaction)?.close }
+        if !(dayBefore.map { isCounted($0, by: new.stamp) } ?? false) {
+            moved.start = closed.start
+        }
+        var result = DayProgress.movingBounds(of: record, closed: closed, to: moved, settings: settings)
+        result.close?.countedBy = new.stamp
+        return result
+    }
+
+    /// Whether `close` is already counted by the day end and zone in
+    /// `basis`, or by a later change of the setting that hasn't reached this
+    /// device yet: then it is left as it is.
+    private static func isCounted(_ close: DayClose, by basis: DayEndBasis) -> Bool {
+        guard let countedBy = close.countedBy else { return false }
+        if countedBy.changedAt != basis.changedAt { return countedBy.changedAt > basis.changedAt }
+        return countedBy.dayEnd == basis.dayEnd && countedBy.timeZone == basis.timeZone
     }
 
     /// `record`, a day that closed and is today or later again, without its

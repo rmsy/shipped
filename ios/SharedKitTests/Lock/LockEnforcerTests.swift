@@ -131,7 +131,8 @@ final class LockEnforcerTests: LockStoreTestCase {
         XCTAssertEqual(outcome.reason, .goalNotMet)
         let close = try XCTUnwrap(record("2026-12-16").close)
         XCTAssertEqual(close, DayClose(goal: 2, counted: 2, kind: .counting,
-                                       closedAt: try Counting.time("2026-12-17T10:00:00Z")))
+                                       closedAt: try Counting.time("2026-12-17T10:00:00Z"),
+                                       countedBy: DayEndBasis(try Lock.settings(), timeZone: try Counting.chicago())))
         XCTAssertTrue(close.met)
     }
 

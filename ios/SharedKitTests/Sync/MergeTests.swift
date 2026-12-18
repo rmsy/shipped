@@ -126,6 +126,41 @@ final class MergeTests: XCTestCase {
         XCTAssertEqual(symmetric(first, more) { Merge.close($0, $1)! }, first)
     }
 
+    func testTheCloseCountedByTheLaterDayEndWins() throws {
+        let closedAt = try C.time("2026-12-16T10:00:00Z")
+        let older = DayEndBasis(dayEnd: .fourAM, timeZone: "America/Chicago",
+                                changedAt: try C.time("2026-12-01T00:00:00Z"))
+        let newer = DayEndBasis(dayEnd: try C.dayEnd(120), timeZone: "America/Chicago",
+                                changedAt: try C.time("2026-12-16T18:00:00Z"))
+        // Worked out again for the 2:00 AM day end: a commit left, the day
+        // is missed. A device still on 4:00 AM closed it later, met.
+        let reworked = DayClose(goal: 2, counted: 1, kind: .counting, closedAt: closedAt, countedBy: newer)
+        let stale = DayClose(goal: 2, counted: 2, kind: .counting,
+                             closedAt: try C.time("2026-12-16T12:00:00Z"), countedBy: older)
+        XCTAssertEqual(symmetric(reworked, stale) { Merge.close($0, $1)! }, reworked)
+
+        // The day keeps the reworked close's "met" time, not the earlier one.
+        let t = try C.time("2026-12-15T15:00:00Z")
+        let late = try C.time("2026-12-16T08:30:00Z")
+        let commits = [try C.direct(1, at: t), try C.direct(2, at: late)]
+        let met = DayClose(goal: 2, counted: 2, kind: .counting, closedAt: closedAt, countedBy: newer)
+        let staleMet = DayClose(goal: 1, counted: 1, kind: .counting, closedAt: closedAt, countedBy: older)
+        let merged = try symmetric(try day(commits, goalMetAt: late, close: met),
+                                   try day(commits, goalMetAt: t, close: staleMet), Merge.days)
+        XCTAssertEqual(merged.close, met)
+        XCTAssertEqual(merged.goalMetAt, late)
+
+        // A close from before the field counts as counted by the earliest,
+        // so three closes merge the same in any order.
+        let unstamped = DayClose(goal: 2, counted: 2, kind: .counting, closedAt: closedAt)
+        XCTAssertEqual(symmetric(reworked, unstamped) { Merge.close($0, $1)! }, reworked)
+        let closes = [reworked, unstamped, stale]
+        let merged3 = Set([[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]].map { order in
+            order.dropFirst().reduce(closes[order[0]]) { Merge.close($0, closes[$1])! }.counted
+        })
+        XCTAssertEqual(merged3, [reworked.counted])
+    }
+
     func testADayOffBeatsAMissedClose() throws {
         let closedAt = try C.time("2026-12-16T10:00:00Z")
         let dayOff = DayClose(goal: 2, counted: 0, kind: .dayOff, closedAt: closedAt)

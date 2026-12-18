@@ -103,11 +103,55 @@ public enum DayKind: String, Codable, CaseIterable, Sendable {
     case lapsed
 }
 
+/// The day end a close was counted by: the day end, the zone, and when the
+/// day-end setting was changed (`UserSettings.dayEnd.changedAt`), the stamp
+/// the settings merge picks the day end by.
+public struct DayEndBasis: Codable, Equatable, Sendable {
+    public var dayEnd: DayEnd
+    /// The zone's identifier.
+    public var timeZone: String
+    public var changedAt: Date
+    public var unknown = UnknownFields()
+
+    public init(dayEnd: DayEnd, timeZone: String, changedAt: Date) {
+        self.dayEnd = dayEnd
+        self.timeZone = timeZone
+        self.changedAt = changedAt
+    }
+
+    /// The day end in `settings` in `timeZone`.
+    public init(_ settings: UserSettings, timeZone: TimeZone) {
+        self.init(dayEnd: settings.dayEnd.value, timeZone: timeZone.identifier,
+                  changedAt: settings.dayEnd.changedAt)
+    }
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case dayEnd, timeZone, changedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        dayEnd = try c.decode(DayEnd.self, forKey: .dayEnd)
+        timeZone = try c.decode(String.self, forKey: .timeZone)
+        changedAt = try c.decode(Date.self, forKey: .changedAt)
+        unknown = try UnknownFields(from: decoder, known: CodingKeys.self)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(dayEnd, forKey: .dayEnd)
+        try c.encode(timeZone, forKey: .timeZone)
+        try c.encode(changedAt, forKey: .changedAt)
+        try unknown.encode(to: encoder)
+    }
+}
+
 /// How a day ended. Written once, when the day ends; later changes to the
 /// goal, filters or rules never rewrite it, and commits that arrive late
 /// are added to the day without changing it. The one exception: when the
 /// day end or the time zone moves, the closed day before today is worked
-/// out again by the commits that crossed its end (`DayProgress.movingEnd`).
+/// out again by the commits that crossed its end (`DayProgress.movingBounds`),
+/// and `countedBy` says which day end it is counted by now.
 public struct DayClose: Codable, Equatable, Sendable {
     /// The goal in effect when the day ended.
     public var goal: Int
@@ -115,20 +159,25 @@ public struct DayClose: Codable, Equatable, Sendable {
     public var counted: Int
     public var kind: DayKind
     public var closedAt: Date
+    /// The day end it was counted by, or last worked out again by. `nil` for
+    /// a close written before the field existed. Two devices' closes merge
+    /// to the one counted by the later-changed day end.
+    public var countedBy: DayEndBasis?
     public var unknown = UnknownFields()
 
-    public init(goal: Int, counted: Int, kind: DayKind, closedAt: Date) {
+    public init(goal: Int, counted: Int, kind: DayKind, closedAt: Date, countedBy: DayEndBasis? = nil) {
         self.goal = goal
         self.counted = counted
         self.kind = kind
         self.closedAt = closedAt
+        self.countedBy = countedBy
     }
 
     /// Whether the goal was met on a day that counted.
     public var met: Bool { kind == .counting && counted >= goal }
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case goal, counted, kind, closedAt
+        case goal, counted, kind, closedAt, countedBy
     }
 
     public init(from decoder: Decoder) throws {
@@ -137,6 +186,7 @@ public struct DayClose: Codable, Equatable, Sendable {
         counted = try c.decode(Int.self, forKey: .counted)
         kind = try c.decode(DayKind.self, forKey: .kind)
         closedAt = try c.decode(Date.self, forKey: .closedAt)
+        countedBy = try c.decodeIfPresent(DayEndBasis.self, forKey: .countedBy)
         unknown = try UnknownFields(from: decoder, known: CodingKeys.self)
     }
 
@@ -146,6 +196,7 @@ public struct DayClose: Codable, Equatable, Sendable {
         try c.encode(counted, forKey: .counted)
         try c.encode(kind, forKey: .kind)
         try c.encode(closedAt, forKey: .closedAt)
+        try c.encodeIfPresent(countedBy, forKey: .countedBy)
         try unknown.encode(to: encoder)
     }
 }
