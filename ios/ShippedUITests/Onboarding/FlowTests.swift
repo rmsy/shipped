@@ -31,7 +31,7 @@ final class FlowTests: XCTestCase {
         // step that is satisfied, as Screen Time is once it is allowed.
         var passed: Set<String> = []
         func pass(_ step: String) {
-            next(app)
+            next(app, on: step)
             app.passSetupStep(step, firstTime: !passed.contains(step))
             passed.insert(step)
         }
@@ -70,19 +70,16 @@ final class FlowTests: XCTestCase {
     @MainActor
     func testQuittingResumesAtTheFirstUnfinishedStep() {
         var app = launch()
-        expect(app, at: "distractions")
-        for _ in 0..<4 { next(app) }
+        for step in steps[0..<4] { next(app, on: step) }
         expect(app, at: "connectGitHub")
 
         app = relaunch(app)
-        expect(app, at: "connectGitHub")
-        for _ in 0..<4 { next(app) }
+        for step in steps[4..<8] { next(app, on: step) }
         expect(app, at: "screenTime")
 
         app = relaunch(app)
-        expect(app, at: "screenTime")
-        for step in ["screenTime", "chooseApps", "notifications"] {
-            next(app)
+        for step in steps[8..<11] {
+            next(app, on: step)
             app.passSetupStep(step, firstTime: true)
         }
         expect(app, at: "paywall")
@@ -148,12 +145,26 @@ final class FlowTests: XCTestCase {
                       "Expected step \(step)", file: file, line: line)
     }
 
-    /// Continue on a placeholder step, once the page before has gone. The
-    /// practice's locks ship their commits first (`shipPractice`).
+    /// Continue on `step`, once it is the only step on screen. The flow
+    /// moves on a moment after a tap, so until then the page before is
+    /// still the only one, and a tap there would be lost. The practice's
+    /// locks ship their commits first (`shipPractice`).
     @MainActor
-    private func next(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+    private func next(_ app: XCUIApplication, on step: String, file: StaticString = #filePath, line: UInt = #line) {
+        let marker = "onboarding.step.\(step)"
+        expect(app, at: step, file: file, line: line)
+        let others = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND identifier != %@", "onboarding.step.", marker))
+        let alone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 0"), object: others)
+        XCTAssertEqual(XCTWaiter().wait(for: [alone], timeout: 5), .completed,
+                       "Expected step \(step) alone", file: file, line: line)
         if app.shipPractice() { return }
-        app.only("onboarding.continue", .button, file: file, line: line).tap()
+        // Day two's Continue comes in only once its last commit ships.
+        let button = app.descendants(matching: .any)[marker].buttons.matching(identifier: "onboarding.continue")
+        let one = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 1"), object: button)
+        XCTAssertEqual(XCTWaiter().wait(for: [one], timeout: 5), .completed,
+                       "Expected one Continue on \(step)", file: file, line: line)
+        button.firstMatch.tap()
     }
 
     /// Buys the fixture's yearly plan on the paywall, which a fixture sells
