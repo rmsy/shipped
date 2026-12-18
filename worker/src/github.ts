@@ -10,7 +10,10 @@
  *      sent to every device linked to the accounts it counts for;
  *    - `pull_request`, closed and merged: a possible squash merge's weight
  *      and credit (log.ts, `notePullRequest`);
- *    - anything else is acknowledged and ignored (#92 handles lost access).
+ *    - the events that say an account lost access (access.ts, #92): the
+ *      account loses an installation or is marked for reconnecting, and
+ *      its devices are told;
+ *    - anything else is acknowledged and ignored.
  * 4. The log is written before the answer, so a failure is a 500 GitHub
  *    shows on the delivery. The pushes go out after it, in `waitUntil`.
  *
@@ -20,6 +23,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { ACCESS_EVENTS, handleAccess, tellDevices } from "./access";
 import { buildSilentPushPayload, pushToDevice } from "./apns";
 import {
   countPush,
@@ -215,8 +219,9 @@ github.post("/webhook", async (c) => {
   if (!eventName || !deliveryId) {
     return c.json({ error: "missing_headers" }, 400);
   }
-  if (eventName !== "push" && eventName !== "pull_request") {
-    // `ping` on install, and the access events #92 handles.
+  const counts = eventName === "push" || eventName === "pull_request";
+  if (!counts && !ACCESS_EVENTS.has(eventName)) {
+    // `ping` on install, and anything else the App is sent.
     return c.json({ ok: true });
   }
 
@@ -225,6 +230,15 @@ github.post("/webhook", async (c) => {
     body = JSON.parse(raw);
   } catch {
     return c.json({ error: "invalid_body" }, 400);
+  }
+
+  if (!counts) {
+    const access = await handleAccess(c.env.DB, eventName, body, receivedAt);
+    if (!access.ok) return c.json({ error: "invalid_body" }, 400);
+    if (access.changed.length > 0) {
+      c.executionCtx.waitUntil(tellDevices(c.env, deliveryId, access.changed));
+    }
+    return c.json({ ok: true });
   }
 
   let outgoing: Outgoing | null;
