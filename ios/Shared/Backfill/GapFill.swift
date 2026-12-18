@@ -15,7 +15,7 @@ import Foundation
 ///
 /// A day that already closed keeps its close: one closed as missed stays
 /// missed. Gap filling completes history; it doesn't rewrite outcomes.
-public enum GapFill {
+enum GapFill {
     /// How far back the Worker's log reaches.
     static let logReach: TimeInterval = 7 * 24 * 60 * 60
     /// Added on both sides of a hole, for the Worker's and the phone's
@@ -23,11 +23,11 @@ public enum GapFill {
     static let margin: TimeInterval = 60 * 60
     /// A hole older than this is dropped unread, like the lock's own limit
     /// on closing days (`DayCloser.maxDays`).
-    static let maxAge: TimeInterval = 400 * 24 * 60 * 60
+    static let maxAge = TimeInterval(DayCloser.maxDays) * 24 * 60 * 60
     /// The most requests one run makes.
     static let maxRequests = 100
 
-    public enum Outcome: Equatable, Sendable {
+    enum Outcome: Equatable, Sendable {
         /// No hole to fill.
         case nothingToFill
         /// Commits were added.
@@ -63,17 +63,21 @@ public enum GapFill {
     /// account with a token here, oldest hole first, and adds what the
     /// device lacks. Quiet: nothing is shown whatever happens. Throws only
     /// when the store can't be read or written.
-    public static func run(state: inout BackfillState, access: GitHubAccess, store: SharedStore, now: Date,
-                           timeZone: TimeZone) async throws -> Outcome {
+    static func run(state: inout BackfillState, access: GitHubAccess, store: SharedStore, now: Date,
+                    timeZone: TimeZone) async throws -> Outcome {
         note(logAsOf: try store.read(.deviceMarkers).logAsOf, in: &state)
         state.gaps.removeAll { $0.end < now.addingTimeInterval(-maxAge) }
         guard !state.gaps.isEmpty else { return .nothingToFill }
         if let until = state.rateLimitedUntil, until > now { return .rateLimited(until: until) }
         state.rateLimitedUntil = nil
 
-        let accounts = access.accounts(in: try store.read(.settings)).held
+        let settings = try store.read(.settings)
+        let accounts = access.accounts(in: settings).held
         guard !accounts.isEmpty else { return .noToken }
-        var reader = Reader(access: access, store: store, now: now, timeZone: timeZone)
+        var reader = Reader(access: access, history: access.history(requests: maxRequests), store: store, now: now,
+                            timeZone: timeZone,
+                            known: try knownCommits(since: state.gaps.map(\.start).min() ?? now, store: store,
+                                                    dayEnd: settings.dayEnd.value, now: now, timeZone: timeZone))
         do {
             while let gap = state.gaps.first {
                 for account in accounts {
@@ -94,25 +98,31 @@ public enum GapFill {
         return reader.added ? .added : .nothingNew
     }
 
+    /// The commits the device has from the day before `start` to today,
+    /// so one it took from the log or a push isn't added again with
+    /// different times.
+    static func knownCommits(since start: Date, store: SharedStore, dayEnd: DayEnd, now: Date,
+                             timeZone: TimeZone) throws -> Set<CommitID> {
+        guard let first = try DayBoundary.day(containing: start, dayEnd: dayEnd, timeZone: timeZone).day
+            .adding(days: -1) else { return [] }
+        let today = try DayBoundary.day(containing: now, dayEnd: dayEnd, timeZone: timeZone).day
+        guard first <= today else { return [] }
+        return Set(try store.days(in: first...today).flatMap { $0.commits.map(\.id) })
+    }
+
     /// One run's reads: tokens and repo lists are read once per account,
-    /// and the commit IDs the device already has once per hole.
+    /// and the commit IDs the device already has once per run.
     struct Reader {
         let access: GitHubAccess
+        let history: GitHubHistory
         let store: SharedStore
         let now: Date
         let timeZone: TimeZone
-        let history: GitHubHistory
+        /// The commits the device has, with those this run added.
+        var known: Set<CommitID>
         var tokens: [GitHubUserID: String] = [:]
         var repos: [GitHubUserID: [GitHubHistory.Repo]] = [:]
         var added = false
-
-        init(access: GitHubAccess, store: SharedStore, now: Date, timeZone: TimeZone) {
-            self.access = access
-            self.store = store
-            self.now = now
-            self.timeZone = timeZone
-            history = access.history(requests: GapFill.maxRequests)
-        }
 
         /// Reads `gap` for `account`, repo by repo, adding what's missing
         /// and calling `done` with each repo it finished.
@@ -122,13 +132,11 @@ public enum GapFill {
             let start = max(gap.start, account.linkedAt)
             guard start < gap.end else { return }
             let token = try await token(for: account.id)
-            var known = try knownCommits(since: start)
             for repo in try await reachable(account.id, token: token)
             where (repo.pushedAt ?? .distantFuture) >= start {
                 let key = BackfillState.Gap.key(account.id, repo.fullName)
                 guard !gap.done.contains(key) else { continue }
-                let commits = try await missing(in: repo, by: account, from: start, to: gap.end, token: token,
-                                                known: known)
+                let commits = try await missing(in: repo, by: account, from: start, to: gap.end, token: token)
                 if !commits.isEmpty, try Arrival.take(Arrival.Contents(commits: commits), store: store, now: now,
                                                       timeZone: timeZone) {
                     added = true
@@ -143,7 +151,7 @@ public enum GapFill {
         /// one and its commit time otherwise. A repo GitHub won't list (an
         /// empty one answers 409) has none.
         private func missing(in repo: GitHubHistory.Repo, by account: LinkedAccount, from start: Date, to end: Date,
-                             token: String, known: Set<CommitID>) async throws -> [WireCommit] {
+                             token: String) async throws -> [WireCommit] {
             let commits: [GitHubHistory.Commit]
             do {
                 commits = try await history.commits(in: repo.fullName, author: account.login, since: start,
@@ -151,7 +159,10 @@ public enum GapFill {
             } catch GitHubHistory.Failure.refused, GitHubHistory.Failure.unreadable {
                 return []
             }
-            let fresh = commits.filter { CommitID(sha: $0.sha).map { !known.contains($0) } ?? false }
+            let fresh = commits.compactMap { commit -> (id: CommitID, commit: GitHubHistory.Commit)? in
+                guard let id = CommitID(sha: commit.sha), !known.contains(id) else { return nil }
+                return (id, commit)
+            }
             guard !fresh.isEmpty else { return [] }
             let pushed: [String: Date]
             do {
@@ -160,10 +171,10 @@ public enum GapFill {
             } catch GitHubHistory.Failure.refused, GitHubHistory.Failure.unreadable {
                 pushed = [:]
             }
-            return fresh.compactMap { commit in
+            return fresh.compactMap { id, commit in
                 let time = pushed[commit.sha.lowercased()] ?? commit.committedAt
                 // Later than the hole, it came or will come from the log.
-                guard start <= time, time < end, let id = CommitID(sha: commit.sha) else { return nil }
+                guard start <= time, time < end else { return nil }
                 return WireCommit(id: id, repo: repo.fullName, branch: repo.defaultBranch,
                                   defaultBranch: repo.defaultBranch, receivedAt: time, landedAt: time,
                                   accounts: [account.id], coAuthors: [], message: firstLine(commit.message))
@@ -182,18 +193,6 @@ public enum GapFill {
             let reached = try await history.reachable(token: token).repos
             repos[account] = reached
             return reached
-        }
-
-        /// The commits the device has from the day before `start` to today,
-        /// so one it took from the log or a push isn't added again with
-        /// different times.
-        private func knownCommits(since start: Date) throws -> Set<CommitID> {
-            let dayEnd = try store.read(.settings).dayEnd.value
-            guard let first = try DayBoundary.day(containing: start, dayEnd: dayEnd, timeZone: timeZone).day
-                .adding(days: -1) else { return [] }
-            let today = try DayBoundary.day(containing: now, dayEnd: dayEnd, timeZone: timeZone).day
-            guard first <= today else { return [] }
-            return Set(try store.days(in: first...today).flatMap { $0.commits.map(\.id) })
         }
     }
 

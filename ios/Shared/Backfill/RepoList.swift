@@ -13,7 +13,7 @@ import Foundation
 /// GitHub".
 public enum RepoList {
     /// How old the list may get before the daily run reads it again.
-    public static let interval: TimeInterval = 20 * 60 * 60
+    static let interval: TimeInterval = 20 * 60 * 60
     /// The most requests one read makes.
     static let maxRequests = 50
 
@@ -36,22 +36,15 @@ public enum RepoList {
     }
 
     /// Whether the daily run should read the list again.
-    public static func isDue(_ catalog: RepoCatalog, now: Date) -> Bool {
+    static func isDue(_ catalog: RepoCatalog, now: Date) -> Bool {
         guard let updatedAt = catalog.updatedAt, updatedAt <= now else { return true }
         return now.timeIntervalSince(updatedAt) >= interval
     }
 
-    /// The linked accounts this device can't read the list for: those it
-    /// holds no token for. Empty when it can update the list, or nothing is
-    /// linked.
-    public static func needsToken(access: GitHubAccess, settings: UserSettings) -> [GitHubUserID] {
-        access.accounts(in: settings).missing.map(\.id)
-    }
-
     /// Reads the list and saves it, unless `force` is off and it isn't
     /// due. Throws only when the store can't be read or written.
-    public static func refresh(force: Bool, state: inout BackfillState, access: GitHubAccess, store: SharedStore,
-                               now: Date) async throws -> Outcome {
+    static func refresh(force: Bool, state: inout BackfillState, access: GitHubAccess, store: SharedStore,
+                       now: Date) async throws -> Outcome {
         let (held, missing) = access.accounts(in: try store.read(.settings))
         guard !held.isEmpty || !missing.isEmpty else { return .nothingLinked }
         guard missing.isEmpty else { return .cannotUpdate(needsToken: missing.map(\.id)) }

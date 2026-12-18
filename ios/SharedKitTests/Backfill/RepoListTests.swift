@@ -72,8 +72,8 @@ final class RepoListTests: IngestTestCase {
         XCTAssertEqual(outcome, .cannotUpdate(needsToken: [Counting.isaac]))
         XCTAssertEqual(try catalog, before)
         XCTAssertTrue(github.requests.isEmpty)
-        XCTAssertEqual(RepoList.needsToken(access: github.access(held: [], now: Date()), settings: try store.read(.settings)),
-                       [Counting.isaac])
+        let missing = github.access(held: [], now: Date()).accounts(in: try store.read(.settings)).missing
+        XCTAssertEqual(missing.map(\.id), [Counting.isaac])
     }
 
     func testATokenForOnlySomeAccountsChangesNothing() async throws {
