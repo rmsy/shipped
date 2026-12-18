@@ -91,6 +91,17 @@ final class PushRegistration {
         Task { await register(.changed) }
     }
 
+    /// The user asked to try again (#123's card): registers now, without
+    /// waiting for the next retry, unless the Worker asked to wait. Returns
+    /// once it is done, or at once if a registration is already running.
+    func tryAgain() async {
+        if var state = load(RegistrationState.self, Self.stateKey), state.failure != .refused(.rateLimited) {
+            state.retryAt = nil
+            save(state, Self.stateKey)
+        }
+        await register(.retry)
+    }
+
     private func check(_ trigger: DeviceRegistration.Trigger) async {
         await register(trigger)
         await refreshAccounts()

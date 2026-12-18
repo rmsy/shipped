@@ -163,6 +163,8 @@ Each part documents itself in a `README.md` in its own folder.
 - [Recap](Shipped/Features/Recap/README.md): when the recap plays, and the
   pages after the goal.
 - [Today](Shipped/Features/Today/README.md): cards on Today.
+- [When something is off](Shipped/Features/Problems/README.md): the
+  problem screens, their two cards on Today, and the Screen Time check.
 - [Settings](Shipped/Features/Settings/README.md): its pages, how a change
   is saved, and the warning before one that locks apps again.
 - [Notifications](Shipped/Features/Notifications/README.md): the style,
