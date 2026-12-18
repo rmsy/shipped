@@ -14,6 +14,7 @@ import { newLinkKey } from "../src/link-keys";
 import {
   LOG_OVERLAP_SECONDS,
   mergeRows,
+  notePullRequest,
   readLog,
   writeCounted,
   type LogWrite,
@@ -445,5 +446,67 @@ describe("writeCounted", () => {
 
   it("answers nothing for nothing to write", async () => {
     expect(await writeCounted(env.DB, [])).toEqual([]);
+  });
+});
+
+describe("notePullRequest", () => {
+  it("leaves the author's row in another repo alone when it is written while the pull request is noted", async () => {
+    await seedAccount(ALICE);
+    await seedAccount(BOB);
+    // Bob pushed the pull request's squash alone; Alice, its author, has no
+    // row of it yet.
+    await seedLog({
+      account: BOB,
+      id: "abcdefabcdef",
+      repo: "alice/app",
+      receivedAt: 100,
+      landedAt: 100,
+    });
+
+    // Alice's own commit with the same ID, in another repo, lands between
+    // the pull request's read and its write.
+    let batches = 0;
+    const racing = {
+      prepare: (query: string) => env.DB.prepare(query),
+      batch: async (statements: D1PreparedStatement[]) => {
+        if (++batches === 2) {
+          await insertRow({
+            account: ALICE,
+            id: "abcdefabcdef",
+            repo: "alice/lookalike",
+            receivedAt: 150,
+          }).run();
+        }
+        return env.DB.batch(statements);
+      },
+    } as unknown as D1Database;
+
+    const sent = await notePullRequest(racing, {
+      id: "abcdefabcdef",
+      repo: "Alice/App",
+      defaultBranch: "main",
+      author: ALICE,
+      commits: 4,
+    });
+
+    expect(batches).toBe(2);
+    expect(sent.map((r) => [r.account_id, r.repo, r.weight, r.squash])).toEqual(
+      [[BOB, "alice/app", 4, 1]],
+    );
+    const { results } = await env.DB.prepare(
+      `SELECT repo, received_at, landed_at, weight, squash FROM commit_log
+        WHERE account_id = ?1`,
+    )
+      .bind(ALICE)
+      .all();
+    expect(results).toEqual([
+      {
+        repo: "alice/lookalike",
+        received_at: 150,
+        landed_at: null,
+        weight: 1,
+        squash: 0,
+      },
+    ]);
   });
 });

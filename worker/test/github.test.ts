@@ -15,6 +15,7 @@ import {
   pullRequestClosedSchema,
   pushEventSchema,
   verifyWebhookSignature,
+  type Outgoing,
 } from "../src/github";
 import { readLog } from "../src/log";
 import {
@@ -220,13 +221,22 @@ describe("each device's push, from its own accounts' rows", () => {
   }
 
   /** Delivers a push; answers what each device was sent, by push token. */
-  async function deliverPush(
+  function deliverPush(
     event: ReturnType<typeof push>,
     receivedAt: number,
   ): Promise<Map<string, PushPayload>> {
+    return deliverOutgoing(() =>
+      handlePush(env.DB, EMAIL_KEY, event, receivedAt),
+    );
+  }
+
+  /** Delivers what `produce` answers; answers what each device was sent. */
+  async function deliverOutgoing(
+    produce: () => Promise<Outgoing | null>,
+  ): Promise<Map<string, PushPayload>> {
     handle?.restore();
     handle = mockFetch(() => new Response(null, { status: 200 }));
-    const outgoing = await handlePush(env.DB, EMAIL_KEY, event, receivedAt);
+    const outgoing = await produce();
     if (outgoing !== null) await deliver(env, "delivery", outgoing);
     return new Map(
       handle.calls
@@ -386,5 +396,175 @@ describe("each device's push, from its own accounts' rows", () => {
       ]);
     }
     expect(sent.get(octoPhone)?.commits[0]?.accounts).toEqual([OCTO]);
+  });
+
+  describe("a squash merge beside another repo's commit with the same ID (#416)", () => {
+    type Step = "lookalike" | "pullRequest" | "squash";
+    const ORDERS: Step[][] = [
+      ["lookalike", "pullRequest", "squash"],
+      ["lookalike", "squash", "pullRequest"],
+      ["pullRequest", "lookalike", "squash"],
+      ["squash", "lookalike", "pullRequest"],
+      ["pullRequest", "squash", "lookalike"],
+      ["squash", "pullRequest", "lookalike"],
+    ];
+
+    /** Every row of the commit ID, pending ones too, by account. */
+    async function rowsOfId() {
+      const { results } = await env.DB.prepare(
+        `SELECT account_id, repo, branch, received_at, landed_at, weight,
+                squash, co_author
+           FROM commit_log WHERE commit_id = 'f77695ae7ad3'
+          ORDER BY account_id`,
+      ).all();
+      return results;
+    }
+
+    /**
+     * Runs the steps a minute apart, the lookalike pushed by `pusher` as its
+     * author. Answers each step's time and what it sent.
+     */
+    async function run(
+      order: readonly Step[],
+      pusher: { id: number; login: string },
+      squashMessage = "Greet the user by name (#12)",
+    ) {
+      const at = (step: Step) => T + 60 * order.indexOf(step);
+      const sent: Partial<Record<Step, Map<string, PushPayload>>> = {};
+      for (const step of order) {
+        sent[step] = await (step === "pullRequest"
+          ? deliverOutgoing(() =>
+              handlePullRequest(
+                env.DB,
+                pullRequestClosedSchema.parse(squashPr),
+              ),
+            )
+          : deliverPush(
+              step === "squash"
+                ? push({
+                    sha: SHA,
+                    repo: "Octo-Shipper/Hello-World",
+                    branch: "main",
+                    sender: { id: OCTO, login: "octo-shipper" },
+                    author: "octo-shipper",
+                    message: squashMessage,
+                  })
+                : push({
+                    sha: LOOKALIKE,
+                    repo: "mona-pair/lookalike",
+                    // Alone on its default branch: a squash candidate itself.
+                    branch: "main",
+                    sender: pusher,
+                    author: pusher.login,
+                    message: "Nothing to see",
+                  }),
+              at(step),
+            ));
+      }
+      return { at, sent };
+    }
+
+    it.each(ORDERS)(
+      "credits Octo's squash and leaves Mona's row as it was: %s, %s, %s",
+      async (...order) => {
+        const { octoPhone, monaPhone } = await seed();
+        const { at, sent } = await run(order, {
+          id: MONA,
+          login: "mona-pair",
+        });
+
+        expect(await rowsOfId()).toEqual([
+          {
+            account_id: OCTO,
+            repo: "Octo-Shipper/Hello-World",
+            branch: "main",
+            received_at: at("squash"),
+            landed_at: at("squash"),
+            weight: 5,
+            squash: 1,
+            co_author: 0,
+          },
+          {
+            account_id: MONA,
+            repo: "mona-pair/lookalike",
+            branch: "main",
+            received_at: at("lookalike"),
+            landed_at: at("lookalike"),
+            weight: 1,
+            squash: 0,
+            co_author: 0,
+          },
+        ]);
+
+        // What each catch-up reads.
+        expect(
+          await readLog(env.DB, { accountIds: [OCTO], now: T + 600 }),
+        ).toMatchObject([
+          { repo: "Octo-Shipper/Hello-World", weight: 5, squash: true },
+        ]);
+        expect(
+          await readLog(env.DB, { accountIds: [MONA], now: T + 600 }),
+        ).toMatchObject([
+          { repo: "mona-pair/lookalike", weight: 1, squash: false },
+        ]);
+
+        // The last of Octo's two deliveries sends him the squash.
+        const octoLast =
+          at("pullRequest") > at("squash") ? "pullRequest" : "squash";
+        expect(sent[octoLast]?.get(octoPhone)?.commits).toMatchObject([
+          { repo: "Octo-Shipper/Hello-World", weight: 5, squash: true },
+        ]);
+        // The pull request never reaches Mona's phone, and nothing raises
+        // her commit there.
+        expect(sent.pullRequest?.has(monaPhone)).toBe(false);
+        for (const delivery of Object.values(sent)) {
+          for (const c of delivery.get(monaPhone)?.commits ?? []) {
+            expect(c).toMatchObject({
+              repo: "mona-pair/lookalike",
+              weight: 1,
+              squash: false,
+            });
+          }
+        }
+      },
+    );
+
+    it.each(ORDERS)(
+      "leaves the author's own row in another repo as it was: %s, %s, %s",
+      async (...order) => {
+        await seed();
+        // Mona co-authored the squash.
+        const { at } = await run(
+          order,
+          { id: OCTO, login: "octo-shipper" },
+          "Greet the user by name (#12)\n\nCo-authored-by: Mona <5550002+mona-pair@users.noreply.github.com>",
+        );
+
+        const squashRow = {
+          repo: "Octo-Shipper/Hello-World",
+          received_at: at("squash"),
+        };
+        // One row per account and ID: whichever push came first holds
+        // Octo's. With his row elsewhere the pull request credits no one,
+        // in either order.
+        expect(await rowsOfId()).toMatchObject(
+          at("lookalike") < at("squash")
+            ? [
+                {
+                  account_id: OCTO,
+                  repo: "mona-pair/lookalike",
+                  received_at: at("lookalike"),
+                  weight: 1,
+                  squash: 0,
+                },
+                { account_id: MONA, ...squashRow, weight: 1, squash: 0 },
+              ]
+            : [
+                { account_id: OCTO, ...squashRow, weight: 5, squash: 1 },
+                { account_id: MONA, ...squashRow, weight: 5, squash: 1 },
+              ],
+        );
+      },
+    );
   });
 });
