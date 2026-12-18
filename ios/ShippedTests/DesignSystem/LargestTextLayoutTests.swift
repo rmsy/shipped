@@ -2,8 +2,8 @@
 // Each shared part, laid out on a 390-point phone at the largest
 // accessibility text size with long fixture strings, must fit the width and
 // be at least as tall as its text wrapped at that size: if a part truncated
-// a string to fewer lines, it would come out shorter. Text styles keep a long
-// word whole on the narrowest phone.
+// a string to fewer lines, it would come out shorter. Text styles, and the
+// paywall's arrow buttons, keep a long word whole on the narrowest phone.
 import XCTest
 import SwiftUI
 import UIKit
@@ -104,9 +104,11 @@ final class LargestTextLayoutTests: XCTestCase {
                                     "shrank more than the word needs")
     }
 
-    func testEveryTitleStyleKeepsALongWordWhole() {
+    func testEveryWholeWordStyleKeepsALongWordWhole() {
         let word = "responsibilities"
-        for style in ShippedTextStyle.all where style.keepsWordsWhole {
+        let styles = ShippedTextStyle.all.filter(\.keepsWordsWhole)
+        XCTAssertTrue(styles.contains(.button), "button labels should keep words whole")
+        for style in styles {
             XCTAssertGreaterThan(singleLineWidth(word, style), narrowWidth, "\(style.name): fixture should be wider")
             let size = fittedSize(Text(verbatim: word).shippedFont(style), width: narrowWidth)
             assertOneLine(size, style, "\(style.name) broke inside the word")
@@ -188,6 +190,50 @@ final class LargestTextLayoutTests: XCTestCase {
             assertFits(size, atLeast: wrappedHeight(longTitle, .button, width: labelWidth))
             XCTAssertGreaterThanOrEqual(size.height, Size.minimumHitTarget)
         }
+    }
+
+    /// Every label drawn with `ArrowLabel` in a button: the paywall's and
+    /// the trial reminder's.
+    private let arrowLabels = [
+        "Allow notifications", "Try again", "Continue",
+        "Subscribe", "Start my free week", "Start my free trial",
+    ]
+
+    /// The height of the label's text in an arrow button on the narrowest
+    /// phone at the largest size: the button less its vertical padding.
+    private func arrowButtonTextHeight(_ label: String) -> CGFloat {
+        let size = fittedSize(
+            Button {} label: { ArrowLabel(Text(verbatim: label)) }
+                .buttonStyle(ShippedButtonStyle(kind: .onBrand)),
+            width: narrowWidth
+        )
+        return size.height - 2 * Spacing.m
+    }
+
+    func testArrowButtonLabelsKeepEachWordWhole() {
+        // At the largest size "notifications" is wider than the text's
+        // space in the button (the button's inside less the arrow), so the
+        // label has to shrink to keep it whole.
+        let arrow = UIImage(systemName: "arrow.right",
+                            withConfiguration: UIImage.SymbolConfiguration(font: ShippedTextStyle.button.uiFont(at: largest)))
+        let arrowWidth = arrow?.size.width ?? 0
+        XCTAssertGreaterThan(arrowWidth, 0, "arrow should have a width")
+        let textWidth = narrowWidth - 2 * Spacing.screen - Spacing.s - arrowWidth
+        XCTAssertGreaterThan(singleLineWidth("notifications", .button), textWidth,
+                             "fixture should be wider than the label's space")
+        for label in arrowLabels {
+            for word in label.split(separator: " ").map(String.init) {
+                assertOneLine(CGSize(width: 0, height: arrowButtonTextHeight(word)), .button,
+                              "\(label): broke inside “\(word)”")
+            }
+        }
+    }
+
+    func testAllowNotificationsWrapsBetweenItsWords() {
+        // Whole words, each line at most full size: two lines at most,
+        // where breaking "notifications" took three.
+        let height = arrowButtonTextHeight("Allow notifications")
+        XCTAssertLessThanOrEqual(height, 2 * lineHeight(.button) + 1, "broke inside a word")
     }
 
     func testStackedButtons() {

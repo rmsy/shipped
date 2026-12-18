@@ -3,12 +3,12 @@
 // SF Pro at a size taken from a board, and scales with Dynamic Type
 // relative to the system style named beside it. Huge numerals stop growing
 // at `maximumSize`: they are already larger than any accessibility size,
-// and the HIG lets large text scale less. The title styles keep their words
-// whole: where a word is wider than the space it has, the text shrinks
-// until that word fits, instead of breaking inside it. Numbers in the
-// tightly tracked numeral styles are set with `Text(trackedNumber:)`, which
-// keeps their last digit whole. In SharedKit, so the widgets set their type
-// from the same styles as the app.
+// and the HIG lets large text scale less. The title styles and button
+// labels keep their words whole: where a word is wider than the space it
+// has, the text shrinks until that word fits, instead of breaking inside
+// it. Numbers in the tightly tracked numeral styles are set with
+// `Text(trackedNumber:)`, which keeps their last digit whole. In SharedKit,
+// so the widgets set their type from the same styles as the app.
 import SwiftUI
 import UIKit
 
@@ -28,7 +28,8 @@ public struct ShippedTextStyle: Hashable, Sendable {
     public let maximumSize: CGFloat?
     /// Whether the text shrinks to keep a long word whole rather than break
     /// it. On for the title styles, whose words are widest at the largest
-    /// sizes; smaller text wraps as usual.
+    /// sizes, and for button labels, whose line is narrowest; other text
+    /// wraps as usual.
     public internal(set) var keepsWordsWhole = false
 
     public enum Weight: Hashable, Sendable {
@@ -193,10 +194,11 @@ extension ShippedTextStyle {
         name: "eyebrow", size: 17, weight: .bold, trackingEm: 0,
         relativeTo: .headline, maximumSize: nil
     )
-    /// Button labels. 17 pt bold.
+    /// Button labels. 17 pt bold. A button's line is short, so at the
+    /// largest sizes a long word ("notifications") is wider than it.
     public static let button = ShippedTextStyle(
         name: "button", size: 17, weight: .bold, trackingEm: 0,
-        relativeTo: .body, maximumSize: nil
+        relativeTo: .body, maximumSize: nil, keepsWordsWhole: true
     )
     /// A card's or large row's second line. 16 pt.
     public static let detail = ShippedTextStyle(
@@ -308,7 +310,8 @@ private struct ShippedFontModifier: ViewModifier {
     // it shrinks the whole text instead, only as far as the longest word
     // needs, and still wraps between words.
 
-    /// More lines than any title takes at any size, so it never truncates.
+    /// More lines than any title or button label takes at any size, so it
+    /// never truncates.
     private static let wholeWordsLineLimit = 100
     /// The furthest a title shrinks. A word that needs more still breaks: at
     /// the largest size on a 375-point phone, that's a word of more than
