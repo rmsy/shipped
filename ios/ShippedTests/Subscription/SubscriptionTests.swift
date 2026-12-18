@@ -158,7 +158,7 @@ final class PaymentProblemCardTests: XCTestCase {
             return XCTFail("Not a payment problem")
         }
         var markers = model.syncedMarkers
-        markers.dismissedMessages[PaymentProblemCard.dismissalKey(accessEndsAt: end)] = model.now
+        markers.dismissedMessages[PaymentProblemCard.dismissalKey(accessEndsAt: end, timeZone: model.timeZone)] = model.now
         try model.save(.syncedMarkers(markers))
         XCTAssertNil(PaymentProblemCard.offer(model))
 
@@ -170,6 +170,17 @@ final class PaymentProblemCardTests: XCTestCase {
         store.replace(changed)
         model.reload()
         XCTAssertNotNil(PaymentProblemCard.offer(model))
+    }
+
+    func testTheKeyIsTheDayTheGracePeriodEnds() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/Chicago"))
+        let end = Fixture.now(in: zone).addingTimeInterval(9 * 86_400)
+        let key = PaymentProblemCard.dismissalKey(accessEndsAt: end, timeZone: zone)
+        XCTAssertEqual(key, "subscription.paymentProblem.2026-12-26")
+        // The same payment problem read again a little later keeps its key.
+        XCTAssertEqual(PaymentProblemCard.dismissalKey(accessEndsAt: end.addingTimeInterval(60), timeZone: zone), key)
+        XCTAssertEqual(PaymentProblemCard.dismissalKey(accessEndsAt: nil, timeZone: zone),
+                       "subscription.paymentProblem.unknown")
     }
 
     func testTheCardTakesTodaysSlot() {

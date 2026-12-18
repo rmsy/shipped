@@ -66,7 +66,7 @@ struct PaymentProblemCard: View {
     /// process wrote the markers since they were read, reads them again and
     /// tries once more; a failure leaves the card up, to try again.
     private func putAway() {
-        let key = PaymentProblemCard.dismissalKey(accessEndsAt: accessEndsAt)
+        let key = PaymentProblemCard.dismissalKey(accessEndsAt: accessEndsAt, timeZone: model.timeZone)
         for _ in 0..<2 {
             var markers = model.syncedMarkers
             guard markers.dismissedMessages[key] == nil else { return }
@@ -86,17 +86,20 @@ extension PaymentProblemCard {
     /// whose card hasn't been put away.
     @MainActor static func offer(_ model: AppModel) -> TodayCardOffer? {
         guard case .paymentProblem(let accessEndsAt) = SubscriptionStanding(model.subscription, now: model.now),
-              model.syncedMarkers.dismissedMessages[dismissalKey(accessEndsAt: accessEndsAt)] == nil else { return nil }
+              model.syncedMarkers.dismissedMessages[dismissalKey(accessEndsAt: accessEndsAt, timeZone: model.timeZone)] == nil
+        else { return nil }
         return TodayCardOffer(id: "subscription.paymentProblem", urgency: .attention) {
             PaymentProblemCard(accessEndsAt: accessEndsAt)
         }
     }
 
     /// One payment problem's key among the dismissed messages: by the day
-    /// its grace period ends, so a later payment problem shows its card
-    /// again.
-    static func dismissalKey(accessEndsAt: Date?) -> String {
-        let end = accessEndsAt.map { String(Int($0.timeIntervalSince1970)) } ?? "unknown"
+    /// its grace period ends ("2026-12-26"), so a later payment problem
+    /// shows its card again, while the same one read again a few minutes
+    /// apart doesn't. With no end date from Apple, every such payment
+    /// problem shares one key.
+    static func dismissalKey(accessEndsAt: Date?, timeZone: TimeZone) -> String {
+        let end = accessEndsAt.flatMap { DayKey(containing: $0, in: timeZone)?.rawValue } ?? "unknown"
         return "subscription.paymentProblem.\(end)"
     }
 }
