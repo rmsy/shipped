@@ -202,9 +202,11 @@ final class ProgressTests: XCTestCase {
             try Counting.direct(1, at: try Counting.time("2026-12-15T18:00:00Z")),
             try Counting.direct(2, at: try Counting.time("2026-12-15T19:00:00Z")),
         ])
-        let closed = try close(day, try Counting.settings(goal: 2), at: "2026-12-16T10:00:00Z")
+        let settings = try Counting.settings(goal: 2)
+        let closed = try close(day, settings, at: "2026-12-16T10:00:00Z")
         XCTAssertEqual(closed.close, DayClose(goal: 2, counted: 2, kind: .counting,
-                                              closedAt: try Counting.time("2026-12-16T10:00:00Z")))
+                                              closedAt: try Counting.time("2026-12-16T10:00:00Z"),
+                                              countedBy: DayEndBasis(settings, timeZone: try Counting.chicago())))
         XCTAssertEqual(closed.close?.met, true)
         XCTAssertEqual(closed.goalMetAt, try Counting.time("2026-12-15T19:00:00Z"))
         XCTAssertEqual(closed.commits, day.commits)
@@ -251,12 +253,20 @@ final class ProgressTests: XCTestCase {
         XCTAssertEqual(try close(friday, settings).close?.kind, .counting)
     }
 
-    // MARK: Moving a closed day's end
+    // MARK: Moving a closed day's bounds
 
     /// December 15 by a 4:00 AM day end, in Chicago: 10:00 UTC on the 15th
     /// to 10:00 UTC on the 16th.
     private func fifteenthByFourAM() throws -> DayInterval {
         try DayBoundary.interval(of: try Counting.day("2026-12-15"), dayEnd: .fourAM, timeZone: try Counting.chicago())
+    }
+
+    /// `day` (December 15) worked out again with its end moved to `end`.
+    private func moveEnd(_ day: DayRecord, to end: Date, _ settings: UserSettings) throws -> DayRecord {
+        let closed = try fifteenthByFourAM()
+        return DayProgress.movingBounds(of: day, closed: closed,
+                                        to: DayInterval(day: closed.day, start: closed.start, end: end),
+                                        settings: settings)
     }
 
     /// December 15 closed by a 4:00 AM day end.
@@ -278,8 +288,7 @@ final class ProgressTests: XCTestCase {
         XCTAssertEqual(day.goalMetAt, late.landedAt)
 
         // A 2:00 AM day end: the day now ends at 08:00 UTC.
-        let moved = DayProgress.movingEnd(of: day, closed: try fifteenthByFourAM(),
-                                          to: try Counting.time("2026-12-16T08:00:00Z"), settings: settings)
+        let moved = try moveEnd(day, to: try Counting.time("2026-12-16T08:00:00Z"), settings)
         XCTAssertEqual(moved.close?.counted, 1)
         XCTAssertEqual(moved.close?.met, false)
         XCTAssertNil(moved.goalMetAt)
@@ -297,17 +306,14 @@ final class ProgressTests: XCTestCase {
         // Met at 2:30 AM as far as the close knew, as when the "met" time
         // came from another device.
         day.goalMetAt = late.landedAt
-        let moved = DayProgress.movingEnd(of: day, closed: try fifteenthByFourAM(),
-                                          to: try Counting.time("2026-12-16T08:00:00Z"), settings: settings)
+        let moved = try moveEnd(day, to: try Counting.time("2026-12-16T08:00:00Z"), settings)
         XCTAssertEqual(moved.close?.counted, 2)
         XCTAssertEqual(moved.close?.met, true)
         XCTAssertEqual(moved.goalMetAt, second.landedAt)
 
         // A "met" time before the new end stands.
         day.goalMetAt = second.landedAt
-        XCTAssertEqual(DayProgress.movingEnd(of: day, closed: try fifteenthByFourAM(),
-                                             to: try Counting.time("2026-12-16T08:00:00Z"),
-                                             settings: settings).goalMetAt, second.landedAt)
+        XCTAssertEqual(try moveEnd(day, to: try Counting.time("2026-12-16T08:00:00Z"), settings).goalMetAt, second.landedAt)
     }
 
     func testALaterEndAddsTheCommitsThatCameInAndCanMeetTheGoal() throws {
@@ -320,8 +326,7 @@ final class ProgressTests: XCTestCase {
         let first = try Counting.direct(2, at: try Counting.time("2026-12-16T10:30:00Z"))
         let squash = try Counting.direct(3, at: try Counting.time("2026-12-16T11:30:00Z"), weight: 3, isSquash: true)
         let refiled = DayLedger.adding([first, squash], to: day)
-        let moved = DayProgress.movingEnd(of: refiled, closed: try fifteenthByFourAM(),
-                                          to: try Counting.time("2026-12-16T12:00:00Z"), settings: settings)
+        let moved = try moveEnd(refiled, to: try Counting.time("2026-12-16T12:00:00Z"), settings)
         XCTAssertEqual(moved.close?.counted, 5, "the squash moves with its whole weight")
         XCTAssertEqual(moved.close?.met, true)
         XCTAssertEqual(moved.goalMetAt, squash.landedAt)
@@ -336,8 +341,7 @@ final class ProgressTests: XCTestCase {
         // rmsy/other is turned off since.
         var settings = try Counting.settings(goal: 2)
         settings.repoSwitches["rmsy/other"] = Counting.stamped(false)
-        let moved = DayProgress.movingEnd(of: day, closed: try fifteenthByFourAM(),
-                                          to: try Counting.time("2026-12-16T08:00:00Z"), settings: settings)
+        let moved = try moveEnd(day, to: try Counting.time("2026-12-16T08:00:00Z"), settings)
         XCTAssertEqual(moved.close?.counted, 2)
         XCTAssertEqual(moved.close?.met, true)
     }
@@ -347,11 +351,9 @@ final class ProgressTests: XCTestCase {
         let morning = try Counting.direct(1, at: try Counting.time("2026-12-15T15:00:00Z"))
         let day = try closed([morning], goal: 2)
         let earlier = try Counting.time("2026-12-16T08:00:00Z")
-        XCTAssertEqual(DayProgress.movingEnd(of: day, closed: try fifteenthByFourAM(), to: earlier,
-                                             settings: settings), day)
+        XCTAssertEqual(try moveEnd(day, to: earlier, settings), day)
         let open = try record("2026-12-15", [try Counting.direct(2, at: try Counting.time("2026-12-16T08:30:00Z"))])
-        XCTAssertEqual(DayProgress.movingEnd(of: open, closed: try fifteenthByFourAM(), to: earlier,
-                                             settings: settings), open)
+        XCTAssertEqual(try moveEnd(open, to: earlier, settings), open)
     }
 
     func testALapsedDayKeepsItsKindAndStaysUnmet() throws {
@@ -360,8 +362,7 @@ final class ProgressTests: XCTestCase {
         var day = try closed([], goal: 1, lapsed: true)
         XCTAssertEqual(day.close?.kind, .lapsed)
         day = DayLedger.adding([late], to: day)
-        let moved = DayProgress.movingEnd(of: day, closed: try fifteenthByFourAM(),
-                                          to: try Counting.time("2026-12-16T12:00:00Z"), settings: settings)
+        let moved = try moveEnd(day, to: try Counting.time("2026-12-16T12:00:00Z"), settings)
         XCTAssertEqual(moved.close?.counted, 1)
         XCTAssertEqual(moved.close?.kind, .lapsed)
         XCTAssertEqual(moved.close?.met, false)

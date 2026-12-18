@@ -7,7 +7,8 @@ import Foundation
 ///
 /// - a day is a union of commit IDs that never lowers a count, keeps the
 ///   earliest "met" and "recap seen" times, and never changes how the day
-///   ended because of the commits it adds;
+///   ended because of the commits it adds; of two closes, the one counted
+///   by the later-changed day end wins;
 /// - each setting takes its most recent change, by the time it was changed;
 /// - a linked account removed on one device stays removed;
 /// - pass uses in the same week are one use;
@@ -46,8 +47,12 @@ public enum Merge {
         result.recapSeenAt = earliest(local.recapSeenAt, remote.recapSeenAt)
         // A day that closed unmet has no "met" time (counting clears it), so
         // one device's earlier "met" doesn't contradict the close it keeps.
+        // A close worked out again for a later day end brings its own "met"
+        // time: the other one was worked out by the day end it replaced.
         if let close = result.close, !close.met {
             result.goalMetAt = nil
+        } else if let newer = laterDayEnd(local.close, remote.close) {
+            result.goalMetAt = newer == local.close ? local.goalMetAt : remote.goalMetAt
         } else {
             result.goalMetAt = earliest(local.goalMetAt, remote.goalMetAt)
         }
@@ -64,18 +69,34 @@ public enum Merge {
 
     /// How a day ended, when two devices each closed it. A close is never
     /// changed by commits added later (only a moved day end works one out
-    /// again, on each device: `DayProgress.movingEnd`), so a merge picks
-    /// one of the two whole: a met close first, then a day that didn't
-    /// count (a day off, or the subscription lapsed: neither breaks a
-    /// streak) over a missed one, then the higher count, then the earlier
-    /// close.
+    /// again: `DayProgress.movingBounds`), so a merge picks one of the two
+    /// whole. First the one counted by the later-changed day end
+    /// (`DayClose.countedBy`; one without it counts as the earliest): the settings
+    /// merge picks the day end by the same stamp, so the close kept is the
+    /// one counted by the day end the settings keep, and a device that
+    /// hadn't caught up can't bring an older result back. Then a met close,
+    /// then a day that didn't count (a day off, or the subscription lapsed:
+    /// neither breaks a streak) over a missed one, then the higher count,
+    /// then the earlier close.
     public static func close(_ local: DayClose?, _ remote: DayClose?) -> DayClose? {
         guard let local, let remote else { return local ?? remote }
+        if let later = laterDayEnd(local, remote) { return later }
         func rank(_ close: DayClose) -> Int { close.met ? 2 : close.kind == .counting ? 0 : 1 }
         if rank(local) != rank(remote) { return rank(local) > rank(remote) ? local : remote }
         if local.counted != remote.counted { return local.counted > remote.counted ? local : remote }
         if local.closedAt != remote.closedAt { return local.closedAt < remote.closedAt ? local : remote }
         return tieBreak(local, remote)
+    }
+
+    /// Of two closes, the one counted by the later-changed day end, or `nil`
+    /// when they were counted by the same change. A close from before
+    /// `countedBy` counts as counted by the earliest, so every device puts
+    /// closes in the same order whichever pairs it merges first.
+    static func laterDayEnd(_ a: DayClose?, _ b: DayClose?) -> DayClose? {
+        guard let a, let b else { return nil }
+        let (stampA, stampB) = (a.countedBy?.changedAt ?? .distantPast, b.countedBy?.changedAt ?? .distantPast)
+        guard stampA != stampB else { return nil }
+        return stampA > stampB ? a : b
     }
 
     // MARK: Settings

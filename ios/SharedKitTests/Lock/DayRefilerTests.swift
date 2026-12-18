@@ -15,8 +15,11 @@ final class DayRefilerTests: LockStoreTestCase {
         try run(at: firstRun)
     }
 
+    /// Changes the day end, a minute after its last change.
     private func setDayEnd(_ dayEnd: DayEnd) throws {
-        try store.update(.settings) { $0.dayEnd = Counting.stamped(dayEnd) }
+        try store.update(.settings) { settings in
+            settings.dayEnd = Stamped(dayEnd, changedAt: settings.dayEnd.changedAt.addingTimeInterval(60))
+        }
     }
 
     /// Adds commits pushed straight to the default branch at `times`,
@@ -33,6 +36,20 @@ final class DayRefilerTests: LockStoreTestCase {
         record.close = nil
         return try DayProgress.counted(record, settings: try store.read(.settings),
                                        timeZone: try timeZone ?? Counting.chicago())
+    }
+
+    /// The current day end in Chicago, as a close names it.
+    private func basis(_ timeZone: TimeZone? = nil) throws -> DayEndBasis {
+        DayEndBasis(try store.read(.settings), timeZone: try timeZone ?? Counting.chicago())
+    }
+
+    /// Puts `day`'s close back as `close`, as when iCloud brings another
+    /// device's version.
+    private func sync(_ day: String, close: DayClose?, goalMetAt: Date? = nil) throws {
+        try store.update(.day(Counting.day(day))) { record in
+            record.close = close
+            record.goalMetAt = goalMetAt
+        }
     }
 
     private func streak(today: String) throws -> StreakSummary {
@@ -59,7 +76,8 @@ final class DayRefilerTests: LockStoreTestCase {
 
         let before = try record("2026-12-15")
         XCTAssertEqual(before.close, DayClose(goal: 2, counted: 1, kind: .counting,
-                                              closedAt: try Counting.time("2026-12-16T10:00:00Z")))
+                                              closedAt: try Counting.time("2026-12-16T10:00:00Z"),
+                                              countedBy: try basis()))
         XCTAssertNil(before.goalMetAt)
         XCTAssertEqual(before.commits.count, 2, "nothing is removed")
         XCTAssertEqual(try counted("2026-12-16"), 1)
@@ -241,7 +259,106 @@ final class DayRefilerTests: LockStoreTestCase {
         let closed = try record("2026-12-15")
         try setDayEnd(try Counting.dayEnd(150))
         try run(at: "2026-12-16T18:00:00Z", .settingsChanged)
-        XCTAssertEqual(try record("2026-12-15"), closed)
+        var restamped = closed
+        restamped.close?.countedBy = try basis()
+        XCTAssertEqual(try record("2026-12-15"), restamped, "only which day end it is counted by changes")
         XCTAssertEqual(try store.dayKeys(), [try Counting.day("2026-12-15")])
+    }
+
+    // MARK: Closes from other devices
+
+    func testADayAlreadyWorkedOutForTheNewDayEndIsNotWorkedOutAgain() throws {
+        try setUpDevice(firstRun: "2026-12-15T15:30:00Z")
+        try push("2026-12-15", ["2026-12-15T15:00:00Z", "2026-12-16T08:30:00Z"], first: 1)
+        try run(at: "2026-12-16T10:00:00Z", .dayEnd)
+        // Another device moved the day end to 2:00 AM and worked December 15
+        // out again; iCloud brings that day before the setting.
+        let twoAM = try Counting.dayEnd(120)
+        let changed = try Counting.time("2026-12-16T17:59:00Z")
+        let reworked = DayClose(goal: 2, counted: 1, kind: .counting,
+                                closedAt: try Counting.time("2026-12-16T10:00:00Z"),
+                                countedBy: DayEndBasis(dayEnd: twoAM, timeZone: "America/Chicago", changedAt: changed))
+        try sync("2026-12-15", close: reworked)
+        try run(at: "2026-12-16T18:00:00Z", .push)
+        XCTAssertEqual(try record("2026-12-15").close, reworked, "a close from a newer setting is left alone")
+
+        try store.update(.settings) { $0.dayEnd = Stamped(twoAM, changedAt: changed) }
+        try run(at: "2026-12-16T18:01:00Z", .settingsChanged)
+        XCTAssertEqual(try record("2026-12-15").close, reworked, "not taken off a second time")
+        XCTAssertEqual(try counted("2026-12-16"), 1)
+    }
+
+    func testAnOlderCloseFromAnotherDeviceIsWorkedOutFromTheDayEndItNames() throws {
+        // This device has run with a 2:00 AM day end all along.
+        try setUpDevice(dayEnd: try Counting.dayEnd(120), firstRun: "2026-12-15T15:30:00Z")
+        try push("2026-12-15", ["2026-12-15T15:00:00Z", "2026-12-16T08:30:00Z"], first: 1)
+        try push("2026-12-16", ["2026-12-16T08:30:00Z"], first: 2)
+        try run(at: "2026-12-16T18:00:00Z")
+        // A device that hadn't caught up closed December 15 by its old 4:00
+        // AM day end, counting 2:30 AM on the 16th, and iCloud kept it.
+        let older = DayClose(goal: 2, counted: 2, kind: .counting,
+                             closedAt: try Counting.time("2026-12-16T10:00:00Z"),
+                             countedBy: DayEndBasis(dayEnd: .fourAM, timeZone: "America/Chicago",
+                                                    changedAt: try Counting.time("2026-11-01T00:00:00Z")))
+        try sync("2026-12-15", close: older, goalMetAt: try Counting.time("2026-12-16T08:30:00Z"))
+
+        try run(at: "2026-12-16T18:05:00Z", .push)
+        let reworked = try record("2026-12-15")
+        XCTAssertEqual(reworked.close?.counted, 1)
+        XCTAssertEqual(reworked.close?.met, false)
+        XCTAssertNil(reworked.goalMetAt)
+        XCTAssertEqual(reworked.close?.countedBy, try basis())
+        // Once.
+        try run(at: "2026-12-16T18:06:00Z", .push)
+        XCTAssertEqual(try record("2026-12-15"), reworked)
+    }
+
+    func testATodaysCloseThatSyncsBackAfterALaterDayEndIsOpenedAgain() throws {
+        try setUpDevice(dayEnd: try Counting.dayEnd(120), firstRun: "2026-12-15T15:30:00Z")
+        try push("2026-12-16", ["2026-12-16T15:00:00Z"], first: 1)
+        try run(at: "2026-12-17T08:00:00Z", .dayEnd)
+        let closed = try record("2026-12-16").close
+        XCTAssertNotNil(closed)
+        // At 3:00 AM on the 17th the day end moves to 4:00 AM: December 16
+        // is today again, and opened.
+        try setDayEnd(.fourAM)
+        try run(at: "2026-12-17T09:00:00Z", .settingsChanged)
+        XCTAssertNil(try record("2026-12-16").close)
+        // A device that hadn't caught up brings the 2:00 AM close back.
+        try sync("2026-12-16", close: closed)
+        try run(at: "2026-12-17T09:05:00Z", .push)
+        XCTAssertNil(try record("2026-12-16").close)
+    }
+
+    func testAnOlderCloseAfterADayAlreadyWorkedOutMovesItsStartToo() throws {
+        let twoAM = try Counting.dayEnd(120)
+        try setUpDevice(dayEnd: twoAM, firstRun: "2026-12-15T15:30:00Z")
+        try push("2026-12-15", ["2026-12-15T15:00:00Z"], first: 1)
+        try run(at: "2026-12-16T08:00:00Z", .dayEnd)
+        // 3:00 AM and 9:00 AM on the 16th, and 3:00 AM on the 17th, which a
+        // 4:00 AM day end files into December 16.
+        try push("2026-12-16", ["2026-12-16T09:00:00Z", "2026-12-16T15:00:00Z", "2026-12-17T09:00:00Z"],
+                 first: 2)
+        // The day end moves to 4:00 AM: 3:00 AM on the 16th counts on
+        // December 15 now.
+        try setDayEnd(.fourAM)
+        try run(at: "2026-12-16T18:00:00Z", .settingsChanged)
+        XCTAssertEqual(try record("2026-12-15").close?.counted, 2)
+        // This phone is off when December 16 ends. A device still on 2:00 AM
+        // closes it, counting 3:00 and 9:00 AM on the 16th, and iCloud keeps
+        // that close.
+        let older = DayClose(goal: 2, counted: 2, kind: .counting,
+                             closedAt: try Counting.time("2026-12-17T08:00:00Z"),
+                             countedBy: DayEndBasis(try Lock.settings(dayEnd: twoAM), timeZone: try Counting.chicago()))
+        try sync("2026-12-16", close: older, goalMetAt: try Counting.time("2026-12-16T15:00:00Z"))
+
+        try run(at: "2026-12-17T18:00:00Z", .appOpen)
+        // 3:00 AM on the 16th left (it counts on December 15), 3:00 AM on the
+        // 17th came in: still 2, and nothing counts on two days.
+        let sixteenth = try record("2026-12-16")
+        XCTAssertEqual(sixteenth.close?.counted, 2)
+        XCTAssertEqual(sixteenth.close?.countedBy, try basis())
+        XCTAssertEqual(sixteenth.goalMetAt, try Counting.time("2026-12-17T09:00:00Z"))
+        XCTAssertEqual(try record("2026-12-15").close?.counted, 2)
     }
 }

@@ -14,7 +14,9 @@ touch CloudKit.
   as JSON in the encrypted field `payload`, and `format` (1).
 - **Merging** (`Merge.swift`, `SyncReplica.swift`) is pure and
   the same in any order: a day is a union of commits that never lowers a
-  count, and its close never changes; each setting takes its latest change;
+  count, and added commits never change its close; of two closes, the one
+  counted by the later-changed day end (`DayClose.countedBy`, #159) wins,
+  with its "met" time; each setting takes its latest change;
   a removed account stays removed; one pass use per week, by the pass's own
   rule (`PassRules.merged`). A record from a
   newer version is left as it is, in iCloud and here.

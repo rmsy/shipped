@@ -185,6 +185,20 @@ final class ModelTests: XCTestCase {
         XCTAssertThrowsError(try decoder.decode(CommitID.self, from: Data(#""ABC""#.utf8)))
     }
 
+    func testADayCloseSaysWhichDayEndItWasCountedByAndReadsWithoutIt() throws {
+        let basis = DayEndBasis(dayEnd: .fourAM, timeZone: "America/Chicago", changedAt: t0)
+        let close = DayClose(goal: 3, counted: 3, kind: .counting, closedAt: t0, countedBy: basis)
+        XCTAssertEqual(try roundTrip(close), close)
+        // Written before the field existed: no key, and it reads as `nil`.
+        var json = try object(try ContractCoding.modelEncoder().encode(close))
+        json["countedBy"] = nil
+        let old = try JSONEncoder().encode(JSONValue.object(json))
+        let decoded = try ContractCoding.decoder().decode(DayClose.self, from: old)
+        XCTAssertNil(decoded.countedBy)
+        XCTAssertEqual(decoded.counted, 3)
+        XCTAssertNil(try object(try ContractCoding.modelEncoder().encode(decoded))["countedBy"])
+    }
+
     func testDayCloseMetOnlyOnACountingDay() {
         XCTAssertTrue(DayClose(goal: 3, counted: 3, kind: .counting, closedAt: t0).met)
         XCTAssertFalse(DayClose(goal: 3, counted: 2, kind: .counting, closedAt: t0).met)
