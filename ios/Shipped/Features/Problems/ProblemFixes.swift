@@ -15,8 +15,9 @@ protocol ProblemFixing {
     /// Installs the GitHub App, signs in and links the account
     /// (`GitHubConnect.connect`).
     func connect() async -> GitHubConnect.Outcome
-    /// Registers this device again now, without waiting for the next retry.
-    func tryRegistrationAgain()
+    /// Registers this device again now, without waiting for the next
+    /// retry, and returns once it is done.
+    func tryRegistrationAgain() async
 }
 
 extension AppModel {
@@ -35,7 +36,7 @@ extension AppModel {
     var registrationFailures: Int {
         #if DEBUG
         if runsOnFixture {
-            return deviceMarkers.registrationError == nil ? 0 : RegistrationCard.repeatedFailures
+            return deviceMarkers.registrationError == nil ? 0 : ProblemCards.repeatedFailures
         }
         #endif
         return PushRegistration.shared.status.failures
@@ -55,8 +56,8 @@ struct LiveProblemFixes: ProblemFixing {
         return await step.connect()
     }
 
-    func tryRegistrationAgain() {
-        PushRegistration.shared.tryAgain()
+    func tryRegistrationAgain() async {
+        await PushRegistration.shared.tryAgain()
     }
 
     /// `nil` only before launch sets the client, which a screen never sees.
@@ -85,7 +86,7 @@ struct FixtureProblemFixes: ProblemFixing {
         return link(WireAccount(id: first?.id ?? 1001, login: first?.login ?? "mona", state: .active))
     }
 
-    func tryRegistrationAgain() {
+    func tryRegistrationAgain() async {
         var snapshot = store.snapshot
         snapshot.deviceMarkers.registrationError = nil
         store.replace(snapshot)

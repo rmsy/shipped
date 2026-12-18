@@ -9,20 +9,6 @@ import SharedKit
 final class ProblemsTests: XCTestCase {
     private let account = LinkedAccount(id: 1001, login: "mona", linkedAt: .distantPast, changedAt: .distantPast)
 
-    // MARK: Pages
-
-    func testEachProblemHasItsPage() {
-        XCTAssertEqual(ProblemPage(.reconnectGitHub, appMissing: false), .reconnectGitHub)
-        XCTAssertEqual(ProblemPage(.gitHubNotConnected, appMissing: false), .connectGitHub)
-        XCTAssertEqual(ProblemPage(.screenTimeOff, appMissing: false), .screenTimeOff)
-    }
-
-    func testReconnectingWithTheAppInstalledNowhereOffersConnect() {
-        XCTAssertEqual(ProblemPage(.reconnectGitHub, appMissing: true), .connectGitHub)
-        // Only reconnecting turns into connecting.
-        XCTAssertEqual(ProblemPage(.screenTimeOff, appMissing: true), .screenTimeOff)
-    }
-
     // MARK: Connect outcomes
 
     func testALinkedAccountFixesIt() {
@@ -72,19 +58,10 @@ final class ProblemsTests: XCTestCase {
 
     // MARK: Cards
 
-    func testRegistrationCardWaitsForRepeatedFailures() {
-        XCTAssertFalse(RegistrationCard.shows(failures: 0))
-        XCTAssertFalse(RegistrationCard.shows(failures: RegistrationCard.repeatedFailures - 1))
-        XCTAssertTrue(RegistrationCard.shows(failures: RegistrationCard.repeatedFailures))
-    }
-
-    func testAppsUnreadableCardFollowsTheLastLock() {
-        var markers = DeviceMarkers()
-        XCTAssertFalse(AppsUnreadableCard.shows(markers))
-        markers.lastLock = LockOutcome(reason: .goalNotMet)
-        XCTAssertFalse(AppsUnreadableCard.shows(markers))
-        markers.lastLock = LockOutcome(reason: .appsUnreadable)
-        XCTAssertTrue(AppsUnreadableCard.shows(markers))
+    func testUnreadableAppsOutrankTheQuietRegistrationCard() {
+        XCTAssertEqual(ProblemCards.appsUnreadable(AppModel(source: FakeStore(.appsUnreadable)))?.urgency, .action)
+        XCTAssertEqual(ProblemCards.registrationFailing(AppModel(source: FakeStore(.registrationFailing)))?.urgency,
+                       .attention)
     }
 
     func testEachCardHasItsFixture() {
@@ -113,16 +90,16 @@ final class ProblemsTests: XCTestCase {
         XCTAssertEqual(model.accounts.map(\.state), [.active])
     }
 
-    func testFixtureRegistrationTryAgainClearsTheCard() {
+    func testFixtureRegistrationTryAgainClearsTheCard() async {
         let model = AppModel(source: FakeStore(.registrationFailing))
-        XCTAssertEqual(model.registrationFailures, RegistrationCard.repeatedFailures)
-        model.problemFixes.tryRegistrationAgain()
+        XCTAssertEqual(model.registrationFailures, ProblemCards.repeatedFailures)
+        await model.problemFixes.tryRegistrationAgain()
         model.reload()
         XCTAssertEqual(model.registrationFailures, 0)
     }
 
     private func offers(_ fixture: Fixture) -> [String] {
         let model = AppModel(source: FakeStore(fixture))
-        return [ProblemCards.appsUnreadable(model), ProblemCards.registrationFailing(model)].compactMap { $0?.id }
+        return TodayCardSources.all.compactMap { $0(model)?.id }
     }
 }

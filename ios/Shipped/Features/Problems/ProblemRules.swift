@@ -4,22 +4,6 @@
 import Foundation
 import SharedKit
 
-/// What the problem screen shows: the problem, or GitHub's connect page in
-/// its place when reconnecting found the App installed nowhere.
-enum ProblemPage: Equatable {
-    case reconnectGitHub
-    case connectGitHub
-    case screenTimeOff
-
-    init(_ problem: Problem, appMissing: Bool) {
-        switch problem {
-        case .screenTimeOff: self = .screenTimeOff
-        case .gitHubNotConnected: self = .connectGitHub
-        case .reconnectGitHub: self = appMissing ? .connectGitHub : .reconnectGitHub
-        }
-    }
-}
-
 /// What the screen does with a connect step's outcome.
 enum ConnectResult: Equatable {
     /// Linked and working: back to Today. The problem goes by itself.
@@ -77,25 +61,5 @@ enum ScreenTimeAccess {
     static func change(saved: Bool?, systemAllows: Bool, setupFinished: Bool) -> Bool? {
         guard setupFinished, let saved, saved != systemAllows else { return nil }
         return systemAllows
-    }
-}
-
-/// The registration card's rule.
-enum RegistrationCard {
-    /// Failures in a row before the card shows: with the retries' backoff
-    /// (30 seconds, then 1 and 2 minutes), about three and a half minutes
-    /// of trying.
-    static let repeatedFailures = 3
-
-    static func shows(failures: Int) -> Bool {
-        failures >= repeatedFailures
-    }
-}
-
-/// The picked-apps card's rule: the lock last found this device's picks
-/// unreadable, as on a phone restored from a backup.
-enum AppsUnreadableCard {
-    static func shows(_ markers: DeviceMarkers) -> Bool {
-        markers.lastLock?.reason == .appsUnreadable
     }
 }

@@ -10,24 +10,32 @@ enum ProblemCards {
     /// backup: the apps are unlocked, and Pick apps opens Settings' Locked
     /// apps page. Goes once the lock reads the new picks.
     @MainActor static func appsUnreadable(_ model: AppModel) -> TodayCardOffer? {
-        guard AppsUnreadableCard.shows(model.deviceMarkers) else { return nil }
-        return TodayCardOffer(id: "problem.appsUnreadable", urgency: .action) { AppsUnreadableCardView() }
+        guard model.deviceMarkers.lastLock?.reason == .appsUnreadable else { return nil }
+        let id = "problem.appsUnreadable"
+        return TodayCardOffer(id: id, urgency: .action) { AppsUnreadableCardView(id: id) }
     }
 
     /// Registering this device for its commits keeps failing: a quiet
     /// card with Try again. Goes once a registration works.
     @MainActor static func registrationFailing(_ model: AppModel) -> TodayCardOffer? {
-        guard RegistrationCard.shows(failures: model.registrationFailures) else { return nil }
-        return TodayCardOffer(id: "problem.registration", urgency: .attention) { RegistrationCardView() }
+        guard model.registrationFailures >= repeatedFailures else { return nil }
+        let id = "problem.registration"
+        return TodayCardOffer(id: id, urgency: .attention) { RegistrationCardView(id: id) }
     }
+
+    /// Failures in a row before the registration card shows: with the
+    /// retries' backoff (30 seconds, then 1 and 2 minutes), about three and
+    /// a half minutes of trying.
+    static let repeatedFailures = 3
 }
 
 private struct AppsUnreadableCardView: View {
+    let id: String
     @Environment(Router.self) private var router
 
     var body: some View {
         ProblemCard(
-            id: "problem.appsUnreadable",
+            id: id,
             title: Text("Pick your apps again", tableName: "Problems",
                         comment: "Card on Today when the picked apps can't be read, as on a restored phone: the title."),
             message: Text("Your apps are unlocked until you do.", tableName: "Problems",
@@ -41,12 +49,13 @@ private struct AppsUnreadableCardView: View {
 }
 
 private struct RegistrationCardView: View {
+    let id: String
     @Environment(AppModel.self) private var model
     @State private var trying = false
 
     var body: some View {
         ProblemCard(
-            id: "problem.registration",
+            id: id,
             title: Text("New commits may be late", tableName: "Problems",
                         comment: "Card on Today when registering this phone for commits keeps failing: the title."),
             message: Text("Shipped will keep trying.", tableName: "Problems",
@@ -59,19 +68,14 @@ private struct RegistrationCardView: View {
             enabled: !trying
         ) {
             trying = true
-            model.problemFixes.tryRegistrationAgain()
-        }
-        // Another failure counts one more; a success takes the card away.
-        .onChange(of: model.registrationFailures) { trying = false }
-        .task(id: trying) {
-            guard trying else { return }
-            try? await Task.sleep(for: Self.tryingAtMost)
-            trying = false
+            Task {
+                // A success takes the card away; a failure leaves it, to
+                // try again.
+                await model.problemFixes.tryRegistrationAgain()
+                trying = false
+            }
         }
     }
-
-    /// The button comes back after this even without an answer.
-    private static let tryingAtMost: Duration = .seconds(30)
 }
 
 /// A card with a title, a line and one action under a hairline, as the
