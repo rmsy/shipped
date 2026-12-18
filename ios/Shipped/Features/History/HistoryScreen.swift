@@ -132,10 +132,8 @@ struct HistoryDayHeader: View {
             : AnyLayout(HStackLayout(alignment: .lastTextBaseline, spacing: Spacing.s))
         return layout {
             if let count = day.count {
-                Text(count, format: .number)
-                    .shippedFont(.stat)
-                    .foregroundStyle(.textPrimary)
-                    .lineLimit(1)
+                Self.count(count, locale: locale)
+                    .padding(.trailing, statTracking)
                 Text(HistoryText.unit(day, count: count))
                     .shippedFont(.countUnit)
                     .foregroundStyle(.textPrimary)
@@ -148,6 +146,22 @@ struct HistoryDayHeader: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    /// The day's count, its last digit whole.
+    static func count(_ value: Int, locale: Locale) -> some View {
+        Text(trackedNumber: value.formatted(.number.locale(locale)))
+            .shippedFont(.stat)
+            .foregroundStyle(.textPrimary)
+            .lineLimit(1)
+    }
+
+    /// `stat`'s tracking at this text size (negative). The count no longer
+    /// has it after its last digit, so that digit isn't cut off; as the
+    /// count's trailing padding it pulls what follows back to where it was.
+    private var statTracking: CGFloat {
+        let style = ShippedTextStyle.stat
+        return style.tracking(at: style.pointSize(at: UIContentSizeCategory(dynamicTypeSize)))
     }
 }
 

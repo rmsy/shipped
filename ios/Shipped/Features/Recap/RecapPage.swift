@@ -131,20 +131,18 @@ struct RecapPage: View {
 /// The recap's count, climbing to the total as the lines stream: slowly,
 /// then fast, landing a little before the lines finish, as on the board.
 /// Its own view, so each step redraws only the count.
-private struct CountUp: View {
+struct CountUp: View {
     let total: Int
     let animates: Bool
 
+    @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var shown = 0
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
-            Text(shown, format: .number)
-                .shippedFont(.stat)
-                .monospacedDigit()
-                .foregroundStyle(.brandText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
+            Self.number(shown, locale: locale)
+                .padding(.trailing, statTracking)
             CommitsUnit(count: shown)
                 .shippedFont(.emphasis)
                 .foregroundStyle(.textSecondary)
@@ -153,6 +151,24 @@ private struct CountUp: View {
         .accessibilityLabel(Text("\(total) commits today", tableName: "Recap",
                                  comment: "VoiceOver: the recap's count."))
         .task { await count() }
+    }
+
+    /// The count, its last digit whole.
+    static func number(_ value: Int, locale: Locale) -> some View {
+        Text(trackedNumber: value.formatted(.number.locale(locale)))
+            .shippedFont(.stat)
+            .monospacedDigit()
+            .foregroundStyle(.brandText)
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+    }
+
+    /// `stat`'s tracking at this text size (negative). The count no longer
+    /// has it after its last digit, so that digit isn't cut off; as the
+    /// count's trailing padding it pulls what follows back to where it was.
+    private var statTracking: CGFloat {
+        let style = ShippedTextStyle.stat
+        return style.tracking(at: style.pointSize(at: UIContentSizeCategory(dynamicTypeSize)))
     }
 
     private func count() async {

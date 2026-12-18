@@ -47,6 +47,8 @@ struct StreakEndedPage: View {
     let canStartToday: Bool
     let gotIt: () -> Void
 
+    @Environment(\.locale) private var locale
+
     var body: some View {
         TodayPage { height in
             VStack(alignment: .leading, spacing: 0) {
@@ -55,11 +57,7 @@ struct StreakEndedPage: View {
                     .foregroundStyle(.textSecondary)
                 Spacer(minLength: Spacing.xl)
                 // The sentence below says the number; this is the picture of it.
-                Text(end.length, format: .number)
-                    .shippedFont(.display)
-                    .foregroundStyle(.textSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.3)
+                Self.number(end.length, locale: locale)
                     .accessibilityHidden(true)
                 headline
                     .shippedFont(.headline)
@@ -83,6 +81,15 @@ struct StreakEndedPage: View {
         }
         .background(.canvas)
         .testMarker("today.streakEnded")
+    }
+
+    /// The streak that ended, at display size, its last digit whole.
+    static func number(_ value: Int, locale: Locale) -> some View {
+        Text(trackedNumber: value.formatted(.number.locale(locale)))
+            .shippedFont(.display)
+            .foregroundStyle(.textSecondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.3)
     }
 
     private var headline: Text {
