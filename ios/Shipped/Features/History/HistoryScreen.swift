@@ -133,7 +133,7 @@ struct HistoryDayHeader: View {
         return layout {
             if let count = day.count {
                 Self.count(count, locale: locale)
-                    .padding(.trailing, statTracking)
+                    .padding(.trailing, trackingTakenBack)
                 Text(HistoryText.unit(day, count: count))
                     .shippedFont(.countUnit)
                     .foregroundStyle(.textPrimary)
@@ -156,10 +156,13 @@ struct HistoryDayHeader: View {
             .lineLimit(1)
     }
 
-    /// `stat`'s tracking at this text size (negative). The count no longer
-    /// has it after its last digit, so that digit isn't cut off; as the
-    /// count's trailing padding it pulls what follows back to where it was.
-    private var statTracking: CGFloat {
+    /// `stat`'s tracking (negative) where the unit sits beside the count, as
+    /// the count's trailing padding: the count no longer tracks after its
+    /// last digit, so this pulls the unit back to where it was, as
+    /// `BigCount.unitSpacing` does. Padding rather than the row's spacing,
+    /// which also sits between the unit and the status.
+    private var trackingTakenBack: CGFloat {
+        guard !dynamicTypeSize.isAccessibilitySize else { return 0 }
         let style = ShippedTextStyle.stat
         return style.tracking(at: style.pointSize(at: UIContentSizeCategory(dynamicTypeSize)))
     }
