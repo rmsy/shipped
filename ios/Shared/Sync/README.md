@@ -15,7 +15,8 @@ touch CloudKit.
 - **Merging** (`Merge.swift`, `SyncReplica.swift`) is pure and
   the same in any order: a day is a union of commits that never lowers a
   count, and its close never changes; each setting takes its latest change;
-  a removed account stays removed; one pass use per week. A record from a
+  a removed account stays removed; one pass use per week, by the pass's own
+  rule (`PassRules.merged`). A record from a
   newer version is left as it is, in iCloud and here.
 - **Status** for Settings (#118) and the second device (#106):
   `CloudSyncStatusModel.shared.status`. With iCloud off, restricted or full

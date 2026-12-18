@@ -146,20 +146,21 @@ public enum Merge {
 
     // MARK: Pass
 
-    /// Two lists of pass uses as one: one use per week.
+    /// Two lists of pass uses as one, by the pass's own rule
+    /// (`PassRules.merged`): one use per week, the one that started first,
+    /// whole, so sync, the lock and the pass screen keep the same use.
     public static func passUses(_ local: [PassUse], _ remote: [PassUse]) -> [PassUse] {
-        var byWeek: [DayKey: PassUse] = [:]
-        for use in local + remote {
-            byWeek[use.week] = byWeek[use.week].map { passUse($0, use) } ?? use
+        let all = local + remote
+        let byWeek = Dictionary(grouping: all, by: \.week)
+        // The rule keeps the first of two uses it can't tell apart (it
+        // compares start, end and device, as `PassRules.earlier` does). Two
+        // that differ only in fields from a newer version still pick the
+        // same one whichever is local (until #358 moves this into the rule).
+        return PassRules.merged(all).map { kept in
+            (byWeek[kept.week] ?? [])
+                .filter { $0.startedAt == kept.startedAt && $0.endsAt == kept.endsAt && $0.usedOn == kept.usedOn }
+                .reduce(kept, tieBreak)
         }
-        return byWeek.values.sorted { $0.week < $1.week }
-    }
-
-    /// Two uses in the same week (two devices offline) as one: the one that
-    /// started first, whole.
-    public static func passUse(_ local: PassUse, _ remote: PassUse) -> PassUse {
-        if local.startedAt != remote.startedAt { return local.startedAt < remote.startedAt ? local : remote }
-        return tieBreak(local, remote)
     }
 
     // MARK: Markers and the repo list
