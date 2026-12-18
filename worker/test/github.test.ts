@@ -356,6 +356,40 @@ describe("each device's push, from its own accounts' rows", () => {
     expect([...sent.keys()]).toEqual([monaPhone]);
   });
 
+  it("merges a changed commit from every account the device hears", async () => {
+    const { octoPhone, monaPhone } = await seed();
+    // Octo's phone also hears Mona.
+    await env.DB.prepare(
+      `INSERT INTO device_accounts (device_id, account_id)
+       VALUES ('00000000-0000-4000-8000-000000000001', ?1)`,
+    )
+      .bind(MONA)
+      .run();
+    // Mona pushes the commit first, then Octo pushes it to his own repo:
+    // only his row is new.
+    await deliverPush(
+      push({
+        sha: SHA,
+        repo: "mona-pair/hello-fork",
+        branch: "feature",
+        sender: { id: MONA, login: "mona-pair" },
+        author: "mona-pair",
+        message: "Draft the launch",
+      }),
+      T,
+    );
+    const sent = await deliverPush(octoPrivate(), T + 60);
+
+    // As the phone's catch-up reads it: both rows, merged.
+    const { message: _m, ...toOcto } = sent.get(octoPhone)?.commits[0] ?? {};
+    expect(toOcto).toMatchObject({ receivedAt: T, accounts: [MONA, OCTO] });
+    expect(
+      await readLog(env.DB, { accountIds: [OCTO, MONA], now: T + 61 }),
+    ).toEqual([toOcto]);
+    // Mona's phone hears only her row, which Octo's push left as it was.
+    expect(sent.has(monaPhone)).toBe(false);
+  });
+
   it("sends nothing for a push delivered again", async () => {
     const { octoPhone } = await seed();
     const first = await deliverPush(octoPrivate(), T);
