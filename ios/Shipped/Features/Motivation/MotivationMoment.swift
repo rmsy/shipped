@@ -120,9 +120,8 @@ extension MotivationMoment {
     }
 
     static func timeOfDay(_ now: Date, in timeZone: TimeZone) -> TimeOfDay {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        switch calendar.component(.hour, from: now) {
+        let hour = DayBoundary.clock(at: now, in: timeZone).map { Int($0.seconds) / 3600 } ?? 0
+        switch hour {
         case 4..<12: return .morning
         case 12..<17: return .afternoon
         default: return .evening

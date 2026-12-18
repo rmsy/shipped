@@ -142,7 +142,6 @@ extension RecapContent {
         let countedCommits = (try? DayProgress.countedCommits(today, settings: settings, timeZone: timeZone)) ?? []
         let commits = countedCommits.map(\.commit)
         let total = counted ?? countedCommits.reduce(0) { $0 + $1.weight }
-        let calendar = RecapCalendar(timeZone: timeZone)
         let goal = settings.goal.value
         let statsToday = Stats.Today(day: today.day, counted: total, goal: goal)
 
@@ -152,12 +151,12 @@ extension RecapContent {
         let streak = summary.current?.length ?? 0
         let week = Stats.weekSoFar(days: days, today: statsToday, firstWeekday: firstWeekday)
         if streak >= minimumStreak {
-            pages.append(.streak(streakPage(length: streak, week: week, today: today.day, calendar: calendar)))
+            pages.append(.streak(streakPage(length: streak, week: week, today: today.day, timeZone: timeZone)))
         }
-        if let finish = finishPage(today: today, days: days, calendar: calendar) {
+        if let finish = finishPage(today: today, days: days, timeZone: timeZone) {
             pages.append(.finish(finish))
         }
-        if let page = weekPage(week, today: today.day, calendar: calendar) {
+        if let page = weekPage(week, today: today.day, timeZone: timeZone) {
             pages.append(.week(page))
         }
         if streak >= minimumStreak, let next = Streaks.nextMilestone(after: streak) {
@@ -216,7 +215,7 @@ extension RecapContent {
     // MARK: Pages
 
     private static func streakPage(length: Int, week: Stats.WeekSoFar, today: DayKey,
-                                   calendar: RecapCalendar) -> StreakPage {
+                                   timeZone: TimeZone) -> StreakPage {
         let days = week.days.map { day -> StreakPage.Day in
             let state: StreakPage.DayState
             if day.day > today {
@@ -228,15 +227,15 @@ extension RecapContent {
             } else {
                 state = day.level.isGoalMet ? .met : .missed
             }
-            return StreakPage.Day(date: calendar.noon(day.day), state: state)
+            return StreakPage.Day(date: day.day.noon(in: timeZone), state: state)
         }
         return StreakPage(length: length, week: days)
     }
 
-    private static func finishPage(today: DayRecord, days: [DayRecord], calendar: RecapCalendar) -> FinishPage? {
+    private static func finishPage(today: DayRecord, days: [DayRecord], timeZone: TimeZone) -> FinishPage? {
         guard let metAt = today.goalMetAt,
               let comparison = Stats.compareFinish(goalMetAt: metAt, today: today.day, days: days,
-                                                   timeZone: calendar.timeZone),
+                                                   timeZone: timeZone),
               -comparison.difference >= minimumEarlier else {
             return nil
         }
@@ -245,8 +244,8 @@ extension RecapContent {
         let dayMinutes = 24.0 * 60
         return FinishPage(
             today: metAt,
-            usual: calendar.time(minutes: comparison.usual.minutes, on: today.day),
-            weekday: calendar.noon(today.day),
+            usual: today.day.time(minutesAfterMidnight: comparison.usual.minutes, in: timeZone),
+            weekday: today.day.noon(in: timeZone),
             earlierBy: .seconds(rounded * 60),
             todayShare: min(1, Double(comparison.minutes) / dayMinutes),
             usualShare: min(1, Double(comparison.usual.minutes) / dayMinutes)
@@ -255,48 +254,21 @@ extension RecapContent {
 
     /// The week page, once at least two days this week have commits: on
     /// the first, the recap already said it all.
-    private static func weekPage(_ week: Stats.WeekSoFar, today: DayKey, calendar: RecapCalendar) -> WeekPage? {
+    private static func weekPage(_ week: Stats.WeekSoFar, today: DayKey, timeZone: TimeZone) -> WeekPage? {
         guard week.days.filter({ ($0.count ?? 0) > 0 }).count >= 2 else { return nil }
         let best: WeekPage.Best
         switch week.best {
-        case .bestSince(let weekStart): best = .since(calendar.noon(weekStart))
+        case .bestSince(let weekStart): best = .since(weekStart.noon(in: timeZone))
         case .bestOnRecord: best = .onRecord
         case .notBest, .firstWeek: best = .none
         }
         return WeekPage(
             total: week.total,
             days: week.days.map {
-                WeekPage.Day(date: calendar.noon($0.day), commits: $0.day > today ? nil : ($0.count ?? 0),
+                WeekPage.Day(date: $0.day.noon(in: timeZone), commits: $0.day > today ? nil : ($0.count ?? 0),
                              isToday: $0.day == today)
             },
             best: best
         )
-    }
-}
-
-/// Dates for day keys in the device's time zone.
-struct RecapCalendar {
-    let timeZone: TimeZone
-    private let calendar: Calendar
-
-    init(timeZone: TimeZone) {
-        self.timeZone = timeZone
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        self.calendar = calendar
-    }
-
-    func noon(_ day: DayKey) -> Date {
-        time(minutes: 12 * 60, on: day)
-    }
-
-    /// The clock time `minutes` after midnight at the start of `day`, as
-    /// `Stats` counts them: 1530 is 1:30 AM the next morning.
-    func time(minutes: Int, on day: DayKey) -> Date {
-        let parts = DateComponents(year: day.year, month: day.month, day: day.day + minutes / (24 * 60),
-                                   hour: minutes % (24 * 60) / 60, minute: minutes % 60)
-        // A day key is always a valid date, and the calendar carries a day
-        // past the month's end over; the fallback is unreachable.
-        return calendar.date(from: parts) ?? Date(timeIntervalSince1970: 0)
     }
 }

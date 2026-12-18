@@ -5,11 +5,6 @@ import XCTest
 final class StreaksTests: XCTestCase {
     private let everyDay = CountingDays(Set(Weekday.allCases)) ?? .weekdays
     private let closedAt = Date(timeIntervalSince1970: 1_797_350_531)
-    private let calendar: Calendar = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC") ?? .current
-        return calendar
-    }()
 
     // MARK: Building days
 
@@ -41,11 +36,7 @@ final class StreaksTests: XCTestCase {
     }
 
     private func key(_ raw: String, plus offset: Int = 0) throws -> DayKey {
-        let start = try XCTUnwrap(DayKey(rawValue: raw))
-        let date = try XCTUnwrap(calendar.date(from: DateComponents(year: start.year, month: start.month, day: start.day)))
-        let moved = try XCTUnwrap(calendar.date(byAdding: .day, value: offset, to: date))
-        let parts = calendar.dateComponents([.year, .month, .day], from: moved)
-        return try XCTUnwrap(DayKey(year: parts.year ?? 0, month: parts.month ?? 0, day: parts.day ?? 0))
+        try XCTUnwrap(DayKey(rawValue: raw)?.adding(days: offset))
     }
 
     private func streak(_ first: String, _ last: String, _ length: Int) throws -> Streak {
