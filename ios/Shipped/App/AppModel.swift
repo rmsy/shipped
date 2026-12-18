@@ -277,16 +277,12 @@ extension AppModel {
         var status: @MainActor @Sendable () -> CloudSyncStatus
         var resumeAfterDeletion: @MainActor @Sendable () async -> Void
 
-        /// `CloudSync`. It never starts on a fixture or under tests, where
-        /// its status stays `.starting`, and resuming there leaves the
-        /// device's real sync state alone, as starting does.
+        /// `CloudSync`. It never runs on a fixture or under tests
+        /// (`CloudSync.mayRunHere`), where its status stays `.starting` and
+        /// resuming does nothing.
         static let live = ICloudSync(
             status: { CloudSyncStatusModel.shared.status },
-            resumeAfterDeletion: {
-                guard LaunchOptions.current == .normal,
-                      ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
-                await CloudSync.shared.resumeAfterICloudDeletion()
-            }
+            resumeAfterDeletion: { await CloudSync.shared.resumeAfterICloudDeletion() }
         )
 
         #if DEBUG
