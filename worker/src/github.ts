@@ -219,9 +219,11 @@ github.post("/webhook", async (c) => {
   if (!eventName || !deliveryId) {
     return c.json({ error: "missing_headers" }, 400);
   }
-  const counts = eventName === "push" || eventName === "pull_request";
-  if (!counts && !ACCESS_EVENTS.has(eventName)) {
-    // `ping` on install, and anything else the App is sent.
+  const access = ACCESS_EVENTS.has(eventName);
+  if (!access && eventName !== "push" && eventName !== "pull_request") {
+    // `ping` on install, `installation_repositories` (GitHub stops sending
+    // pushes from repos it took away: see "Lost access" in the README), and
+    // anything else the App is sent.
     return c.json({ ok: true });
   }
 
@@ -232,11 +234,17 @@ github.post("/webhook", async (c) => {
     return c.json({ error: "invalid_body" }, 400);
   }
 
-  if (!counts) {
-    const access = await handleAccess(c.env.DB, eventName, body, receivedAt);
-    if (!access.ok) return c.json({ error: "invalid_body" }, 400);
-    if (access.changed.length > 0) {
-      c.executionCtx.waitUntil(tellDevices(c.env, deliveryId, access.changed));
+  if (access) {
+    const lost = await handleAccess(c.env.DB, eventName, body, receivedAt);
+    if (!lost.ok) return c.json({ error: "invalid_body" }, 400);
+    const { changed } = lost;
+    if (changed.length > 0) {
+      c.executionCtx.waitUntil(
+        linkedDevices(
+          c.env.DB,
+          changed.map((a) => a.id),
+        ).then((devices) => tellDevices(c.env, deliveryId, changed, devices)),
+      );
     }
     return c.json({ ok: true });
   }
