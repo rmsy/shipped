@@ -786,6 +786,97 @@ describe("POST /github/webhook: squash merges", () => {
   });
 });
 
+describe("POST /github/webhook: the merge queue", () => {
+  const queue = { login: "github-merge-queue[bot]", id: 9919, type: "Bot" };
+  const queueBranch = "refs/heads/gh-readonly-queue/main/pr-12-f77695ae";
+
+  it("marks a commit logged from its branch as landed", async () => {
+    await seedAccount(OCTO, "octo-shipper");
+    await seedDevice(1, [OCTO]);
+    const sent = mockApns();
+    await deliver(
+      "push",
+      pushBody([{ id: sha(1) }], { ref: "refs/heads/feature" }),
+    );
+    const first = sent()[0]?.payload.commits[0];
+
+    await deliver(
+      "push",
+      pushBody([{ id: sha(1), distinct: false }], {
+        ref: queueBranch,
+        sender: queue,
+      }),
+    );
+    expect(sent()).toHaveLength(1);
+
+    await deliver(
+      "push",
+      pushBody(
+        [
+          { id: sha(1), distinct: false },
+          { id: sha(2), distinct: false },
+        ],
+        {
+          sender: queue,
+        },
+      ),
+    );
+    const landed = sent()[1]?.payload.commits;
+    expect(landed?.map((c) => c.id)).toEqual([id12(1), id12(2)]);
+    expect(landed?.[0]).toMatchObject({
+      branch: "feature",
+      receivedAt: first?.receivedAt,
+      accounts: [OCTO],
+    });
+    expect(landed?.[0]?.landedAt).toBeDefined();
+  });
+
+  it("credits a squash merge through the queue in either order", async () => {
+    for (const prFirst of [true, false]) {
+      handle?.restore();
+      await resetDb();
+      await seedAccount(OCTO, "octo-shipper");
+      const phone = await seedDevice(1, [OCTO]);
+      const sent = mockApns();
+      const squash = clone(squashPushFixture) as unknown as Json;
+      squash.sender = { ...(squash.sender as Json), ...queue };
+      for (const c of squash.commits as Json[]) c.distinct = false;
+      const queued = { ...clone(squash), ref: queueBranch };
+
+      if (prFirst) await deliver("pull_request", squashPrFixture);
+      await deliver("push", queued);
+      await deliver("push", squash);
+      if (!prFirst) await deliver("pull_request", squashPrFixture);
+
+      const last = sent()
+        .filter((s) => s.token === phone)
+        .at(-1);
+      expect(last?.payload.commits[0]).toMatchObject({
+        id: SQUASH_ID,
+        weight: 5,
+        squash: true,
+        accounts: [OCTO],
+      });
+      expect(await logFor([OCTO])).toMatchObject([
+        { id: SQUASH_ID, weight: 5 },
+      ]);
+    }
+  });
+
+  it("still counts nothing for other bots on the default branch", async () => {
+    await seedAccount(OCTO, "octo-shipper");
+    const sent = mockApns();
+    await deliver(
+      "push",
+      pushBody([{ id: sha(1) }], {
+        sender: { login: "dependabot[bot]", id: 49699333, type: "Bot" },
+      }),
+    );
+    expect(sent()).toEqual([]);
+    expect(await rowCount()).toBe(0);
+  });
+});
+
 describe("the daily job", () => {
   it("prunes rows outside the 7-day window and keeps the rest", async () => {
     await seedAccount(OCTO, "octo-shipper");

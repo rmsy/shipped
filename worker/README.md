@@ -162,6 +162,17 @@ disagrees with it.
   which is what a force push that only drops commits sends. A force push that
   rewrites commits brings new commit IDs: they count again under "Any branch",
   which is accepted.
+- **The merge queue is the one bot that counts** (Isaac, December 18, 2026).
+  Its push to the default branch (`sender` `github-merge-queue[bot]`) is
+  counted like a person's: each commit for its own author and co-authors. Its
+  pushes to its own `gh-readonly-queue/…` branches count nothing, so on the
+  default branch its commits are `distinct: false`. One already logged from a
+  person's branch push lands; one the log doesn't have (a squash or rebase made
+  by the queue) arrives with both times now. A queue push of one commit is a
+  squash candidate like any new commit alone on the default branch. A queue
+  batch of several pull requests lands them in one push, so a squash among them
+  always keeps weight 1, in either order: the push can't tell squashes from
+  merge commits or rebases, whose pull request weight would count twice.
 - **The push**: one silent push per device, holding every commit of the
   delivery whose accounts include one the device hears, with `accounts` and
   `coAuthors` cut to the device's own, and the notice if it hears the pusher.

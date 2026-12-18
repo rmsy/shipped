@@ -21,7 +21,10 @@
  *   counted again on another branch; on the default branch it is sent again
  *   with `landedAt`, the contract's "one commit, two arrivals".
  * - Bot pushes, deleted branches, tags and pushes with no commits count
- *   nothing.
+ *   nothing. The one bot that counts is GitHub's merge queue landing pull
+ *   requests on the default branch: its commits are people's, matched to
+ *   their authors and co-authors as in anyone's push (Isaac, December 18,
+ *   2026).
  */
 
 import {
@@ -98,8 +101,9 @@ export interface PushCount {
   /** "Commits didn't count", for the pusher's devices. */
   readonly uncounted?: UncountedNotice;
   /**
-   * The push's only commit, when it is new on the default branch: a squash
-   * merge, if a merged pull request names it (see log.ts, `writeCounted`).
+   * The push's only commit, when it is new on the default branch (or the
+   * merge queue landed it there): a squash merge, if a merged pull request
+   * names it (see log.ts, `writeCounted`).
    */
   readonly squash?: {
     readonly id: string;
@@ -126,6 +130,25 @@ export function isBotPush(push: Pick<PushInput, "sender">): boolean {
   return (
     push.sender.type === "Bot" ||
     push.sender.login.toLowerCase().endsWith("[bot]")
+  );
+}
+
+/** GitHub's merge queue, which pushes the pull requests it merges. */
+export const MERGE_QUEUE_LOGIN = "github-merge-queue[bot]";
+
+/**
+ * Whether a push is GitHub's merge queue landing pull requests on the
+ * default branch. Its commits were first pushed to the queue's own
+ * branches (`gh-readonly-queue/…`), which, being the bot's, count nothing,
+ * so here they are `distinct: false` and land now. A login ending in
+ * `[bot]` can't be a person's, so the name alone is enough.
+ */
+export function isMergeQueueLanding(
+  push: Pick<PushInput, "ref" | "defaultBranch" | "sender">,
+): boolean {
+  return (
+    push.sender.login.toLowerCase() === MERGE_QUEUE_LOGIN &&
+    branchOf(push.ref) === push.defaultBranch
   );
 }
 
@@ -188,14 +211,15 @@ export function pushEmails(push: Pick<PushInput, "commits">): string[] {
 }
 
 /**
- * Whether a push can count nothing, whoever it is for: a bot's push, a
- * deleted branch, a tag, or a push with no commits.
+ * Whether a push can count nothing, whoever it is for: a bot's push (but
+ * the merge queue's landings), a deleted branch, a tag, or a push with no
+ * commits.
  */
 export function countsNothing(push: PushInput): boolean {
   return (
     branchOf(push.ref) === null ||
     push.deleted ||
-    isBotPush(push) ||
+    (isBotPush(push) && !isMergeQueueLanding(push)) ||
     push.commits.length === 0
   );
 }
@@ -267,7 +291,14 @@ export function countPush(
     });
   }
 
+  // A squash merge's commit is new to the default branch. Through the merge
+  // queue it was pushed to the queue's branch first, which counted nothing,
+  // so there it arrives as `distinct: false`.
   const only = push.commits.length === 1 ? push.commits[0] : undefined;
+  const squashable =
+    onDefault &&
+    only !== undefined &&
+    (only.distinct || isMergeQueueLanding(push));
   const pusher = people.candidate(push.sender.id);
   return {
     commits,
@@ -280,7 +311,7 @@ export function countPush(
           },
         }
       : {}),
-    ...(onDefault && only?.distinct
+    ...(squashable
       ? {
           squash: {
             id: toCommitId(only.id),
