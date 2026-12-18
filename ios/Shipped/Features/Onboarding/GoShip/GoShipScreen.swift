@@ -16,30 +16,19 @@ struct GoShipScreen: View {
     /// How many apps lock, read from the picks when they change.
     @State private var lockedApps: Int?
 
-    /// The flame at the prototype's 276 points of a 390-point phone fills
-    /// its 300-point box at most this tall.
-    private static let flameHeight: CGFloat = 300
-    /// Shortest the flame gets, on a short screen or at large text sizes.
-    private static let smallestFlame: CGFloat = 150
-
     var body: some View {
         let state = GoShipState(count: model.todayCount ?? 0, goal: model.goal,
                                 isGoalMet: model.isGoalMet == true, lockedApps: lockedApps)
-        GeometryReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    heading
-                    Spacer(minLength: Spacing.xl)
-                    flame(lit: state.isLit, height: flameHeight(in: proxy.size))
-                    Spacer(minLength: Spacing.xl)
-                    count(state)
-                }
-                .padding(.horizontal, Spacing.screen)
-                .padding(.top, Spacing.l)
-                .padding(.bottom, Spacing.xxl)
-                .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
-            }
-            .scrollBounceBehavior(.basedOnSize)
+        OnboardingDotPage(field: flame(lit: state.isLit), fieldIdentifier: "goShip.flame") {
+            heading
+        } footer: {
+            OnboardingCount(
+                value: state.count,
+                count: Text("\(state.count) of \(state.goal) commits", tableName: "GoShip",
+                            comment: "Go ship: today's count toward the goal, as '1 of 5 commits'."),
+                line: state.line,
+                identifier: "goShip"
+            )
         }
         .modifier(GoShipDebugControls())
         .onChange(of: state.isLit) { wasLit, isLit in
@@ -67,7 +56,7 @@ struct GoShipScreen: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func flame(lit: Bool, height: CGFloat) -> some View {
+    private func flame(lit: Bool) -> DotField {
         DotField(
             shape: .flame(lit: lit),
             tint: lit ? nil : surface.secondaryText,
@@ -75,34 +64,6 @@ struct GoShipScreen: View {
                 ? Text("Lit flame", tableName: "GoShip", comment: "Go ship: VoiceOver's name for the flame once a commit counted.")
                 : Text("Unlit flame", tableName: "GoShip", comment: "Go ship: VoiceOver's name for the flame before any commit.")
         )
-        .frame(maxWidth: .infinity)
-        .frame(height: height)
-        .accessibilityIdentifier("goShip.flame")
-    }
-
-    private func count(_ state: GoShipState) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.xxs) {
-            Text("\(state.count) of \(state.goal) commits", tableName: "GoShip",
-                 comment: "Go ship: today's count toward the goal, as '1 of 5 commits'.")
-                .shippedFont(.title)
-                .foregroundStyle(surface.primaryText)
-                .contentTransition(.numericText(value: Double(state.count)))
-                .shippedAnimation(Motion.pop, value: state.count)
-                .accessibilityIdentifier("goShip.count")
-            state.line
-                .shippedFont(.lede)
-                .foregroundStyle(surface.secondaryText)
-                .accessibilityIdentifier("goShip.line")
-        }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    /// The prototype's height, smaller when the screen is short or the text
-    /// is large, so the count stays in view.
-    private func flameHeight(in size: CGSize) -> CGFloat {
-        let byWidth = Self.flameHeight * size.width / 390
-        let byHeight = size.height * 0.4
-        return max(Self.smallestFlame, min(Self.flameHeight, byWidth, byHeight))
     }
 }
 

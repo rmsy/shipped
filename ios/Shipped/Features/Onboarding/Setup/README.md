@@ -59,5 +59,6 @@ the fake asks about notifications once per launch.
 
 `-scene onboardingSetup` runs the three steps one after the other outside
 the flow, then lists what they saved; `ShippedUITests/Onboarding/SetupTests.swift`
-drives it. Its `passSetupStep` gets the flow's own UI test past the fakes.
+drives it. The flow's own UI test gets past the fakes with these steps'
+lines in `OnboardingWalk.finishes` (`ShippedUITests/Onboarding/OnboardingWalk.swift`).
 The real prompts and picker can only be checked on a phone (#134).

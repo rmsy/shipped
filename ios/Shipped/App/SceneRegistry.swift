@@ -23,16 +23,16 @@ enum SceneRegistry {
             PracticeScene(.streak)
         },
         SceneEntry("goShip", ticket: 108, fixtures: [.firstDay, .threeOfFive, .goalMet], inNavigationStack: false) {
-            GoShipScreen()
+            OnboardingStepHost(.goShip)
         },
         SceneEntry("onboardingScreenTime", ticket: 111, fixtures: [.notSetUp], inNavigationStack: false) {
-            ScreenTimeStep()
+            OnboardingStepHost(.screenTime)
         },
         SceneEntry("onboardingChooseApps", ticket: 111, fixtures: [.notSetUp], inNavigationStack: false) {
-            ChooseAppsStep()
+            OnboardingStepHost(.chooseApps)
         },
         SceneEntry("onboardingNotifications", ticket: 111, fixtures: [.notSetUp, .threeOfFive],
-                   inNavigationStack: false) { NotificationsStep() },
+                   inNavigationStack: false) { OnboardingStepHost(.notifications) },
         SceneEntry("onboardingSetup", ticket: 111, fixtures: [.notSetUp], inNavigationStack: false) {
             SetupStepsHarness()
         },

@@ -152,7 +152,7 @@ final class SetupTests: XCTestCase {
     @MainActor
     private func pickApps(_ app: XCUIApplication) {
         app.buttons["onboarding.continue"].tap()
-        app.passSetupStep("chooseApps", firstTime: true)
+        app.pickFakeApps()
     }
 
     @MainActor
@@ -197,35 +197,5 @@ final class SetupTests: XCTestCase {
     @MainActor
     private func saved(_ app: XCUIApplication, _ name: String) -> String {
         app.staticTexts["setup.saved.\(name)"].label
-    }
-}
-
-extension XCUIApplication {
-    /// For a walk through the flow that taps Continue on every step: after
-    /// Continue on steps 9 to 11, allows the fake Screen Time prompt, picks
-    /// apps in the fake picker, or allows the fake notification prompt,
-    /// which shows only the first time. Anywhere else does nothing.
-    @MainActor
-    func passSetupStep(_ step: String, firstTime: Bool, file: StaticString = #filePath, line: UInt = #line) {
-        switch step {
-        case "screenTime":
-            answerFakePrompt("Continue", file: file, line: line)
-        case "chooseApps":
-            let pick = buttons["setup.fakePicker.pick"]
-            XCTAssertTrue(pick.waitForExistence(timeout: 5), file: file, line: line)
-            pick.tap()
-        case "notifications" where firstTime:
-            answerFakePrompt("Allow", file: file, line: line)
-        default:
-            break
-        }
-    }
-
-    /// Taps a button of the fake system prompt.
-    @MainActor
-    func answerFakePrompt(_ button: String, file: StaticString = #filePath, line: UInt = #line) {
-        let alert = alerts.firstMatch
-        XCTAssertTrue(alert.waitForExistence(timeout: 5), "Expected a prompt", file: file, line: line)
-        alert.buttons[button].tap()
     }
 }

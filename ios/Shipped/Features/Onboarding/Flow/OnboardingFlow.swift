@@ -118,8 +118,8 @@ private struct OnboardingFlowContent: View {
 
     /// The step's own Back if it set one, else the step before.
     private func back() {
-        if let override = backOverrides.last(where: { $0.step == flow.step }) {
-            override.action()
+        if let action = backOverrides.action(of: flow.step) {
+            action()
         } else {
             flow.back()
         }
@@ -128,7 +128,7 @@ private struct OnboardingFlowContent: View {
     private var surface: OnboardingSurface { surface(of: flow.step) }
 
     private func surface(of step: OnboardingStep) -> OnboardingSurface {
-        surfaceOverrides.last(where: { $0.step == step })?.surface ?? step.surface
+        surfaceOverrides.surface(of: step)
     }
 
     /// As in the prototype: the old page leaves the way the flow moves and
