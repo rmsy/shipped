@@ -39,6 +39,18 @@ enum SceneRegistry {
         SceneEntry("secondDevice", ticket: 106, fixtures: [.secondDevice], inNavigationStack: false) {
             SecondDeviceFlow()
         },
+        SceneEntry("secondDeviceFinish", ticket: 106, fixtures: [.secondDevice], inNavigationStack: false) {
+            SecondDeviceFlow.afterWelcome()
+        },
+        SceneEntry("secondDeviceOtherICloud", ticket: 106, fixtures: [.secondDevice], inNavigationStack: false) {
+            SecondDeviceFlow().iCloudStatus(.differentAccount)
+        },
+        SceneEntry("iCloudWait", ticket: 106, fixtures: [.notSetUp], inNavigationStack: false) {
+            ICloudWaitScene(answer: .dataAfter(.seconds(2)))
+        },
+        SceneEntry("iCloudWaitNothing", ticket: 106, fixtures: [.notSetUp], inNavigationStack: false) {
+            ICloudWaitScene(answer: .never)
+        },
         SceneEntry("paywall", ticket: 52, fixtures: [.notSetUp, .subscriptionEnded, .firstDay]) { PaywallScreen() },
         SceneEntry("trialReminder", ticket: 52, fixtures: [.notSetUp]) { TrialReminderScene() },
 

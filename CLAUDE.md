@@ -128,6 +128,13 @@ bundle exec fastlane beta   # TestFlight
   (`.setupFinished`) when the paywall step completes, not before, so nothing
   locks earlier; Go ship stays until a tab is picked. See
   `ios/Shipped/Features/Onboarding/README.md`.
+- **Second device (#106).** `Features/SecondDevice/` welcomes back a device
+  that finds an account from iCloud, runs onboarding's Screen Time and apps
+  steps there, then finishes setup; "Start fresh instead" sets the synced
+  start-fresh marker and runs onboarding from the goal. The shell wraps
+  onboarding in `ICloudWait`, which waits up to 5 seconds for iCloud's first
+  answer (`AppModel.ICloudSync.hasAnswered`). See
+  `ios/Shipped/Features/SecondDevice/README.md`.
 - **One shared store** (`SharedStore`, #94) holds everything the app and its
   extensions share, in the app group: one file per value and per day, synced and
   device-only data in separate folders. Read it freely; change it only with
