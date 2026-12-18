@@ -10,10 +10,11 @@ final class AccountsUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    /// `scene` alone on `fixture`, or the whole app when `scene` is nil.
     @MainActor
-    private func launch(_ scene: String, fixture: String = "twoAccounts") -> XCUIApplication {
+    private func launch(_ scene: String?, fixture: String = "twoAccounts") -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-scene", scene, "-fixture", fixture]
+        app.launchArguments = (scene.map { ["-scene", $0] } ?? []) + ["-fixture", fixture]
         app.launch()
         return app
     }
@@ -36,15 +37,22 @@ final class AccountsUITests: XCTestCase {
                        "\(element.label): no \(text)", file: file, line: line)
     }
 
-    /// Opens `login`'s menu, picks Remove account and confirms.
+    /// Opens `login`'s menu and picks Remove account: the confirmation.
     @MainActor
-    private func remove(_ login: String, in app: XCUIApplication) {
+    private func askToRemove(_ login: String, in app: XCUIApplication) -> XCUIElement {
         row(app, login).tap()
         let item = app.buttons["Remove account"].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 5))
         item.tap()
         let alert = app.alerts.firstMatch
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        return alert
+    }
+
+    /// Asks to remove `login`'s account and confirms.
+    @MainActor
+    private func remove(_ login: String, in app: XCUIApplication) {
+        let alert = askToRemove(login, in: app)
         XCTAssertTrue(alert.label.contains("Remove \(login)?"), alert.label)
         XCTAssertTrue(alert.staticTexts["Its commits stop counting on all your devices. Your history stays."].exists)
         XCTAssertEqual(alert.buttons.count, 2, "One confirmation, no other choice")
@@ -96,12 +104,7 @@ final class AccountsUITests: XCTestCase {
     func testCancellingARemovalKeepsTheAccount() {
         let app = launch("accounts")
         XCTAssertTrue(row(app, "mona").waitForExistence(timeout: 15))
-        row(app, "mona").tap()
-        let item = app.buttons["Remove account"].firstMatch
-        XCTAssertTrue(item.waitForExistence(timeout: 5))
-        item.tap()
-        let alert = app.alerts.firstMatch
-        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        let alert = askToRemove("mona", in: app)
         alert.buttons["Cancel"].tap()
         XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
         XCTAssertTrue(row(app, "mona").exists)
@@ -167,9 +170,7 @@ final class AccountsUITests: XCTestCase {
     /// account shows "GitHub isn't connected" in place of the tabs.
     @MainActor
     func testRemovingTheLastAccountShowsGitHubNotConnected() {
-        let app = XCUIApplication()
-        app.launchArguments = ["-fixture", "threeOfFive"]
-        app.launch()
+        let app = launch(nil, fixture: "threeOfFive")
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.waitForExistence(timeout: 15))
         tabBar.buttons.element(boundBy: 2).tap()
