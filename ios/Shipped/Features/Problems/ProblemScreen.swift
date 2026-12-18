@@ -29,38 +29,35 @@ struct ProblemScreen: View {
     @State private var screenTimeDeclined = false
 
     var body: some View {
-        let page = ProblemPage(problem, appMissing: appMissing)
-        GeometryReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    Spacer(minLength: Spacing.xl)
-                    title(page)
-                        .shippedFont(.headline)
+        let shown = self.shown
+        TodayPage { height in
+            VStack(alignment: .leading, spacing: 0) {
+                Spacer(minLength: Spacing.xl)
+                title(shown)
+                    .shippedFont(.headline)
+                    .foregroundStyle(.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                message(shown)
+                    .shippedFont(.lede)
+                    .foregroundStyle(.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, Spacing.m)
+                if let failure {
+                    Text(verbatim: failureText(failure))
+                        .shippedFont(.lede)
                         .foregroundStyle(.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                    message(page)
-                        .shippedFont(.lede)
-                        .foregroundStyle(.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, Spacing.m)
-                    if let failure {
-                        Text(verbatim: failureText(failure))
-                            .shippedFont(.lede)
-                            .foregroundStyle(.textPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.top, Spacing.m)
-                            .accessibilityIdentifier("problem.failure")
-                    }
-                    buttons(page)
-                        .padding(.top, Spacing.xxl)
+                        .accessibilityIdentifier("problem.failure")
                 }
-                .padding(.horizontal, Spacing.screen)
-                .padding(.vertical, Spacing.m)
-                .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .bottomLeading)
-                .testMarker("problem.\(problem.rawValue)")
+                buttons(shown)
+                    .padding(.top, Spacing.xxl)
             }
-            .scrollBounceBehavior(.basedOnSize)
+            .padding(.horizontal, Spacing.screen)
+            .padding(.vertical, Spacing.m)
+            .frame(maxWidth: .infinity, minHeight: height, alignment: .bottomLeading)
+            .testMarker("problem.\(problem.rawValue)")
         }
         .background(.canvas)
         .setupPrompts(model.setupSystem)
@@ -70,63 +67,61 @@ struct ProblemScreen: View {
         }
     }
 
+    /// The problem the page speaks of: GitHub's connect page in place of
+    /// reconnecting once reconnecting found the App installed nowhere.
+    private var shown: Problem {
+        problem == .reconnectGitHub && appMissing ? .gitHubNotConnected : problem
+    }
+
+    /// The first account that needs reconnecting. With several, the rest
+    /// show in Settings › GitHub accounts once one works again.
+    private var accountToReconnect: LinkedAccount? {
+        model.accounts.first { $0.state == .needsReconnect }
+    }
+
     // MARK: Buttons
 
-    @ViewBuilder private func buttons(_ page: ProblemPage) -> some View {
-        VStack(spacing: Spacing.s) {
-            Button { act(page) } label: { buttonTitle(page) }
-                .buttonStyle(.shippedPrimary)
+    private func buttons(_ shown: Problem) -> some View {
+        StackedButtons {
+            Button { act(shown) } label: { buttonTitle(shown) }
                 .disabled(working)
                 .accessibilityIdentifier("problem.fix")
-            if page == .screenTimeOff, screenTimeDeclined {
+        } secondary: {
+            if shown == .screenTimeOff, screenTimeDeclined {
                 Button { openSettings() } label: {
                     Text("Open Settings", tableName: "Problems",
                          comment: "Screen Time access is off, after Apple's prompt was declined: opens iOS Settings.")
                 }
-                .buttonStyle(.shippedSecondary)
                 .accessibilityIdentifier("problem.openSettings")
             }
         }
     }
 
-    private func act(_ page: ProblemPage) {
-        guard !working else { return }
+    private func act(_ shown: Problem) {
         working = true
+        failure = nil
         Task {
             defer { working = false }
-            switch page {
-            case .reconnectGitHub: await reconnect()
-            case .connectGitHub: await connect()
-            case .screenTimeOff: await turnScreenTimeOn()
+            switch shown {
+            case .reconnectGitHub:
+                guard let account = accountToReconnect else { return }
+                let outcome = await model.problemFixes.reconnect(account.id)
+                handle(ConnectResult(outcome, reconnecting: true))
+            case .gitHubNotConnected:
+                let outcome = await model.problemFixes.connect()
+                handle(ConnectResult(outcome, reconnecting: false))
+            case .screenTimeOff:
+                await turnScreenTimeOn()
             }
         }
     }
 
-    /// Reconnects the first account that needs it. With several, the rest
-    /// show in Settings › GitHub accounts once one works again.
-    private func reconnect() async {
-        guard let account = model.accounts.first(where: { $0.state == .needsReconnect }) else { return }
-        let outcome = await model.problemFixes.reconnect(account.id)
-        handle(ConnectResult(outcome, reconnecting: true))
-    }
-
-    private func connect() async {
-        let outcome = await model.problemFixes.connect()
-        handle(ConnectResult(outcome, reconnecting: false))
-    }
-
     private func handle(_ result: ConnectResult) {
         switch result {
-        case .fixed:
-            failure = nil
-            router.tab = .today
-        case .unchanged:
-            break
-        case .appMissing:
-            failure = nil
-            withShippedAnimation(Motion.fade) { appMissing = true }
-        case .failed(let reason):
-            failure = reason
+        case .fixed: router.tab = .today
+        case .unchanged: break
+        case .appMissing: withShippedAnimation(Motion.fade) { appMissing = true }
+        case .failed(let reason): failure = reason
         }
     }
 
@@ -149,12 +144,12 @@ struct ProblemScreen: View {
 
     // MARK: Copy
 
-    private func title(_ page: ProblemPage) -> Text {
-        switch page {
+    private func title(_ shown: Problem) -> Text {
+        switch shown {
         case .reconnectGitHub:
             return Text("Reconnect GitHub.", tableName: "Problems",
                         comment: "Reconnect GitHub screen: the headline, when no linked account works.")
-        case .connectGitHub:
+        case .gitHubNotConnected:
             return Text("GitHub isn’t connected.", tableName: "Problems",
                         comment: "GitHub isn't connected screen: the headline, when no account is linked or the App is installed nowhere.")
         case .screenTimeOff:
@@ -163,12 +158,12 @@ struct ProblemScreen: View {
         }
     }
 
-    private func message(_ page: ProblemPage) -> Text {
-        switch page {
+    private func message(_ shown: Problem) -> Text {
+        switch shown {
         case .reconnectGitHub:
             return Text("Shipped can’t see your commits right now, so your apps stay locked until you reconnect GitHub.",
                         tableName: "Problems", comment: "Reconnect GitHub screen: the line under the headline.")
-        case .connectGitHub:
+        case .gitHubNotConnected:
             return Text("Shipped needs access to your repos to see your commits. You choose which repos.",
                         tableName: "Problems", comment: "GitHub isn't connected screen: the line under the headline.")
         case .screenTimeOff:
@@ -177,12 +172,12 @@ struct ProblemScreen: View {
         }
     }
 
-    private func buttonTitle(_ page: ProblemPage) -> Text {
-        switch page {
+    private func buttonTitle(_ shown: Problem) -> Text {
+        switch shown {
         case .reconnectGitHub:
             return Text("Reconnect GitHub", tableName: "Problems",
                         comment: "Reconnect GitHub screen: the button that signs in to GitHub again.")
-        case .connectGitHub:
+        case .gitHubNotConnected:
             return Text("Connect GitHub", tableName: "Problems",
                         comment: "GitHub isn't connected screen: the button that connects a GitHub account.")
         case .screenTimeOff:
@@ -200,7 +195,7 @@ struct ProblemScreen: View {
             return String(localized: "GitHub didn’t sign you in. Try again.", table: "Problems",
                           comment: "Connecting GitHub failed: GitHub refused the sign-in, or it came back wrong.")
         case .otherAccount:
-            let login = model.accounts.first { $0.state == .needsReconnect }?.login ?? ""
+            let login = accountToReconnect?.login ?? ""
             return String(localized: "That’s another GitHub account. Sign in as \(login).", table: "Problems",
                           comment: "Reconnecting GitHub failed: the user signed in as another account. The placeholder is the GitHub username to sign in as.")
         case .tryLater:
