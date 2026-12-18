@@ -44,8 +44,9 @@ Later deliveries should no longer list them.
   (`deleted`, an installation created in April 2026) and installed it again
   (`created`, a new ID). Nothing in `created` names the old installation. So
   the Worker must key installations by ID, remove an installation's rows on
-  `deleted` and never assume an account keeps its installation ID. Today's Worker
-  does none of this: #89 stores installations and #92 acts on `deleted`.
+  `deleted` and never assume an account keeps its installation ID. #89 stores
+  installations and #92 acts on `deleted` (see "Lost access" in
+  `worker/README.md`).
 - **The account is a numeric ID.** `installation.account.id`,
   `installation.target_id` and `sender.id` are the user's numeric ID, the key the
   contract uses for accounts. `account.login` is the current username. Neither
@@ -167,8 +168,8 @@ so the Worker handles both:
 
 ### Which event says a user left an org or lost access to a repo?
 
-Five events, each sent only to an installation of the App. Nothing handles any of
-them yet; #92 adds that.
+Five events, each sent only to an installation of the App. #92 handles them
+(see "Lost access" in `worker/README.md`).
 
 - **The user removes the App**: `installation` `deleted` (a real delivery),
   carrying the installation ID and the account's numeric ID. Enough to drop the

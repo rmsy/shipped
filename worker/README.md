@@ -8,8 +8,9 @@ lock itself. The Worker keeps only what it needs to deliver unlocks (see
 v1 was built in steps. #89 replaced 0.1's one `devices` table with the v1
 schema and linked accounts; #90 added device registration, the 7-day log's read
 side and APNs routing by environment; #91 counts the commits GitHub reports,
-writes them to the log and pushes them to devices (see "Counting"). Lost access
-and revoked installations are #92's.
+writes them to the log and pushes them to devices (see "Counting"); #92 drops
+links when access ends and marks accounts that need reconnecting (see "Lost
+access").
 
 ## Endpoints
 
@@ -29,7 +30,7 @@ and answer errors with the contract's error body (`contract/README.md`,
 | GET    | `/log`                  | Link keys in `Shipped-Link-Keys`, optional `?since=<asOf>`. The accounts' counted commits of the last 7 days (see "The 7-day log"). 30 a minute per set of keys                                                                                         |
 | POST   | `/oauth/exchange`       | Shipped's sign-in: PKCE code → tokens, with the client secret added. GitHub's answer is passed back as is                                                                                                                                               |
 | POST   | `/oauth/refresh`        | Shipped's sign-in: refresh token → new tokens                                                                                                                                                                                                           |
-| POST   | `/github/webhook`       | HMAC-verified webhook. Counts `push` and merged `pull_request` deliveries, writes the 7-day log and pushes to devices (see "Counting"). Anything else is acked and ignored                                                                              |
+| POST   | `/github/webhook`       | HMAC-verified webhook. Counts `push` and merged `pull_request` deliveries, writes the 7-day log and pushes to devices (see "Counting"). Acts on lost access (see "Lost access"). Anything else is acked and ignored                                     |
 
 ### Linked accounts and link keys
 
@@ -184,6 +185,54 @@ disagrees with it.
   failure is a 500 that GitHub shows on the delivery and can redeliver. The
   pushes go out after the answer (`waitUntil`). A redelivery is harmless: the
   log keeps the earliest times, and devices merge a commit they already have.
+
+### Lost access
+
+When GitHub says an account can no longer read what Shipped sends it, the
+webhook takes away what it lost (`src/access.ts`). Counting only considers
+accounts whose installations include the push's, co-authors included, so an
+account that loses an installation hears nothing more from it.
+
+| Delivery                              | What changes                                                                    |
+| ------------------------------------- | ------------------------------------------------------------------------------- |
+| `github_app_authorization` `revoked`  | The account (`sender`) is marked `needsReconnect`. Its installations stay       |
+| `installation` `deleted` or `suspend` | The installation is removed from every account that had it                      |
+| `organization` `member_removed`       | The member (`membership.user`) loses the org's installation                     |
+| `member` `removed`                    | The collaborator (`member`) loses the installation of the repo's owner          |
+| `installation_repositories` `removed` | Nothing. GitHub stops sending pushes from those repos, so they count for nobody |
+
+- **An account left with no installation** is marked `needsReconnect`, as
+  connect and refresh do when the token reaches none.
+- **Its devices are told.** Each account whose state changed goes, in the
+  contract's push payload (`accounts`, with no commits), to every device
+  linked to it, each device getting only the accounts it hears. A device that
+  missed the push learns the state when it next registers: its key for that
+  account is refused with `needsReconnect`.
+- **Reconnecting clears the mark.** Connect and refresh set the account
+  `active` again and replace its installations with the ones GitHub lists for
+  the token, so an installation dropped here comes back if the account can
+  still reach it.
+- **Nothing else changes.** The device links stay, so a reconnected account
+  is heard again without registering, and past commits stay in the log. A
+  revoked account keeps its installations, so its commits still count and
+  reach the devices linked to it until one of them registers again.
+- **Losing one repo of an owner** takes away that owner's whole installation
+  for the account, since the Worker doesn't keep repo lists. The next refresh
+  puts it back if the account still reaches other repos there.
+
+What the App doesn't hear about, and what covers it instead: the refresh
+(`POST /accounts/:id/refresh`, #102), which the device that holds the
+account's GitHub token runs about daily. It replaces the account's
+installations with the ones GitHub lists for the token now.
+
+- **Access lost through a team** (removed from a team, or a team losing a
+  repo): GitHub sends `membership` or `team` events, which the App doesn't
+  subscribe to.
+- **A repo made private** (`repository` events, not subscribed).
+- **Access lost where Shipped isn't installed**: no event comes, and no push
+  from there reaches the Worker either.
+- **An installation unsuspended**: nothing is put back until the next connect
+  or refresh.
 
 ### APNs
 
