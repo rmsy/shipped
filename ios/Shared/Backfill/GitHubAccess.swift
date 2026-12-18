@@ -9,18 +9,18 @@ import FoundationNetworking
 /// renewed through the Worker when it is close to expiring. A device gets a
 /// token by connecting or reauthorizing (#102); one without any reads
 /// nothing from GitHub.
-public struct GitHubAccess: Sendable {
+struct GitHubAccess: Sendable {
     let heldAccounts: @Sendable () throws -> Set<GitHubUserID>
     let accessToken: @Sendable (GitHubUserID) async throws -> String
     let transport: GitHubHistory.Transport
     let now: @Sendable () -> Date
 
-    /// Tokens from `tokens`, each renewed through `client`'s Worker.
-    public init(client: WorkerClient, tokens: GitHubTokenStoring = GitHubTokenStore(),
-                transport: @escaping GitHubHistory.Transport = { try await URLSession.shared.data(for: $0) }) {
+    /// This device's tokens, each renewed through `client`'s Worker.
+    init(client: WorkerClient) {
+        let tokens = GitHubTokenStore()
         self.init(heldAccounts: { try tokens.accounts() }, accessToken: { account in
             try await tokens.manager(for: account, client: client).currentAccessToken()
-        }, now: { Date() }, transport: transport)
+        }, now: { Date() }, transport: { try await URLSession.shared.data(for: $0) })
     }
 
     init(heldAccounts: @escaping @Sendable () throws -> Set<GitHubUserID>,

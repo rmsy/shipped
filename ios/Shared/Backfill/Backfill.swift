@@ -4,19 +4,13 @@ import Foundation
 /// What `GapFill` and `RepoList` remember between runs on this device. It
 /// never syncs: the holes are this device's own, and so is GitHub's
 /// "rate limited" answer to its token.
-public struct BackfillState: Codable, Equatable, Sendable {
+struct BackfillState: Codable, Equatable, Sendable {
     /// A stretch of time the Worker's log could no longer send.
-    public struct Gap: Codable, Equatable, Sendable {
-        public var start: Date
-        public var end: Date
+    struct Gap: Codable, Equatable, Sendable {
+        var start: Date
+        var end: Date
         /// The account and repo pairs already read (`key(_:_:)`).
-        public var done: [String] = []
-
-        public init(start: Date, end: Date, done: [String] = []) {
-            self.start = start
-            self.end = end
-            self.done = done
-        }
+        var done: [String] = []
 
         static func key(_ account: GitHubUserID, _ repo: String) -> String {
             "\(account)/\(repo.lowercased())"
@@ -24,13 +18,11 @@ public struct BackfillState: Codable, Equatable, Sendable {
     }
 
     /// The log's `asOf` when gap filling last looked.
-    public var heardFrom: Date?
+    var heardFrom: Date?
     /// Holes not filled yet, oldest first.
-    public var gaps: [Gap] = []
+    var gaps: [Gap] = []
     /// GitHub said to wait until then.
-    public var rateLimitedUntil: Date?
-
-    public init() {}
+    var rateLimitedUntil: Date?
 }
 
 /// The app's way in to `Baseline`, `GapFill` and `RepoList`, with this
@@ -47,10 +39,12 @@ public enum Backfill {
     /// while one runs does nothing.
     public static func runDaily(defaults: UserDefaults = .standard) async {
         guard let access = access(), let store = try? Ingest.openStore() else { return }
-        guard running.withLock({ busy in
-            defer { busy = true }
-            return !busy
-        }) else { return }
+        let started = running.withLock { busy -> Bool in
+            if busy { return false }
+            busy = true
+            return true
+        }
+        guard started else { return }
         defer { running.withLock { $0 = false } }
 
         var state = load(defaults)
@@ -81,7 +75,7 @@ public enum Backfill {
     /// update the repo list: the Repos screen offers to reauthorize them.
     public static func repoListNeedsToken() -> [GitHubUserID] {
         guard let access = access(), let settings = try? Ingest.openStore().read(.settings) else { return [] }
-        return RepoList.needsToken(access: access, settings: settings)
+        return access.accounts(in: settings).missing.map(\.id)
     }
 
     /// The last 28 days from GitHub, for the goal step: `nil` after
@@ -96,11 +90,11 @@ public enum Backfill {
     }
 
     static func load(_ defaults: UserDefaults) -> BackfillState {
-        defaults.data(forKey: stateKey).flatMap { try? JSONDecoder().decode(BackfillState.self, from: $0) }
+        defaults.data(forKey: stateKey).flatMap { try? ContractCoding.decoder().decode(BackfillState.self, from: $0) }
             ?? BackfillState()
     }
 
     static func save(_ state: BackfillState, to defaults: UserDefaults) {
-        if let data = try? JSONEncoder().encode(state) { defaults.set(data, forKey: stateKey) }
+        if let data = try? ContractCoding.modelEncoder().encode(state) { defaults.set(data, forKey: stateKey) }
     }
 }
