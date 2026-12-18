@@ -56,6 +56,8 @@ export interface ApnsSendResult {
 // before it finishes shares that one mint: a burst of pushes on a cold
 // isolate signs one JWT (Apple answers `TooManyProviderTokenUpdates` when
 // the token changes too often). A mint that fails takes its entry out.
+// workerd signs synchronously (`importKey` and `sign` return settled
+// promises), so a mint is pending only within the request that started it.
 interface CachedJwt {
   readonly token: Promise<string>;
   readonly expiresAtMs: number;
@@ -163,7 +165,10 @@ export function getApnsJwt(env: Env): Promise<string> {
     cachedJwt.keyId === env.APNS_KEY_ID &&
     cachedJwt.teamId === env.APNS_TEAM_ID
   ) {
-    return cachedJwt.token;
+    // Once signed, each caller gets a promise of its own: a request never
+    // waits on one that another request made.
+    const { signed, token } = cachedJwt;
+    return signed === undefined ? token : Promise.resolve(signed);
   }
   const entry: CachedJwt = {
     token: mintApnsJwt(env, nowMs),

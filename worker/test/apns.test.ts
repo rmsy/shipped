@@ -112,8 +112,11 @@ describe("getApnsJwt", () => {
     );
     expect(sign).toHaveBeenCalledTimes(1);
     expect(new Set(tokens).size).toBe(1);
-    // The shared mint is cached too: a later call signs nothing.
-    expect(await getApnsJwt(env)).toBe(tokens[0]);
+    // The shared mint is cached too: a later call signs nothing, and gets
+    // a promise of its own rather than the one the burst shared.
+    const first = getApnsJwt(env);
+    expect(first).not.toBe(getApnsJwt(env));
+    expect(await first).toBe(tokens[0]);
     expect(sign).toHaveBeenCalledTimes(1);
   });
 
