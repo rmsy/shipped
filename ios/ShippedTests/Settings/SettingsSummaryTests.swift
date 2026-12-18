@@ -62,17 +62,42 @@ final class SettingsSummaryTests: XCTestCase {
         XCTAssertTrue(picks.isEmpty)
     }
 
-    func testWhatCountsSaysWhetherAnyRepoIsOff() {
+    func testWhatCountsCountsTheListedReposThatCount() {
+        let catalog = RepoCatalog(repos: ["Mona/Site", "mona/notes", "acme/web", "acme/api"].map {
+            RepoCatalog.Repo(fullName: $0, isPrivate: false)
+        })
         var settings = UserSettings.initial
-        XCTAssertEqual(SettingsSummary.whatCounts(settings), .allRepos)
-        settings.repoSwitches["mona/site"] = Stamped(nil, changedAt: .distantPast)
-        settings.ownerSwitches["mona"] = Stamped(true, changedAt: .distantPast)
-        XCTAssertEqual(SettingsSummary.whatCounts(settings), .allRepos, "A repo following its owner, an owner on")
+        XCTAssertEqual(SettingsSummary.repos(settings, catalog: catalog), .init(counting: 4, listed: 4))
         settings.repoSwitches["mona/site"] = Stamped(false, changedAt: .distantPast)
-        XCTAssertEqual(SettingsSummary.whatCounts(settings), .someRepos)
-        settings.repoSwitches = [:]
+        XCTAssertEqual(SettingsSummary.repos(settings, catalog: catalog), .init(counting: 3, listed: 4),
+                       "A switch matches a listed repo whatever its case")
         settings.ownerSwitches["acme"] = Stamped(false, changedAt: .distantPast)
-        XCTAssertEqual(SettingsSummary.whatCounts(settings), .someRepos)
+        XCTAssertEqual(SettingsSummary.repos(settings, catalog: catalog), .init(counting: 1, listed: 4))
+        settings.repoSwitches["acme/web"] = Stamped(true, changedAt: .distantPast)
+        settings.repoSwitches["acme/api"] = Stamped(true, changedAt: .distantPast)
+        settings.repoSwitches["mona/site"] = Stamped(nil, changedAt: .distantPast)
+        XCTAssertEqual(SettingsSummary.repos(settings, catalog: catalog), .init(counting: 4, listed: 4),
+                       "An org off with each of its repos switched back on: every repo counts")
+        settings.repoSwitches["mona/gone"] = Stamped(false, changedAt: .distantPast)
+        XCTAssertEqual(SettingsSummary.repos(settings, catalog: catalog), .init(counting: 4, listed: 4),
+                       "A switch for a repo not on the list changes nothing")
+    }
+
+    func testWhatCountsShowsNothingBeforeTheListIsRead() {
+        XCTAssertNil(SettingsSummary.repos(.initial, catalog: RepoCatalog()))
+    }
+
+    @MainActor
+    func testTheTwoAccountsFixtureMatchesTheBoard() {
+        let snapshot = FakeStore(.twoAccounts).snapshot
+        XCTAssertEqual(SettingsSummary.repos(snapshot.settings, catalog: snapshot.repoCatalog),
+                       .init(counting: 12, listed: 14))
+    }
+
+    func testTheRepoCountHasPluralForms() {
+        XCTAssertEqual(String(localized: "\(12) of \(14) repos", table: "Settings"), "12 of 14 repos")
+        XCTAssertEqual(String(localized: "\(1) of \(1) repos", table: "Settings"), "1 of 1 repo")
+        XCTAssertEqual(String(localized: "\(0) of \(1) repos", table: "Settings"), "0 of 1 repo")
     }
 
     func testThePassAndSubscriptionValues() {
