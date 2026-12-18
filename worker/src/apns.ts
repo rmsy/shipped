@@ -51,11 +51,18 @@ export interface ApnsSendResult {
 // Cache lives at module scope — Workers isolates share this across requests
 // within the same isolate, which is the intended behavior. There is no TTL
 // leak risk since the cached blob is just a signed JWT with a short lifetime.
+//
+// The entry goes in as soon as a mint starts, so every caller that arrives
+// before it finishes shares that one mint: a burst of pushes on a cold
+// isolate signs one JWT (Apple answers `TooManyProviderTokenUpdates` when
+// the token changes too often). A mint that fails takes its entry out.
 interface CachedJwt {
-  readonly token: string;
+  readonly token: Promise<string>;
   readonly expiresAtMs: number;
   readonly keyId: string;
   readonly teamId: string;
+  /** The token, once the mint has finished. */
+  signed?: string;
 }
 
 let cachedJwt: CachedJwt | null = null;
@@ -121,7 +128,7 @@ async function importP8Key(pem: string): Promise<CryptoKey> {
  * `{iss, iat}`. Signature bytes are the raw (r||s) form Web Crypto returns
  * for ECDSA, which is exactly what APNs expects (JOSE ES256 — not DER).
  */
-async function mintApnsJwt(env: Env, nowMs: number): Promise<CachedJwt> {
+async function mintApnsJwt(env: Env, nowMs: number): Promise<string> {
   const headerJson = JSON.stringify({
     alg: "ES256",
     kid: env.APNS_KEY_ID,
@@ -139,21 +146,16 @@ async function mintApnsJwt(env: Env, nowMs: number): Promise<CachedJwt> {
     key,
     new TextEncoder().encode(signingInput),
   );
-  const token = `${signingInput}.${b64url(new Uint8Array(sig))}`;
-
-  return {
-    token,
-    expiresAtMs: nowMs + FIFTY_MINUTES_MS,
-    keyId: env.APNS_KEY_ID,
-    teamId: env.APNS_TEAM_ID,
-  };
+  return `${signingInput}.${b64url(new Uint8Array(sig))}`;
 }
 
 /**
  * Return a valid JWT, minting + caching on cold start or after TTL / when
  * the key-id or team-id has changed (e.g., across environments in tests).
+ * Callers that arrive while a mint is in progress share it; a mint that
+ * fails is not kept, so the next call tries again.
  */
-export async function getApnsJwt(env: Env): Promise<string> {
+export function getApnsJwt(env: Env): Promise<string> {
   const nowMs = Date.now();
   if (
     cachedJwt &&
@@ -163,8 +165,31 @@ export async function getApnsJwt(env: Env): Promise<string> {
   ) {
     return cachedJwt.token;
   }
-  cachedJwt = await mintApnsJwt(env, nowMs);
-  return cachedJwt.token;
+  const entry: CachedJwt = {
+    token: mintApnsJwt(env, nowMs),
+    expiresAtMs: nowMs + FIFTY_MINUTES_MS,
+    keyId: env.APNS_KEY_ID,
+    teamId: env.APNS_TEAM_ID,
+  };
+  cachedJwt = entry;
+  entry.token.then(
+    (token) => {
+      entry.signed = token;
+    },
+    () => {
+      if (cachedJwt === entry) cachedJwt = null;
+    },
+  );
+  return entry.token;
+}
+
+/**
+ * Forgets the cached JWT if it is still `token`, the one Apple refused. A
+ * push that was sent with an older token leaves a newer or pending one
+ * alone, so a burst of refusals mints once.
+ */
+function dropApnsJwt(token: string): void {
+  if (cachedJwt?.signed === token) cachedJwt = null;
 }
 
 /** Apple's error body (`{"reason": "...", "timestamp": ...}`), never throwing. */
@@ -223,7 +248,7 @@ export async function sendSilentPush(
 
   const error = parseApnsError(await res.text());
   if (error.reason !== undefined && PROVIDER_TOKEN_REASONS.has(error.reason)) {
-    cachedJwt = null;
+    dropApnsJwt(jwt);
   }
   return { ok: false, status: res.status, ...error };
 }
