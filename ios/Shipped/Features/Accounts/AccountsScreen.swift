@@ -120,11 +120,14 @@ struct AccountsScreen: View {
             } label: {
                 HStack(spacing: Spacing.s) {
                     DetailRow(AccountsText.login(row.login), detail: detail(row.status))
-                    // Says the row opens a menu.
-                    Image(systemName: "ellipsis")
-                        .shippedFont(.button)
-                        .foregroundStyle(.textSecondary)
-                        .accessibilityHidden(true)
+                    // Says the row opens a menu; left out where the width
+                    // is the name's.
+                    if !dynamicTypeSize.isAccessibilitySize {
+                        Image(systemName: "ellipsis")
+                            .shippedFont(.button)
+                            .foregroundStyle(.textSecondary)
+                            .accessibilityHidden(true)
+                    }
                 }
             }
             .buttonStyle(.plain)
@@ -137,12 +140,11 @@ struct AccountsScreen: View {
                     if running == fix.action {
                         ProgressView()
                     } else {
-                        fix.title.underline()
+                        fix.title.underline().multilineTextAlignment(.leading)
                     }
                 }
                 .shippedFont(.button)
                 .foregroundStyle(.textPrimary)
-                .multilineTextAlignment(.leading)
                 .frame(minWidth: Size.minimumHitTarget, minHeight: Size.minimumHitTarget, alignment: .leading)
                 .padding(.bottom, dynamicTypeSize.isAccessibilitySize ? Spacing.m : 0)
                 .accessibilityIdentifier("accounts.fix.\(row.login)")
@@ -178,7 +180,8 @@ struct AccountsScreen: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("accounts.notice")
                 .accessibilityFocused($noticeFocused)
-            if notice.canRetry {
+            // After a failed add, Add account itself tries again.
+            if notice.canRetry, action != .add {
                 Button {
                     run(action)
                 } label: {

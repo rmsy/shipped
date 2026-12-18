@@ -148,7 +148,8 @@ final class AccountsUITests: XCTestCase {
         let notice = element(app, "accounts.notice")
         XCTAssertTrue(notice.waitForExistence(timeout: 5))
         waitForLabel(notice, containing: "offline")
-        app.buttons["accounts.retry"].tap()
+        XCTAssertFalse(app.buttons["accounts.retry"].exists, "Add account is the way to try again")
+        add.tap()
         XCTAssertTrue(element(app, "accounts.added").waitForExistence(timeout: 5))
     }
 
