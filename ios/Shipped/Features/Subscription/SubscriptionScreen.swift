@@ -25,10 +25,9 @@ struct SubscriptionScreen: View {
         self.plan = plan
     }
 
-    private var standing: SubscriptionStanding { SubscriptionStanding(app.subscription, now: app.now) }
-    private var text: SubscriptionText { SubscriptionText(timeZone: app.timeZone, now: app.now) }
-
     var body: some View {
+        let standing = SubscriptionStanding(app.subscription, now: app.now)
+        let text = SubscriptionText(timeZone: app.timeZone, now: app.now)
         GeometryReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -36,10 +35,10 @@ struct SubscriptionScreen: View {
                         .shippedFont(.eyebrow)
                         .foregroundStyle(.textSecondary)
                         .accessibilityAddTraits(.isHeader)
-                    details.padding(.top, Spacing.card)
+                    details(standing, text: text).padding(.top, Spacing.card)
                     Spacer(minLength: Spacing.xxl)
-                    heading
-                    actions.padding(.top, Spacing.xxl)
+                    heading(standing, text: text)
+                    actions(standing).padding(.top, Spacing.xxl)
                 }
                 .padding(.horizontal, Spacing.screen)
                 .padding(.vertical, Spacing.m)
@@ -59,8 +58,8 @@ struct SubscriptionScreen: View {
     }
 
     /// The plan and the date, as Settings' rows draw them.
-    @ViewBuilder private var details: some View {
-        let plan = planValue
+    @ViewBuilder private func details(_ standing: SubscriptionStanding, text: SubscriptionText) -> some View {
+        let plan = planName(standing)
         let date = text.dateRow(standing)
         if plan != nil || date != nil {
             ShippedList {
@@ -76,14 +75,15 @@ struct SubscriptionScreen: View {
         }
     }
 
-    /// The plan's name, or lifetime access in its place.
-    private var planValue: String? {
-        if standing == .lifetime { return nil }
-        guard let plan, !standing.isEnded, standing != .unknown else { return nil }
-        return SubscriptionText.planName(plan)
+    /// The plan's name while it runs through the App Store: a trial, an
+    /// active subscription or a payment problem. Lifetime access has no
+    /// plan; its headline says so.
+    private func planName(_ standing: SubscriptionStanding) -> String? {
+        guard let plan, standing.hasAppStoreSubscription, !standing.isEnded else { return nil }
+        return PaywallText.name(plan)
     }
 
-    private var heading: some View {
+    private func heading(_ standing: SubscriptionStanding, text: SubscriptionText) -> some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
             Text(verbatim: SubscriptionText.headline(standing))
                 .shippedFont(.headline)
@@ -100,7 +100,7 @@ struct SubscriptionScreen: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var actions: some View {
+    private func actions(_ standing: SubscriptionStanding) -> some View {
         VStack(spacing: Spacing.m) {
             if let message = model?.message {
                 Text(verbatim: PaywallMessageText.string(message))
@@ -123,7 +123,7 @@ struct SubscriptionScreen: View {
             } else if standing.hasAppStoreSubscription {
                 manageButton.buttonStyle(.shippedPrimary)
             }
-            SubscriptionLinksRow(isBusy: model?.isBusy ?? true, onBrand: false) {
+            SubscriptionRestoreButton(isBusy: model?.isBusy ?? true, color: .textSecondary) {
                 guard let model else { return }
                 Task { _ = await model.restore() }
             }

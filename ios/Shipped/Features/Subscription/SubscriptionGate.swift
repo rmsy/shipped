@@ -13,9 +13,8 @@ private struct SubscriptionGate: ViewModifier {
     @Environment(AppModel.self) private var model
     @Environment(Router.self) private var router
 
-    private var isEnded: Bool { SubscriptionStanding(model.subscription, now: model.now).isEnded }
-
     func body(content: Content) -> some View {
+        let isEnded = SubscriptionStanding(model.subscription, now: model.now).isEnded
         Group {
             if isEnded {
                 SubscriptionEndedScreen().testMarker("root.subscriptionEnded")
