@@ -7,15 +7,14 @@ import { _resetJwksCacheForTests } from "../src/app-check";
 import {
   LINK_KEYS_HEADER,
   connectResponseSchema,
-  errorBodySchema,
   refreshResponseSchema,
-  type ErrorCode,
 } from "../src/contract";
 import { emailHash, emailHashes } from "../src/email-hash";
 import type { Env } from "../src/env";
 import { hashLinkKey, newLinkKey } from "../src/link-keys";
 import {
   appCheckJwksHandler,
+  expectError,
   mockFetch,
   resetDb,
   withValidAppCheck,
@@ -145,12 +144,6 @@ function refresh(id: number, key: string, token = TOKEN): Promise<Response> {
 
 function remove(id: number, key: string): Promise<Response> {
   return call("DELETE", `/accounts/${id}`, { keys: key });
-}
-
-async function expectError(res: Response, status: number, code: ErrorCode) {
-  expect(res.status).toBe(status);
-  const body = errorBodySchema.parse(await res.json());
-  expect(body.code).toBe(code);
 }
 
 async function connected(fake: FakeGitHub = {}) {

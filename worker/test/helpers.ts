@@ -1,7 +1,9 @@
 /**
  * Test helpers: schema seeding, fake APNs p8 key generation, fetch mocking,
- * and an in-process App Check JWT signer so tests can drive the new
- * `requireAppCheck` middleware without a live Firebase dependency.
+ * an in-process App Check JWT signer so tests can drive the new
+ * `requireAppCheck` middleware without a live Firebase dependency, and what
+ * the route tests share (fake rate limiters, a seeded account, the contract's
+ * error answer).
  *
  * We generate a throw-away EC P-256 key in-process and export it as PEM so
  * the APNs JWT signer has real key material without any test fixtures
@@ -10,8 +12,17 @@
 
 import { env } from "cloudflare:test";
 import { SignJWT, exportJWK, generateKeyPair, type JWK } from "jose";
+import { expect } from "vitest";
 
 import { FIREBASE_APPCHECK_HEADER, FIREBASE_JWKS_URL } from "../src/app-check";
+import {
+  errorBodySchema,
+  type AccountState,
+  type ErrorBody,
+  type ErrorCode,
+} from "../src/contract";
+import type { Env } from "../src/env";
+import { hashLinkKey, insertKeyStatement, newLinkKey } from "../src/link-keys";
 
 let cachedPem: string | null = null;
 
@@ -241,4 +252,73 @@ export async function signWebhook(
     hex += b.toString(16).padStart(2, "0");
   }
   return `sha256=${hex}`;
+}
+
+// --- Route test helpers ------------------------------------------------------
+
+/** A rate limiter that records each key it's asked about. */
+export interface FakeLimiter extends RateLimit {
+  readonly keys: string[];
+  /** Whether it lets requests through; true until a test says otherwise. */
+  allow: boolean;
+}
+
+function fakeLimiter(): FakeLimiter {
+  const keys: string[] = [];
+  const limiter: FakeLimiter = {
+    keys,
+    allow: true,
+    limit: ({ key }) => {
+      keys.push(key);
+      return Promise.resolve({ success: limiter.allow });
+    },
+  };
+  return limiter;
+}
+
+/**
+ * The test env with a fresh fake limiter in each rate limiting binding, so a
+ * test can refuse requests or see the keys asked about. Make one per test:
+ * the real bindings vitest.config.ts gives keep their counts between tests.
+ */
+export function envWithFakeLimiters(): {
+  env: Env;
+  register: FakeLimiter;
+  log: FakeLimiter;
+} {
+  const register = fakeLimiter();
+  const log = fakeLimiter();
+  return {
+    env: { ...env, REGISTER_RATE_LIMIT: register, LOG_RATE_LIMIT: log },
+    register,
+    log,
+  };
+}
+
+/** An account with one link key, which is returned. */
+export async function seedAccount(
+  id: number,
+  state: AccountState = "active",
+): Promise<string> {
+  const key = newLinkKey();
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO accounts (id, login, state, created_at, updated_at)
+       VALUES (?1, ?2, ?3, 1, 1)`,
+    ).bind(id, `user${id}`, state),
+    insertKeyStatement(env.DB, id, await hashLinkKey(key), 1),
+  ]);
+  return key;
+}
+
+/** Checks `res` is the contract's error with this status and code. */
+export async function expectError(
+  res: Response,
+  status: number,
+  code: ErrorCode,
+): Promise<ErrorBody> {
+  expect(res.status).toBe(status);
+  const body = errorBodySchema.parse(await res.json());
+  expect(body.code).toBe(code);
+  return body;
 }

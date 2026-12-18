@@ -18,13 +18,10 @@
  */
 
 import { Hono, type Context } from "hono";
-import type { z } from "zod";
 
 import { requireAppCheck } from "./app-check";
 import {
-  LINK_KEYS_HEADER,
   deviceStateRequestSchema,
-  linkKeysHeader,
   pushToken as pushTokenSchema,
   registerRequestSchema,
   type Account,
@@ -35,13 +32,12 @@ import {
   type RegisterResult,
 } from "./contract";
 import type { Env } from "./env";
-import { contractError } from "./errors";
+import { contractError, parseBody, parseLinkKeys, unixNow } from "./errors";
 import { hashLinkKey } from "./link-keys";
 
 interface DevicesEnv {
   Bindings: Env;
 }
-type Ctx = Context<DevicesEnv>;
 
 /** Seconds a rate-limited caller is told to wait: the limiters' period. */
 export const RATE_LIMIT_RETRY_AFTER = 60; // keep in step with wrangler.toml
@@ -392,25 +388,4 @@ export function rateLimited(c: Context): Response {
   };
   c.header("retry-after", String(RATE_LIMIT_RETRY_AFTER));
   return c.json(body, 429);
-}
-
-/** The link keys in the Shipped-Link-Keys header, or null. */
-export function parseLinkKeys(c: Context): readonly string[] | null {
-  const parsed = linkKeysHeader.safeParse(c.req.header(LINK_KEYS_HEADER) ?? "");
-  return parsed.success ? parsed.data : null;
-}
-
-async function parseBody<T>(
-  c: Ctx,
-  schema: z.ZodType<T>,
-): Promise<{ ok: true; data: T } | { ok: false; response: Response }> {
-  const raw: unknown = await c.req.json().catch(() => undefined);
-  const parsed = schema.safeParse(raw);
-  return parsed.success
-    ? { ok: true, data: parsed.data }
-    : { ok: false, response: contractError(c, "invalidRequest", "body") };
-}
-
-export function unixNow(): number {
-  return Math.floor(Date.now() / 1000);
 }
