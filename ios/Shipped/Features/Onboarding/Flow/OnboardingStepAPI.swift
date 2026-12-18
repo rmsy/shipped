@@ -47,6 +47,13 @@ struct OnboardingBackOverride: Equatable {
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.step == rhs.step && lhs.id == rhs.id }
 }
 
+extension [OnboardingBackOverride] {
+    /// The Back `step` set for itself, if it set one.
+    func action(of step: OnboardingStep) -> (@MainActor () -> Void)? {
+        last(where: { $0.step == step })?.action
+    }
+}
+
 struct OnboardingBackKey: PreferenceKey {
     static let defaultValue: [OnboardingBackOverride] = []
     static func reduce(value: inout [OnboardingBackOverride], nextValue: () -> [OnboardingBackOverride]) {
@@ -58,6 +65,13 @@ struct OnboardingBackKey: PreferenceKey {
 struct OnboardingSurfaceOverride: Equatable {
     let step: OnboardingStep
     let surface: OnboardingSurface
+}
+
+extension [OnboardingSurfaceOverride] {
+    /// The surface `step` set for itself, else its own from the prototype.
+    func surface(of step: OnboardingStep) -> OnboardingSurface {
+        last(where: { $0.step == step })?.surface ?? step.surface
+    }
 }
 
 struct OnboardingSurfaceKey: PreferenceKey {

@@ -18,7 +18,12 @@ its view, and a step ticket replaces its placeholder line there. A step's view:
   the practice's day two and the trial reminder do.
 
 The flow draws Back, the progress and the background; steps draw the rest,
-dot field included. Back shows on every step but the first and Go ship.
+dot field included. A step with dots in the middle draws with
+`OnboardingDotPage` (`Flow/OnboardingDotPage.swift`): its heading at the
+top, the field at the prototype's size (smaller on a short screen or at large
+text sizes), what it says below, and its button pinned at the bottom, or
+ending the page at accessibility text sizes. `OnboardingCount` is the
+"2 of 3 commits" and the line under it. Go ship and the practice use both. Back shows on every step but the first and Go ship.
 The status bar is dark on the orange, in dark mode too: SwiftUI sets it only
 through the window's appearance, so on an orange step the window is asked
 for light and the flow puts the system's own appearance back for its views
@@ -37,6 +42,25 @@ screen: Go ship and `AppModel` both pass today's count to
 through the second-device flow never logs it, and nothing is logged on
 fixture data.
 
+## Steps on their own, and in UI tests
+
+In debug builds `OnboardingStepHost` (`Flow/OnboardingStepHost.swift`) shows
+one step alone for the scene launcher, the accessibility audit and
+screenshots, as the flow shows it but without its header: on its surface,
+the one it sets for itself included, with its own Back on VoiceOver's
+escape gesture; finishing does nothing. A step adds its scene with one line
+in `SceneRegistry`, `OnboardingStepHost(.screenTime)`, or passes its view
+when it needs one of its own, as `Practice/PracticeScene.swift` does.
+
+`ShippedUITests/Onboarding/OnboardingWalk.swift` holds what the onboarding UI
+tests share. `app.onboardingPage(step)` waits until that step is the only one
+on screen (the flow moves a moment after a tap, so a tap on the page before
+would be lost), and taps go inside the page it returns.
+`app.finishOnboardingStep(step)` finishes a step as a walk through the flow
+does: Continue by default, or the step's line in `OnboardingWalk.finishes`,
+as the practice's locks ship their commits and steps 9 to 11 answer their
+fake prompts. A step that finishes some other way adds its line there.
+
 ## The practice ship (steps 1 to 4)
 
 `Shipped/Features/Onboarding/Practice/` (#109) is the pretend run before
@@ -53,7 +77,7 @@ events still run) and touch neither the network nor Screen Time. Steps 2 to 4
 carry "Practice" above the headline, read with it by VoiceOver as one
 heading. In debug builds each practice page opens alone with
 `-scene practiceLocked`, `practiceUnlocked`, `practiceDayTwo` or
-`practiceStreak` (without the flow's header).
+`practiceStreak`.
 
 ## The steps
 

@@ -1,8 +1,7 @@
 // PracticeScene.swift
-// Debug builds only: one practice page on its own, on its step's
-// background, for the scene launcher, the accessibility audit and
-// screenshots. The flow's header isn't drawn; `-scene onboarding` shows
-// the steps inside the flow.
+// Debug builds only: one practice page on its own, in the onboarding's
+// step host (`OnboardingStepHost`), for the scene launcher, the
+// accessibility audit and screenshots. Each page has a practice of its own.
 #if DEBUG
 import SwiftUI
 
@@ -27,7 +26,6 @@ struct PracticeScene: View {
 
     /// A practice of its own, so scenes don't share the app's.
     @State private var practice: PracticeModel
-    @State private var surfaces: [OnboardingSurfaceOverride] = []
 
     init(_ page: Page) {
         self.page = page
@@ -35,15 +33,7 @@ struct PracticeScene: View {
     }
 
     var body: some View {
-        let surface = surfaces.last(where: { $0.step == page.step })?.surface ?? page.step.surface
-        content
-            .environment(\.onboardingStep, page.step)
-            .environment(\.onboardingSurface, surface)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .background { surface.background.ignoresSafeArea() }
-            .onPreferenceChange(OnboardingSurfaceKey.self) { [surfaces = $surfaces] value in
-                surfaces.wrappedValue = value
-            }
+        OnboardingStepHost(page.step) { content }
     }
 
     @ViewBuilder private var content: some View {
