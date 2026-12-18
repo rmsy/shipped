@@ -14,8 +14,11 @@ linked, with one of:
   count). A commit two linked accounts share shows in both rows and counts once
   toward the goal.
 - **Not connected, Reconnect**: GitHub stopped answering for it
-  (`needsReconnect`, synced). Reconnect runs the whole connect step, which can
-  install the App again. The other accounts keep counting and nothing else in
+  (`needsReconnect`, synced). Reconnect runs the sign-in for that account
+  (`reauthorize`), which suggests its username and stops if another account
+  signs in, so it can't link a different account by mistake. When the App is
+  no longer installed for it, the whole connect step follows, which installs
+  it. The other accounts keep counting and nothing else in
   the app changes; only when every account needs reconnecting does the app show
   "Reconnect GitHub" in place of the tabs (#123).
 - **Not connected, Reauthorize GitHub**: its key was refused here or hasn't
@@ -33,8 +36,9 @@ Removing the last account is allowed: the app then shows "GitHub isn't
 connected" in place of the tabs, and nothing locks.
 
 One action runs at a time. `AccountsResult.after` turns its outcome into what
-the screen shows: the "added" page, nothing (cancelled, or the row simply
-changes), or a notice with "Try again" for each failure the connect step or a
+the screen shows: the "added" page (only for an account that wasn't linked
+when the action started), nothing (cancelled, or the row simply changes), or a
+notice with "Try again" for each failure the connect step or a
 removal can give. VoiceOver moves to the notice when it shows.
 
 ## The connect step behind it
@@ -46,7 +50,7 @@ The screen asks `GitHubAccounts`, from the environment or
   app's Worker client, and `PushRegistration`'s accounts to reauthorize.
 - `FakeGitHubAccounts` (debug builds) runs on fixture data and writes through
   the model: adding links "mona-oss", then says it is already linked;
-  reconnecting fixes the account that needed it; removing marks it removed. It
+  reauthorizing makes the account work again; removing marks it removed. It
   can answer failures first.
 
 ## Scenes and tests

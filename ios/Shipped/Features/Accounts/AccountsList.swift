@@ -57,7 +57,7 @@ enum AccountsList {
 /// What the user asked GitHub accounts to do.
 enum AccountAction: Equatable {
     case add
-    case reconnect(GitHubUserID)
+    case reconnect(GitHubUserID, login: String)
     case reauthorize(GitHubUserID, login: String)
     case remove(GitHubUserID, login: String)
 
@@ -65,15 +65,17 @@ enum AccountAction: Equatable {
     var account: GitHubUserID? {
         switch self {
         case .add: return nil
-        case .reconnect(let id), .reauthorize(let id, _), .remove(let id, _): return id
+        case .reconnect(let id, _), .reauthorize(let id, _), .remove(let id, _): return id
         }
     }
 
-    /// The username of the account being reauthorized, to name the account
-    /// to sign in as.
-    var reauthorizing: String? {
-        guard case .reauthorize(_, let login) = self else { return nil }
-        return login
+    /// The username of the account being reconnected or reauthorized, to
+    /// name the account to sign in as.
+    var signingInAs: String? {
+        switch self {
+        case .reconnect(_, let login), .reauthorize(_, let login): return login
+        case .add, .remove: return nil
+        }
     }
 }
 
@@ -104,14 +106,15 @@ struct AccountsResult: Equatable {
 
     static let nothing = AccountsResult()
 
-    /// After the connect step ran for `action`. Reconnecting or
-    /// reauthorizing the account asked for shows nothing more: its row
-    /// changes. Signed in as another account that wasn't linked, the connect
-    /// step added it, so that shows as added.
-    static func after(_ outcome: GitHubConnect.Outcome, for action: AccountAction) -> AccountsResult {
+    /// After the connect step ran for `action`, with `linkedBefore` the
+    /// accounts linked when it started. Only an account that wasn't linked
+    /// shows as added: one that was (reconnected or reauthorized, even
+    /// through "Add account") shows nothing more, since its row changes.
+    static func after(_ outcome: GitHubConnect.Outcome, for action: AccountAction,
+                      linkedBefore: Set<GitHubUserID>) -> AccountsResult {
         switch outcome {
         case .connected(let entry):
-            return entry.id == action.account ? .nothing : AccountsResult(added: entry)
+            return linkedBefore.contains(entry.id) ? .nothing : AccountsResult(added: entry)
         case .alreadyLinked(let entry):
             return entry.id == action.account ? .nothing : AccountsResult(notice: .alreadyLinked(login: entry.login))
         case .cancelled:
@@ -119,7 +122,7 @@ struct AccountsResult: Equatable {
         case .appNotInstalled:
             return AccountsResult(notice: .appNotInstalled)
         case .failed(let failure):
-            return AccountsResult(notice: .connectFailed(failure, login: action.reauthorizing))
+            return AccountsResult(notice: .connectFailed(failure, login: action.signingInAs))
         }
     }
 
