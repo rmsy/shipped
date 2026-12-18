@@ -170,10 +170,10 @@ bundle exec fastlane beta   # TestFlight
   `ios/Shipped/Services/Notifications.swift` is the one place that reads it,
   asks for it and tells the Worker this device's push mode. Unlock never needs
   it: commits arrive as silent `content-available: 1` pushes, which need no
-  permission. When iOS turns notifications off, the choice quietly becomes
-  Never. The trial reminder is a local notification; after the paywall, it
-  asks only when the choice is Never and iOS hasn't been asked (#52; it asks
-  iOS itself until #313). See `ios/Shipped/Features/Notifications/README.md`.
+  permission. When iOS has notifications off, only that device goes quiet:
+  the synced choice stays, and Notifications says so. The trial reminder is
+  a local notification; after the paywall, it asks only when the choice is
+  Never and iOS hasn't been asked (#52; it asks iOS itself until #313). See `ios/Shipped/Features/Notifications/README.md`.
 
 ## Conventions
 

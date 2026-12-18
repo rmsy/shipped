@@ -2,8 +2,9 @@
 import XCTest
 
 /// Notifications in Settings, with iOS's permission faked by the scene: each
-/// style saves; a notifying style asks first, and declining sets Never;
-/// notifications off in iOS set Never and show the note; the switch.
+/// style saves; a notifying style asks first, and declining keeps it; with
+/// notifications off in iOS the choices stay and a note says this device
+/// won't get them; the switch.
 final class NotificationSettingsUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -20,8 +21,7 @@ final class NotificationSettingsUITests: XCTestCase {
         return app
     }
 
-    /// The style row: a button, or plain text while iOS has notifications
-    /// off.
+    /// The style row, a menu.
     @MainActor
     private func style(_ app: XCUIApplication) -> XCUIElement {
         let row = app.descendants(matching: .any)["notifications.style"].firstMatch
@@ -55,6 +55,14 @@ final class NotificationSettingsUITests: XCTestCase {
         let found = XCTNSPredicateExpectation(predicate: NSPredicate(format: format, argument), object: element)
         XCTAssertEqual(XCTWaiter().wait(for: [found], timeout: 5), .completed,
                        "\(element.label) \(String(describing: element.value)): not \(format) \(argument)")
+    }
+
+    /// Waits for the note to go, after a change that means this device
+    /// wouldn't notify anyway.
+    @MainActor
+    private func waitForNoNote(_ app: XCUIApplication) {
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: offNote(app))
+        XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed, "The note stayed")
     }
 
     @MainActor
@@ -92,7 +100,7 @@ final class NotificationSettingsUITests: XCTestCase {
     }
 
     @MainActor
-    func testANotifyingStyleAsksFirstAndDecliningSetsNever() {
+    func testANotifyingStyleAsksFirstAndDecliningKeepsIt() {
         let app = launch("notificationsNotAsked")
         pick("Never", in: app)
         waitForLabel(style(app), containing: "Never")
@@ -100,8 +108,13 @@ final class NotificationSettingsUITests: XCTestCase {
 
         pick("Every commit", in: app)
         answerPrompt("Don’t Allow", in: app)
-        waitForLabel(style(app), containing: "Never")
+        // Kept for the user's other devices; this one says it won't notify.
+        waitForLabel(style(app), containing: "Every commit")
         XCTAssertTrue(offNote(app).waitForExistence(timeout: 5))
+        XCTAssertTrue(thisDevice(app).exists)
+
+        pick("Never", in: app)
+        waitForNoNote(app)
     }
 
     @MainActor
@@ -112,16 +125,26 @@ final class NotificationSettingsUITests: XCTestCase {
         answerPrompt("Allow", in: app)
         waitForLabel(style(app), containing: "Every commit")
         XCTAssertTrue(thisDevice(app).exists)
+        XCTAssertFalse(offNote(app).exists)
     }
 
     @MainActor
-    func testOffInIOSSetsNeverAndShowsTheNote() {
+    func testOffInIOSKeepsTheChoicesAndShowsTheNote() {
         let app = launch("notificationsOff")
         XCTAssertTrue(offNote(app).waitForExistence(timeout: 15))
-        waitForLabel(style(app), containing: "Never")
+        waitForLabel(style(app), containing: "Only big moments")
         XCTAssertTrue(app.buttons["notifications.openSettings"].exists)
-        XCTAssertFalse(thisDevice(app).exists, "Nothing to switch while iOS has them off")
         XCTAssertFalse(app.alerts.firstMatch.exists, "No nagging")
+
+        let toggle = thisDevice(app)
+        waitForValue(toggle, "1")
+        flip(toggle)
+        waitForValue(toggle, "0")
+        waitForNoNote(app)
+        flip(toggle)
+        waitForValue(toggle, "1")
+        XCTAssertTrue(offNote(app).waitForExistence(timeout: 5))
+        XCTAssertFalse(app.alerts.firstMatch.exists, "iOS can't ask again")
     }
 
     @MainActor
@@ -137,7 +160,7 @@ final class NotificationSettingsUITests: XCTestCase {
     }
 
     @MainActor
-    func testDecliningFromTheSwitchLeavesItOff() {
+    func testDecliningFromTheSwitchStillTurnsItOn() {
         let app = launch("notificationsNotAsked")
         let toggle = thisDevice(app)
         XCTAssertTrue(toggle.waitForExistence(timeout: 15))
@@ -147,10 +170,10 @@ final class NotificationSettingsUITests: XCTestCase {
 
         flip(toggle)
         answerPrompt("Don’t Allow", in: app)
-        // Off in iOS now: the note in place of the switch, which stayed
-        // off, and the style left for the user's other devices.
+        // The switch and the style stay as set; the note says this device
+        // won't get notifications.
+        waitForValue(toggle, "1")
         XCTAssertTrue(offNote(app).waitForExistence(timeout: 5))
-        XCTAssertFalse(toggle.exists)
         waitForLabel(style(app), containing: "Only big moments")
     }
 }

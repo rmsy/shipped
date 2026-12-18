@@ -166,7 +166,7 @@ Each part documents itself in a `README.md` in its own folder.
 - [Settings](Shipped/Features/Settings/README.md): its pages, how a change
   is saved, and the warning before one that locks apps again.
 - [Notifications](Shipped/Features/Notifications/README.md): the style,
-  this device's switch, asking iOS, and following it when they're turned off.
+  this device's switch, asking iOS, and the note when they're off there.
 - [Lines on Today](Shipped/Features/Motivation/README.md): the picker, its
   lines and quotes, and which are approved.
 - [Emergency pass](Shared/Pass/README.md): the rules, ending it, and the

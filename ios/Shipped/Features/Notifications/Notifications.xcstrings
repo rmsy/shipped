@@ -13,9 +13,6 @@
     "Notifications" : {
       "comment" : "Title of the Notifications screen in Settings."
     },
-    "Notifications for Shipped are off in iOS Settings." : {
-      "comment" : "Notifications: the note when notifications are turned off for Shipped in iOS."
-    },
     "Notify on this iPad" : {
       "comment" : "Notifications: the switch for whether this iPad shows notifications."
     },
@@ -30,6 +27,12 @@
     },
     "Style" : {
       "comment" : "Notifications: the row that picks how often Shipped notifies."
+    },
+    "This iPad won’t get notifications until you turn them on in iOS Settings." : {
+      "comment" : "Notifications: under the choices, when notifications for Shipped are off in iOS on this iPad."
+    },
+    "This iPhone won’t get notifications until you turn them on in iOS Settings." : {
+      "comment" : "Notifications: under the choices, when notifications for Shipped are off in iOS on this iPhone."
     }
   },
   "version" : "1.0"
