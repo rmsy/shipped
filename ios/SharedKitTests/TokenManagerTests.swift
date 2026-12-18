@@ -181,9 +181,9 @@ final class TokenManagerTests: XCTestCase {
         do {
             _ = try await manager.currentAccessToken()
             XCTFail("expected TokenManagerError.tokenRequestFailed")
-        } catch let TokenManagerError.tokenRequestFailed(status, body) {
+        } catch let TokenManagerError.tokenRequestFailed(status, summary) {
             XCTAssertEqual(status, 401)
-            XCTAssertEqual(body, #"{"error":"bad_refresh_token"}"#)
+            XCTAssertEqual(summary, #"{error="bad_refresh_token"}"#)
         }
     }
 
@@ -258,6 +258,88 @@ final class TokenManagerTests: XCTestCase {
         let persisted = try XCTUnwrap(loaded)
         XCTAssertEqual(persisted.accessToken, "access-1")
         XCTAssertEqual(persisted.refreshToken, "refresh-1")
+    }
+
+    // MARK: - No token in an error
+
+    /// A success body the app can't decode still holds live tokens: the error
+    /// names their keys and lengths, never their values.
+    func testUndecodableTokenResponseKeepsTokensOutOfTheError() async throws {
+        let manager = makeManager(storage: InMemoryTokenStorage())
+        TokenMockURLProtocol.handler = { _ in
+            TokenMockURLProtocol.json(#"""
+            {"access_token":"ghu_secretAccess","refresh_token":"ghr_secretRefresh","expires_in":"soon"}
+            """#)
+        }
+
+        do {
+            _ = try await manager.exchangeCode(code: "c", codeVerifier: "v",
+                                               redirectURI: "shipped://oauth-callback")
+            XCTFail("expected TokenManagerError.invalidResponse")
+        } catch let error as TokenManagerError {
+            XCTAssertEqual(error, .invalidResponse(
+                summary: "{access_token=<16ch>, expires_in=<4ch>, refresh_token=<17ch>}"
+            ))
+        }
+    }
+
+    /// A failed request's body is summarised the same way, whatever it holds.
+    func testFailedRequestKeepsTokensOutOfTheError() async throws {
+        let manager = makeManager(storage: InMemoryTokenStorage())
+        TokenMockURLProtocol.handler = { _ in
+            TokenMockURLProtocol.json(#"""
+            {"error":"github_upstream","code":"c0de","access_token":"ghu_secretAccess","issues":[{"path":["refresh_token"]}]}
+            """#, status: 502)
+        }
+
+        do {
+            _ = try await manager.exchangeCode(code: "c", codeVerifier: "v",
+                                               redirectURI: "shipped://oauth-callback")
+            XCTFail("expected TokenManagerError.tokenRequestFailed")
+        } catch let error as TokenManagerError {
+            XCTAssertEqual(error, .tokenRequestFailed(
+                status: 502,
+                summary: #"{access_token=<16ch>, code=<4ch>, error="github_upstream", issues=<hidden>}"#
+            ))
+        }
+    }
+
+    // MARK: - summary(of:)
+
+    /// GitHub answers form-encoded when it doesn't honour `Accept`.
+    func testSummaryOfANonObjectShowsOnlyTheSize() {
+        let formEncoded = Data("access_token=ghu_secretAccess&scope=&token_type=bearer".utf8)
+        XCTAssertEqual(TokenManager.summary(of: formEncoded), "<54 bytes, not a JSON object>")
+        XCTAssertEqual(TokenManager.summary(of: Data(#"["ghu_secretAccess"]"#.utf8)),
+                       "<20 bytes, not a JSON object>")
+    }
+
+    func testSummaryOfAnEmptyBodyIsNil() {
+        XCTAssertNil(TokenManager.summary(of: Data()))
+    }
+
+    func testSummaryShowsGitHubsErrorFields() {
+        let body = Data(#"""
+        {"error":"bad_verification_code","error_description":"The code passed is incorrect or expired.","error_uri":"https://docs.github.com"}
+        """#.utf8)
+        XCTAssertEqual(
+            TokenManager.summary(of: body),
+            #"{error="bad_verification_code", error_description="The code passed is incorrect or expired.", error_uri="https://docs.github.com"}"#
+        )
+    }
+
+    // MARK: - Request log
+
+    func testRequestLogShowsOnlyTheRedirectURI() {
+        let exchange = ["code": "c0de", "code_verifier": "verifier", "redirect_uri": "shipped://oauth-callback"]
+        XCTAssertEqual(
+            TokenManager.fields(exchange, showing: TokenManager.loggableRequestKeys),
+            #"{code=<4ch>, code_verifier=<8ch>, redirect_uri="shipped://oauth-callback"}"#
+        )
+        XCTAssertEqual(
+            TokenManager.fields(["refresh_token": "ghr_secretRefresh"], showing: TokenManager.loggableRequestKeys),
+            "{refresh_token=<17ch>}"
+        )
     }
 }
 
