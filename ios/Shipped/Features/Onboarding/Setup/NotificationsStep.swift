@@ -5,7 +5,8 @@ import SharedKit
 /// Step 11, Notifications: Every commit, Only big moments (chosen to start)
 /// or Never, with a preview of what each puts on the Lock Screen.
 /// Continuing with a choice that notifies shows Apple's prompt, which iOS
-/// shows once; declining it saves Never, without comment. Never asks
+/// shows once, through `NotificationService`; declining it still saves the
+/// choice, without comment, and quiets only this device. Never asks
 /// nothing. The choice goes to the synced settings, and this first device
 /// notifies.
 struct NotificationsStep: View {
@@ -18,7 +19,7 @@ struct NotificationsStep: View {
     @State private var asking = false
 
     var body: some View {
-        let system = model.setupSystem
+        let system = model.setupNotificationSystem
         let choice = chosen ?? NotificationStepRules.initialChoice(model.settings.notifications)
         SetupScaffold(title: Text("How often should we notify you?", tableName: "OnboardingSetup",
                                   comment: "Notifications step's headline.")) { _ in
@@ -35,7 +36,7 @@ struct NotificationsStep: View {
             .disabled(asking)
             .accessibilityIdentifier("onboarding.continue")
         }
-        .setupPrompts(system)
+        .notificationPrompts(system)
         .haptic(.selection, trigger: chosen)
     }
 
@@ -67,26 +68,43 @@ struct NotificationsStep: View {
         }
     }
 
-    private func save(_ choice: NotificationChoice, _ system: SetupSystem) {
+    private func save(_ choice: NotificationChoice, _ system: NotificationSystem) {
         guard !asking else { return }
         asking = true
         Task {
-            // Declining Apple's prompt saves Never, without comment.
-            var saved = choice
-            if choice != .never, await !system.requestNotifications() { saved = .never }
-            let now = model.source.now
-            asking = false
+            defer { asking = false }
             do {
-                try model.updateSettings { $0.notifications = Stamped(saved, changedAt: now) }
-                if model.device?.notifyOnThisDevice != true {
-                    try model.updateDevice { $0.notifyOnThisDevice = true }
-                }
+                try await NotificationService(model: model, system: system).chooseInOnboarding(choice)
             } catch {
                 // Not saved: the step stays, and Continue tries again.
                 return
             }
             onboarding.finish()
         }
+    }
+}
+
+extension NotificationService {
+    /// Step 11's Continue. This first device notifies, so its switch goes
+    /// on first; then `choose(_:)` saves the choice, showing Apple's prompt
+    /// first for one that notifies if iOS hasn't asked. Declining keeps the
+    /// choice, which syncs to the user's other devices, and quiets only
+    /// this one.
+    func chooseInOnboarding(_ choice: NotificationChoice) async throws {
+        if model.device?.notifyOnThisDevice != true {
+            try model.updateDevice { $0.notifyOnThisDevice = true }
+        }
+        try await choose(choice)
+        // Never on a new install is the default already, which `choose`
+        // leaves alone. Stamped now, it is the user's own choice: the step
+        // shows it on coming back, and it wins over other devices' defaults.
+        if model.settings.notifications.changedAt == .distantPast {
+            try model.changeSettings { settings, now in settings.notifications = Stamped(choice, changedAt: now) }
+        }
+        // A switch turned on under a choice already saved saves no
+        // settings, which is what tells the Worker: tell it here. It sends
+        // only what changed.
+        await system.reportState()
     }
 }
 

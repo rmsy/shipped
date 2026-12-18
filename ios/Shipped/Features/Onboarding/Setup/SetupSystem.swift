@@ -1,13 +1,13 @@
 // SetupSystem.swift
-// What steps 9 to 11 ask iOS for: Screen Time access and permission to
-// notify. Fixture runs (previews, UI tests, the scene launcher) get a fake
-// that draws its own prompts, so the steps can be walked in the simulator.
+// What steps 9 and 10 ask iOS for: Screen Time access. Step 11 asks for
+// permission to notify through `NotificationService`, the one place that
+// does. Fixture runs (previews, UI tests, the scene launcher) get fakes
+// that draw their own prompts, so the steps can be walked in the simulator.
 import FamilyControls
 import Observation
 import SwiftUI
-import UserNotifications
 
-/// Screen Time access and notification permission, from iOS or a fake.
+/// Screen Time access, from iOS or a fake.
 @MainActor
 protocol SetupSystem: AnyObject {
     /// Whether Screen Time access is allowed now, as after the user turned
@@ -15,9 +15,6 @@ protocol SetupSystem: AnyObject {
     var isScreenTimeAllowed: Bool { get }
     /// Shows Apple's Screen Time prompt; true once access is allowed.
     func requestScreenTime() async -> Bool
-    /// Shows Apple's notification prompt, which iOS shows only once; true
-    /// if notifications are allowed.
-    func requestNotifications() async -> Bool
 }
 
 extension AppModel {
@@ -28,10 +25,19 @@ extension AppModel {
         #endif
         return LiveSetupSystem.shared
     }
+
+    /// The notification system step 11 asks through: on fixture data a
+    /// fake that hasn't asked yet, as on a new install, so its demo prompt
+    /// shows once each launch, as iOS's does once.
+    var setupNotificationSystem: NotificationSystem {
+        #if DEBUG
+        if runsOnFixture { return FakeNotificationSystem.starting(.notAsked) }
+        #endif
+        return notificationSystem
+    }
 }
 
-/// iOS itself: Family Controls for this device's own user, and the
-/// notification centre.
+/// iOS itself: Family Controls for this device's own user.
 @MainActor
 final class LiveSetupSystem: SetupSystem {
     static let shared = LiveSetupSystem()
@@ -52,63 +58,39 @@ final class LiveSetupSystem: SetupSystem {
             return isScreenTimeAllowed
         }
     }
-
-    func requestNotifications() async -> Bool {
-        let granted = try? await UNUserNotificationCenter.current()
-            .requestAuthorization(options: [.alert, .sound, .badge])
-        return granted == true
-    }
 }
 
 #if DEBUG
 /// Stands in for iOS on fixture data. Each request shows a prompt drawn by
-/// `.setupPrompts()`, marked as a demo, and waits for its answer. Like iOS,
-/// it asks about notifications once per launch and then gives the same
-/// answer; Screen Time is asked again until it is allowed.
+/// `.setupPrompts()`, marked as a demo, and waits for its answer. Screen
+/// Time is asked again until it is allowed.
 @MainActor
 @Observable
 final class FakeSetupSystem: SetupSystem {
     static let shared = FakeSetupSystem()
 
-    enum Prompt: Hashable {
-        case screenTime
-        case notifications
-    }
-
-    /// The prompt on screen, if any.
-    private(set) var prompt: Prompt?
+    /// Whether the prompt is on screen.
+    private(set) var isAsking = false
     private(set) var isScreenTimeAllowed = false
-    @ObservationIgnored private var notificationsAnswer: Bool?
     @ObservationIgnored private var waiting: CheckedContinuation<Bool, Never>?
 
     func requestScreenTime() async -> Bool {
         if isScreenTimeAllowed { return true }
-        isScreenTimeAllowed = await ask(.screenTime)
+        // A prompt already up is declined, as a second one can't show.
+        answer(false)
+        isScreenTimeAllowed = await withCheckedContinuation { continuation in
+            waiting = continuation
+            isAsking = true
+        }
         return isScreenTimeAllowed
-    }
-
-    func requestNotifications() async -> Bool {
-        if let notificationsAnswer { return notificationsAnswer }
-        let answer = await ask(.notifications)
-        notificationsAnswer = answer
-        return answer
     }
 
     /// The user tapped one of the prompt's buttons.
     func answer(_ allowed: Bool) {
-        prompt = nil
+        isAsking = false
         let waiting = waiting
         self.waiting = nil
         waiting?.resume(returning: allowed)
-    }
-
-    private func ask(_ prompt: Prompt) async -> Bool {
-        // A prompt already up is declined, as a second one can't show.
-        answer(false)
-        return await withCheckedContinuation { continuation in
-            waiting = continuation
-            self.prompt = prompt
-        }
     }
 }
 #endif
@@ -126,7 +108,7 @@ extension View {
 }
 
 #if DEBUG
-/// The fake's prompts, as alerts worded like Apple's. Debug only, so the
+/// The fake's prompt, as an alert worded like Apple's. Debug only, so the
 /// words aren't localised.
 private struct FakePromptsModifier: ViewModifier {
     let fake: FakeSetupSystem?
@@ -134,11 +116,9 @@ private struct FakePromptsModifier: ViewModifier {
     func body(content: Content) -> some View {
         if let fake {
             content
-                .alert(title(fake.prompt), isPresented: isPresented(fake)) {
+                .alert(Text(verbatim: "“Shipped” Would Like to Access Screen Time"), isPresented: isPresented(fake)) {
                     Button(role: .cancel) { fake.answer(false) } label: { Text(verbatim: "Don’t Allow") }
-                    Button { fake.answer(true) } label: {
-                        Text(verbatim: fake.prompt == .screenTime ? "Continue" : "Allow")
-                    }
+                    Button { fake.answer(true) } label: { Text(verbatim: "Continue") }
                 } message: {
                     Text(verbatim: "Demo: stands in for Apple’s prompt on fixture data.")
                 }
@@ -147,19 +127,11 @@ private struct FakePromptsModifier: ViewModifier {
         }
     }
 
-    private func title(_ prompt: FakeSetupSystem.Prompt?) -> Text {
-        switch prompt {
-        case .screenTime: return Text(verbatim: "“Shipped” Would Like to Access Screen Time")
-        case .notifications: return Text(verbatim: "“Shipped” Would Like to Send You Notifications")
-        case nil: return Text(verbatim: "")
-        }
-    }
-
     /// Up while the fake waits. Dismissing it any other way declines.
     private func isPresented(_ fake: FakeSetupSystem) -> Binding<Bool> {
         Binding(
-            get: { fake.prompt != nil },
-            set: { shown in if !shown, fake.prompt != nil { fake.answer(false) } }
+            get: { fake.isAsking },
+            set: { shown in if !shown, fake.isAsking { fake.answer(false) } }
         )
     }
 }
