@@ -60,13 +60,13 @@ enum SceneRegistry {
             SettingsScreen()
         },
         SceneEntry("settingsICloudOff", ticket: 118, fixtures: [.threeOfFive]) {
-            SettingsScreen().environment(\.iCloudStatusStandIn, .signedOut)
+            SettingsScreen().iCloudStatus(.signedOut)
         },
         SceneEntry("settingsICloudFull", ticket: 118, fixtures: [.threeOfFive]) {
-            SettingsScreen().environment(\.iCloudStatusStandIn, .full)
+            SettingsScreen().iCloudStatus(.full)
         },
         SceneEntry("settingsICloudPaused", ticket: 270, fixtures: [.threeOfFive]) {
-            SettingsScreen().environment(\.iCloudStatusStandIn, .deletedInICloud)
+            SettingsScreen().iCloudStatus(.deletedInICloud)
         },
         SceneEntry("settingsGoal", ticket: 118, fixtures: [.threeOfFive, .goalMet]) { SettingsPageScreen(page: .goal) },
         SceneEntry("settingsDays", ticket: 118, fixtures: [.threeOfFive, .dayOff]) { SettingsPageScreen(page: .days) },

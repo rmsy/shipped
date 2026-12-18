@@ -114,12 +114,16 @@ final class SettingsUITests: XCTestCase {
     }
 
     /// After the user deleted Shipped's data from iCloud, the note offers
-    /// to sync again in place of opening iOS Settings.
+    /// to sync again in place of opening iOS Settings, and goes once it
+    /// does.
     @MainActor
     func testTheICloudPausedNoteOffersToSyncAgain() {
         let app = launch("settingsICloudPaused", fixture: "threeOfFive")
         XCTAssertTrue(element(app, "settings.iCloud").waitForExistence(timeout: 15))
-        XCTAssertTrue(app.buttons["settings.iCloud.resume"].exists)
+        let resume = app.buttons["settings.iCloud.resume"]
+        XCTAssertTrue(resume.exists)
         XCTAssertFalse(app.buttons["settings.iCloud.open"].exists)
+        resume.tap()
+        XCTAssertTrue(element(app, "settings.iCloud").waitForNonExistence(timeout: 5))
     }
 }

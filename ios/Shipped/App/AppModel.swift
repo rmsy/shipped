@@ -47,7 +47,9 @@ final class AppModel {
     var iCloudStatus: CloudSyncStatus { iCloud.status() }
 
     let source: AppDataSource
-    private let iCloud: ICloudSync
+    /// iCloud sync: the app's, or one that stands still on a fixture
+    /// (`iCloudStatus(_:)`), where sync never runs.
+    var iCloud: ICloudSync
     /// Waits for the clock; tests pass one that returns at once.
     private let sleep: Sleep
     /// Wakes `keepTime` early, to work out its wait again. Set while it
@@ -269,23 +271,40 @@ final class AppModel {
 }
 
 extension AppModel {
-    /// What the model reads from iCloud sync and asks of it: the app's
-    /// `CloudSync`, or a stand-in in tests.
+    /// What the model reads from iCloud sync and asks of it.
     struct ICloudSync: Sendable {
-        /// The status now. A stand-in that reads an observable value is
-        /// followed as the live one is.
+        /// The status now. One that reads an observable value is followed
+        /// as the live one is.
         var status: @MainActor @Sendable () -> CloudSyncStatus
         var resumeAfterDeletion: @MainActor @Sendable () async -> Void
 
-        /// `CloudSync`. A fixture launch never starts it, so its status
-        /// stays `.starting` there, and it leaves the device's real sync
-        /// state alone.
+        /// `CloudSync`. It never starts on a fixture or under tests, where
+        /// its status stays `.starting`, and resuming there leaves the
+        /// device's real sync state alone, as starting does.
         static let live = ICloudSync(
             status: { CloudSyncStatusModel.shared.status },
             resumeAfterDeletion: {
-                guard LaunchOptions.current == .normal else { return }
+                guard LaunchOptions.current == .normal,
+                      ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
                 await CloudSync.shared.resumeAfterICloudDeletion()
             }
         )
+
+        #if DEBUG
+        /// A status that stays as it is until resuming turns it on, for
+        /// scenes, previews and tests.
+        @MainActor
+        static func fixed(_ status: CloudSyncStatus) -> ICloudSync {
+            let fixed = FixedStatus(status)
+            return ICloudSync(status: { fixed.status }, resumeAfterDeletion: { fixed.status = .on })
+        }
+
+        @MainActor
+        @Observable
+        private final class FixedStatus {
+            var status: CloudSyncStatus
+            init(_ status: CloudSyncStatus) { self.status = status }
+        }
+        #endif
     }
 }

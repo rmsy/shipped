@@ -10,7 +10,6 @@ import SharedKit
 struct SettingsScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(Router.self) private var router
-    @Environment(\.iCloudStatusStandIn) private var iCloudStatusStandIn
     @Environment(\.calendar) private var calendar
 
     private let title = Text("Settings", tableName: "Settings", comment: "Title of Settings.")
@@ -27,7 +26,7 @@ struct SettingsScreen: View {
                     rows
                         .padding(.top, Spacing.card)
                     Spacer(minLength: Spacing.xl)
-                    if let note = ICloudNote(iCloudStatusStandIn ?? model.iCloudStatus) {
+                    if let note = ICloudNote(model.iCloudStatus) {
                         ICloudNoteView(note: note)
                             .padding(.bottom, Spacing.l)
                     }
@@ -94,6 +93,6 @@ struct SettingsScreen: View {
 #if DEBUG
 #Preview("Two accounts") { SettingsScreen().onFixture(.twoAccounts) }
 #Preview("iCloud off") {
-    SettingsScreen().environment(\.iCloudStatusStandIn, .signedOut).onFixture(.threeOfFive)
+    SettingsScreen().iCloudStatus(.signedOut).onFixture(.threeOfFive)
 }
 #endif
