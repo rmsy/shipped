@@ -15,6 +15,16 @@ the day record, which syncs, so another device doesn't play it again;
 - The goal-met notification shows it when
   `model.recapPlays(.notification(day))` says so.
 
+## After it closes
+
+Closing the recap (or the pages after the goal) is when Shipped may ask
+for an App Store rating, with Apple's prompt and nothing before it
+(#68). `ReviewPrompt` in `Shipped/Services/ReviewPrompt.swift` decides:
+from the third met day on, never on the day the device was set up or a
+pass day, at most once every 14 days across devices (the last ask is
+`SyncedMarkers.lastReviewPromptAt`) and once per app version. It never
+asks on a fixture.
+
 ## What it shows
 
 `RecapContent.make` is pure and builds everything the pages draw: the
