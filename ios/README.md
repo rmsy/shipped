@@ -179,6 +179,9 @@ Each part documents itself in a `README.md` in its own folder.
   catch-up from the Worker's log and background refresh.
 - [Accounts](Shared/Accounts/README.md): connecting GitHub, link keys and
   tokens, registering this device, refreshing and removing an account.
+- [Backfill](Shared/Backfill/README.md): reading GitHub with this device's
+  token: the goal step's 28 days, holes the Worker's log can't fill, and the
+  repo list.
 - [Widgets](Extensions/Widgets/README.md).
 - [iCloud sync](Shared/Sync/README.md): records, merge rules and
   `CloudSync`.
