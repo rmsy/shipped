@@ -32,6 +32,7 @@ import {
   pushEmails,
   type Candidate,
   type CountedCommit,
+  type PushCount,
   type Directory,
   type PushInput,
 } from "./counting";
@@ -40,7 +41,6 @@ import {
   githubUserId,
   repoName,
   toCommitId,
-  type Commit,
   type UncountedNotice,
 } from "./contract";
 import { devicesForAccounts, type LinkedDevice } from "./devices";
@@ -50,10 +50,14 @@ import { unixNow } from "./errors";
 import {
   notePullRequest,
   writeCounted,
-  type LogCommit,
+  type CommitLogRow,
   type LogWrite,
 } from "./log";
-import { buildPushPayload, commitsForDevice } from "./payload";
+import {
+  buildPushPayload,
+  commitsForDevice,
+  type PushedCommit,
+} from "./payload";
 
 /**
  * Verify the `X-Hub-Signature-256` header. The header format is
@@ -170,9 +174,14 @@ interface GitHubEnv {
 
 export const github = new Hono<GitHubEnv>();
 
-/** What one delivery sends: commits for devices, and the notice. */
+/**
+ * What one delivery sends: every account's log rows of its commits (see
+ * `commitsForDevice`), the commits the push brought, and the notice.
+ */
 export interface Outgoing {
-  readonly commits: readonly Commit[];
+  readonly rows: readonly CommitLogRow[];
+  /** In the push's order, with their message lines. */
+  readonly pushed: readonly PushedCommit[];
   readonly uncounted?: UncountedNotice | undefined;
 }
 
@@ -278,16 +287,38 @@ export async function handlePush(
     pushEmails(push),
   );
   const count = countPush(push, { candidates, emailAccounts }, receivedAt);
-  const logged = await writeCounted(
+  const rows = await writeCounted(
     db,
     count.commits.flatMap((commit) => logWrites(commit)),
     count.squash,
   );
-  if (logged.length === 0 && count.uncounted === undefined) return null;
+  if (rows.length === 0 && count.uncounted === undefined) return null;
   return {
-    commits: inPushOrder(logged, count.commits),
+    rows,
+    pushed: pushedCommits(count, rows),
     uncounted: count.uncounted,
   };
+}
+
+/**
+ * The push's commits, each with the accounts whose rows it brought: those
+ * it counted for and, for a squash merge it completed, the pull request's
+ * author, whose pending row took this arrival.
+ */
+function pushedCommits(
+  count: PushCount,
+  rows: readonly CommitLogRow[],
+): PushedCommit[] {
+  const squash = count.squash;
+  return count.commits.map((c) => {
+    if (c.id !== squash?.id) return c;
+    const arrived = rows
+      .filter(
+        (r) => r.commit_id === c.id && r.received_at === squash.receivedAt,
+      )
+      .map((r) => r.account_id);
+    return { ...c, accounts: [...new Set([...c.accounts, ...arrived])] };
+  });
 }
 
 /**
@@ -362,27 +393,6 @@ function logWrites(commit: CountedCommit): LogWrite[] {
   }));
 }
 
-/**
- * The commits as the log now holds them, in the push's order, each with its
- * message line from the push. A squash merge the push completed and that
- * counted for no one else is last.
- */
-function inPushOrder(
-  logged: readonly LogCommit[],
-  counted: readonly CountedCommit[],
-): Commit[] {
-  const pushed = new Map(
-    counted.map((c, index) => [c.id, { index, message: c.message }]),
-  );
-  const position = (c: LogCommit) => pushed.get(c.id)?.index ?? counted.length;
-  return [...logged]
-    .sort((a, b) => position(a) - position(b))
-    .map((c) => {
-      const message = pushed.get(c.id)?.message;
-      return message !== undefined ? { ...c, message } : c;
-    });
-}
-
 // ---------------------------------------------------------------------------
 // pull_request
 // ---------------------------------------------------------------------------
@@ -415,14 +425,14 @@ export async function handlePullRequest(
     .first();
   if (linked === null) return null;
 
-  const raised = await notePullRequest(db, {
+  const rows = await notePullRequest(db, {
     id: toCommitId(pr.merge_commit_sha),
     repo: event.repository.full_name,
     defaultBranch: event.repository.default_branch,
     author: pr.user.id,
     commits: pr.commits,
   });
-  return raised !== null ? { commits: [raised] } : null;
+  return rows.length > 0 ? { rows, pushed: [] } : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -439,7 +449,7 @@ export async function deliver(
   deliveryId: string,
   outgoing: Outgoing,
 ): Promise<void> {
-  const accountIds = new Set(outgoing.commits.flatMap((c) => c.accounts));
+  const accountIds = new Set(outgoing.rows.map((r) => r.account_id));
   if (outgoing.uncounted !== undefined) {
     accountIds.add(outgoing.uncounted.account);
   }
@@ -459,7 +469,8 @@ export async function deliver(
     (o) => o.status === "fulfilled" && o.value.kind === "sent",
   ).length;
   console.log(
-    `webhook ${deliveryId}: ${outgoing.commits.length} commits, ` +
+    `webhook ${deliveryId}: ` +
+      `${new Set(outgoing.rows.map((r) => r.commit_id)).size} commits, ` +
       `pushed ${sent} of ${sends.length} devices`,
   );
 }
@@ -502,7 +513,11 @@ async function linkedDevices(
 }
 
 function payloadFor(device: LinkedDevice, outgoing: Outgoing) {
-  const commits = commitsForDevice(outgoing.commits, device.accountIds);
+  const commits = commitsForDevice(
+    outgoing.rows,
+    device.accountIds,
+    outgoing.pushed,
+  );
   const uncounted =
     outgoing.uncounted !== undefined &&
     device.accountIds.includes(outgoing.uncounted.account)
