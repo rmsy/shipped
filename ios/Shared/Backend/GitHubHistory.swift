@@ -198,14 +198,15 @@ struct GitHubHistory: Sendable {
             throw Failure.unreachable
         }
         guard let http = response as? HTTPURLResponse else { throw Failure.unreachable }
-        if let failure = Self.failure(http, now: now()) { throw failure }
+        if let failure = Self.failure(http, body: data, now: now()) { throw failure }
         return (data, http)
     }
 
     /// What a non-2xx answer means. GitHub says "rate limited" with 403 or
-    /// 429 and either no requests remaining (wait until the reset time) or
-    /// a `Retry-After` (a secondary limit).
-    static func failure(_ response: HTTPURLResponse, now: Date) -> Failure? {
+    /// 429 and either no requests remaining (wait until the reset time), a
+    /// `Retry-After` (a secondary limit), or neither but a message that
+    /// says so (wait a minute).
+    static func failure(_ response: HTTPURLResponse, body: Data = Data(), now: Date) -> Failure? {
         let status = response.statusCode
         switch status {
         case 200..<300:
@@ -221,7 +222,9 @@ struct GitHubHistory: Sendable {
                 return .rateLimited(until: reset.map { max(Date(timeIntervalSince1970: $0), now) }
                     ?? now.addingTimeInterval(defaultWait))
             }
-            return status == 429 ? .rateLimited(until: now.addingTimeInterval(defaultWait)) : .refused(status: status)
+            let saysLimited = String(decoding: body, as: UTF8.self).range(of: "rate limit", options: .caseInsensitive)
+            return status == 429 || saysLimited != nil ? .rateLimited(until: now.addingTimeInterval(defaultWait))
+                : .refused(status: status)
         default:
             return .refused(status: status)
         }

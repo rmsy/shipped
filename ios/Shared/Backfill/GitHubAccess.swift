@@ -48,14 +48,30 @@ struct GitHubAccess: Sendable {
 
     /// `account`'s access token. Throws `tokenStopped` when GitHub no
     /// longer accepts it, and `unreachable` when renewing it got no answer.
+    ///
+    /// A refusal is asked once more: another renewal in this process (the
+    /// account refresh, or another run) may have just replaced the token,
+    /// and GitHub refuses a refresh token used twice. The second ask reads
+    /// the token it saved.
     func token(for account: GitHubUserID) async throws -> String {
         do {
             return try await accessToken(account)
         } catch is CancellationError {
             throw CancellationError()
+        } catch where AccountRefresh.stopsTheToken(error) {
+            do {
+                return try await accessToken(account)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                throw Self.failure(error)
+            }
         } catch {
-            throw AccountRefresh.stopsTheToken(error) ? GitHubHistory.Failure.tokenStopped
-                : GitHubHistory.Failure.unreachable
+            throw Self.failure(error)
         }
+    }
+
+    private static func failure(_ error: Error) -> GitHubHistory.Failure {
+        AccountRefresh.stopsTheToken(error) ? .tokenStopped : .unreachable
     }
 }
