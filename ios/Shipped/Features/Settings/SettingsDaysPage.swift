@@ -24,9 +24,7 @@ struct SettingsDaysPage: View {
         ) {
             VStack(alignment: .leading, spacing: 0) {
                 DayButtons(days: Binding(get: { days }, set: { draft = $0 }))
-                Text("\(days.count) days a week", tableName: "Settings",
-                     comment: "Days page: how many days count, as '5 days a week'.")
-                    .shippedFont(.stat)
+                Self.count(days.count)
                     .foregroundStyle(.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Spacing.xl)
@@ -39,6 +37,14 @@ struct SettingsDaysPage: View {
             .accessibilityElement(children: .contain)
         }
         .onAppear { draft = draft ?? model.settings.countingDays.value.days }
+    }
+
+    /// How many days count ("5 days a week"). Set like a number, so its
+    /// last letter stays whole.
+    static func count(_ days: Int) -> some View {
+        Text(trackedNumber: String(localized: "\(days) days a week", table: "Settings",
+                                   comment: "Days page: how many days count, as '5 days a week'."))
+            .shippedFont(.stat)
     }
 
     private func daysOff(_ count: Int) -> Text {
