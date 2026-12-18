@@ -72,8 +72,8 @@ struct ScreenTimeStep: View {
 
     private var info: Text {
         declined
-            ? Text("Allow it to choose the apps that lock.", tableName: "OnboardingSetup",
-                   comment: "Screen Time step, after Apple's prompt was declined: what the user can do.")
+            ? Text("We need it to lock your apps.", tableName: "OnboardingSetup",
+                   comment: "Screen Time step, after Apple's prompt was declined: why access is needed.")
             : Text("Only the apps you choose will lock.", tableName: "OnboardingSetup",
                    comment: "Screen Time step: the line under the lock.")
     }
