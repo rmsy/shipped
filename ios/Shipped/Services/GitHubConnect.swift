@@ -4,12 +4,13 @@ import AuthenticationServices
 import UIKit
 import SharedKit
 
-/// Shipped's GitHub App, as the connect step opens it.
+/// Shipped's GitHub App, as the connect step opens it: this build's
+/// environment's (`BackendEnvironment`).
 enum GitHubApp {
-    static let slug = "shipped-earn-your-scroll"
+    static let slug = BackendEnvironment.current.gitHubApp.slug
     /// The App's OAuth client ID. Public: it is in the URL the user sees.
     /// The Worker holds the secret.
-    static let clientID = "Iv23liGtPWzDQTOgokpo"
+    static let clientID = BackendEnvironment.current.gitHubApp.clientID
     static let callbackScheme = "shipped"
     static let redirectURI = "shipped://oauth-callback"
 

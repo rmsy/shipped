@@ -63,8 +63,9 @@ In the order they matter:
 
 - The Worker is deployed by hand: Isaac runs `pnpm --filter worker db:migrate:prod`
   and `pnpm --filter worker deploy:prod` (`worker/package.json`).
-- There is one environment, `shipped` on workers.dev
-  (`ios/Shipped/Services/BackendClient.swift`). #137 adds staging.
+- There was one environment, `shipped` on workers.dev. #137 added staging,
+  `shipped-staging`, which Debug builds of the app use
+  (`ios/Shared/Backend/Environment.swift`).
 - The app does not tell the Worker its version. The `/oauth` calls send
   `User-Agent: Shipped/0.1 (iOS)`, a fixed string (`ios/Shared/TokenManager.swift`).
   The other calls send URLSession's default User-Agent, which names the build

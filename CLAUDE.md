@@ -69,6 +69,8 @@ pnpm issue:start <n>        # set issue n to In Progress on the board
 pnpm --filter worker dev    # wrangler dev local
 pnpm --filter worker test   # vitest
 pnpm --filter worker deploy:prod # wrangler deploy (prod)
+pnpm --filter worker deploy:staging # wrangler deploy --env staging
+pnpm --filter worker db:migrate:staging # migrations on staging's D1
 
 # iOS — from /ios
 xcodegen                    # generate Shipped.xcodeproj from project.yml
@@ -82,6 +84,13 @@ bundle exec fastlane beta   # TestFlight
 
 ## Architecture crib notes
 
+- **Two Worker environments** (#137): production (`shipped`) at the top of
+  `worker/wrangler.toml` and staging (`shipped-staging`, its own D1 and GitHub
+  App) under `[env.staging]`. Debug builds of the app talk to staging, Release
+  builds to production; `ios/Shared/Backend/Environment.swift`
+  (`BackendEnvironment`) is the one place the app names the Worker's address
+  and the GitHub App. Every release goes to staging first. See "Environments"
+  in `worker/README.md`.
 - **Source of truth for goals/filters/progress**: the device only. The Worker is a
   near-stateless relay. Its v1 schema (#89, `worker/migrations/0002_v1.sql`) keeps
   linked accounts with hashed link keys, keyed email hashes and installations,
@@ -480,11 +489,13 @@ Never run anything that changes state outside your worktree, except what is list
 under "Allowed". That includes:
 
 - pushing to `main`, plain `--force` pushing, or merging a pull request
-- `pnpm --filter worker deploy:prod` / `wrangler deploy`
+- `pnpm --filter worker deploy:prod` / `wrangler deploy`, and staging's
+  `pnpm --filter worker deploy:staging` / `wrangler deploy --env staging`
 - `pnpm --filter worker db:migrate:prod` or any other write to the production
-  database
+  database, and staging's `pnpm --filter worker db:migrate:staging`
 - creating, changing or deleting Cloudflare resources (`wrangler d1`, `secret put`,
-  routes, domains)
+  routes, domains), in either environment: `wrangler secret put --env staging`
+  too
 - `fastlane beta`, or anything else that uploads to App Store Connect
 - `fastlane setup` / `regen_profiles`, which create certificates and profiles in the
   Apple Developer portal and the signing repo
