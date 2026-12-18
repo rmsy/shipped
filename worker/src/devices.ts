@@ -365,22 +365,6 @@ export async function devicesForAccounts(
   return [...byDevice.values()];
 }
 
-/**
- * 0.1's device row, which `github.ts`'s 0.1 packer still names until #91
- * replaces it. No table has this shape any more.
- *
- * @deprecated Use `LinkedDevice`.
- */
-export interface DeviceRow {
-  readonly apns_token: string;
-  readonly github_login: string;
-  readonly installation_id: number;
-  readonly bundle_id: string;
-  readonly env: "prod" | "dev";
-  readonly created_at: string;
-  readonly last_seen: string;
-}
-
 // ---------------------------------------------------------------------------
 // Shared with log.ts
 // ---------------------------------------------------------------------------
