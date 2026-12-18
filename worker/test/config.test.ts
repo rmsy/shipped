@@ -33,8 +33,7 @@ const database = (e: WranglerEnvironment) =>
 describe.each(environments)("wrangler.toml, %s", (_, config) => {
   it("sets every var the Worker reads", () => {
     for (const name of REQUIRED_VARS) {
-      expect(config.vars[name], name).toEqual(expect.any(String));
-      expect(config.vars[name], name).not.toBe("");
+      expect(config.vars[name], name).toMatch(/./);
     }
   });
 
@@ -45,14 +44,12 @@ describe.each(environments)("wrangler.toml, %s", (_, config) => {
     expect(db?.migrations_dir).toBe("migrations");
   });
 
-  it("has both rate limits, at production's limits", () => {
+  it("has both rate limits", () => {
     for (const name of RATE_LIMITS) {
-      const limit = config.ratelimits.find((r) => r.name === name);
-      const productionLimit = production.ratelimits.find(
-        (r) => r.name === name,
-      );
-      expect(limit, name).toBeDefined();
-      expect(limit?.simple, name).toEqual(productionLimit?.simple);
+      expect(
+        config.ratelimits.find((r) => r.name === name),
+        name,
+      ).toBeDefined();
     }
   });
 
@@ -80,7 +77,12 @@ describe("staging", () => {
     );
   });
 
-  it("counts its rate limits apart from production's", () => {
+  it("has production's rate limits, counted apart from production's", () => {
+    for (const name of RATE_LIMITS) {
+      const limit = (e: WranglerEnvironment) =>
+        e.ratelimits.find((r) => r.name === name)?.simple;
+      expect(limit(staging), name).toEqual(limit(production));
+    }
     const namespaces = [...production.ratelimits, ...staging.ratelimits].map(
       (r) => r.namespace_id,
     );
@@ -88,12 +90,7 @@ describe("staging", () => {
   });
 
   it("shares the Apple push key and the Firebase project", () => {
-    for (const name of [
-      "APNS_KEY_ID",
-      "APNS_TEAM_ID",
-      "APNS_BUNDLE_ID",
-      "FIREBASE_PROJECT_NUMBER",
-    ]) {
+    for (const name of REQUIRED_VARS.filter((n) => n !== "GITHUB_CLIENT_ID")) {
       expect(staging.vars[name], name).toBe(production.vars[name]);
     }
   });

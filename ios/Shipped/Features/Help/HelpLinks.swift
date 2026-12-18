@@ -1,5 +1,6 @@
 // HelpLinks.swift
 import Foundation
+import SharedKit
 
 /// Where help goes. Placeholders until the domain, the support page and
 /// the support address exist (#42), which replaces both values here.
@@ -8,6 +9,7 @@ enum HelpLinks {
     /// nowhere.
     static let supportAddress = "support@example.com"
 
-    /// The support page. A placeholder: the Worker's landing page.
-    static let supportPage = URL(string: "https://shipped.rmsy.workers.dev")
+    /// The support page. A placeholder: production's landing page, in
+    /// every build.
+    static let supportPage: URL? = BackendEnvironment.production.workerURL
 }

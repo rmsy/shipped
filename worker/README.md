@@ -477,17 +477,17 @@ pnpm --filter worker exec wrangler tail --env staging   # staging
 
 ## Scripts
 
-| Script                    | What it does                                            |
-| ------------------------- | ------------------------------------------------------- |
-| `pnpm dev`                | `wrangler dev` (local Miniflare loop)                   |
-| `pnpm deploy:prod`        | `wrangler deploy` to production (Isaac only)            |
-| `pnpm deploy:staging`     | `wrangler deploy --env staging` to staging (Isaac only) |
-| `pnpm db:migrate:local`   | Applies the migrations to the local database            |
-| `pnpm db:migrate:prod`    | Applies the migrations to production's database (Isaac) |
-| `pnpm db:migrate:staging` | Applies the migrations to staging's database (Isaac)    |
-| `pnpm test`               | Vitest (Workers pool) with coverage                     |
-| `pnpm lint`               | `eslint .` (root config)                                |
-| `pnpm typecheck`          | `tsc --noEmit`                                          |
+| Script                    | What it does                                                 |
+| ------------------------- | ------------------------------------------------------------ |
+| `pnpm dev`                | `wrangler dev` (local Miniflare loop)                        |
+| `pnpm deploy:prod`        | `wrangler deploy` to production (Isaac only)                 |
+| `pnpm deploy:staging`     | `wrangler deploy --env staging` to staging (Isaac only)      |
+| `pnpm db:migrate:local`   | Applies the migrations to the local database                 |
+| `pnpm db:migrate:prod`    | Applies the migrations to production's database (Isaac only) |
+| `pnpm db:migrate:staging` | Applies the migrations to staging's database (Isaac only)    |
+| `pnpm test`               | Vitest (Workers pool) with coverage                          |
+| `pnpm lint`               | `eslint .` (root config)                                     |
+| `pnpm typecheck`          | `tsc --noEmit`                                               |
 
 `vitest.config.ts` gives the tests the Worker's bindings, the two rate
 limiters included, as in `wrangler.toml`, and both of its environments as

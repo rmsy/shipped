@@ -8,18 +8,13 @@ sent), and which Worker a build talks to.
 
 `Environment.swift` (`BackendEnvironment`) is the one place that names the
 Worker's address and the GitHub App's slug and client ID. Debug builds (from
-Xcode) use staging, Release builds (TestFlight and the App Store) production:
-
-|            | Production                         | Staging                                    |
-| ---------- | ---------------------------------- | ------------------------------------------ |
-| Worker     | `https://shipped.rmsy.workers.dev` | `https://shipped-staging.rmsy.workers.dev` |
-| GitHub App | `shipped-earn-your-scroll`         | Shipped Staging, on test repos only        |
-
+Xcode) use staging, Release builds (TestFlight and the App Store) production.
 `BackendEnvironment.current` is this build's; nothing chooses at run time, and
 there is no `ios/project.yml` setting. The `-scenes` list in a debug build names
-the environment in its first section. The privacy link stays on production's
-site in every build. The Worker's half, and how staging is set up, is
-"Environments" in [`worker/README.md`](../../../worker/README.md#environments).
+the environment in its first section. The privacy and support links stay on
+production's site in every build. The two environments, and how staging is set
+up, are in "Environments" in
+[`worker/README.md`](../../../worker/README.md#environments).
 
 ## App Check in Debug builds
 

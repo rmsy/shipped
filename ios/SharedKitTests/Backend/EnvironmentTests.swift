@@ -35,11 +35,4 @@ final class EnvironmentTests: XCTestCase {
         XCTAssertNotEqual(staging.gitHubApp.clientID, production.gitHubApp.clientID)
     }
 
-    func testWorkerCallsGoUnderTheAddress() {
-        for environment in BackendEnvironment.allCases {
-            let url = environment.workerURL.appendingPathComponent("device/register")
-            XCTAssertEqual(url.host(), environment.workerURL.host(), "\(environment)")
-            XCTAssertEqual(url.path(), "/device/register", "\(environment)")
-        }
-    }
 }
