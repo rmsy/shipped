@@ -17,6 +17,64 @@ final class SetupStepTests: XCTestCase {
         XCTAssertEqual(NotificationStepRules.initialChoice(never), .never)
     }
 
+    // MARK: Continue on step 11
+
+    /// A new install's model, and iOS, scripted.
+    private func newInstall(_ permission: NotificationPermission = .notAsked,
+                            answer: Bool = true) -> (NotificationService, ScriptedNotificationSystem) {
+        let system = ScriptedNotificationSystem(permission, answer: answer)
+        return (NotificationService(model: AppModel(source: FakeStore(.notSetUp)), system: system), system)
+    }
+
+    func testAllowingSavesTheChoiceAndThisDeviceNotifies() async throws {
+        let (service, system) = newInstall(answer: true)
+        XCTAssertNotEqual(service.model.device?.notifyOnThisDevice, true, "Off before the step")
+        try await service.chooseInOnboarding(.bigMoments)
+        XCTAssertEqual(system.prompts, 1)
+        XCTAssertEqual(service.model.settings.notifications.value, .bigMoments)
+        XCTAssertEqual(service.model.device?.notifyOnThisDevice, true)
+    }
+
+    /// Isaac's ruling of December 18, 2026: declining quiets only this
+    /// device, and the choice, which syncs, stays as picked.
+    func testDecliningKeepsThePickedChoice() async throws {
+        let (service, system) = newInstall(answer: false)
+        try await service.chooseInOnboarding(.everyCommit)
+        XCTAssertEqual(system.prompts, 1)
+        XCTAssertEqual(service.model.settings.notifications.value, .everyCommit)
+        XCTAssertEqual(service.model.device?.notifyOnThisDevice, true)
+    }
+
+    func testNeverAsksNothingAndIsKeptAsChosen() async throws {
+        let (service, system) = newInstall()
+        try await service.chooseInOnboarding(.never)
+        XCTAssertEqual(system.prompts, 0)
+        let saved = service.model.settings.notifications
+        XCTAssertEqual(saved.value, .never)
+        XCTAssertNotEqual(saved.changedAt, .distantPast, "Stamped as the user's own")
+        // Back on the step, Never shows chosen.
+        XCTAssertEqual(NotificationStepRules.initialChoice(saved), .never)
+        XCTAssertEqual(service.model.device?.notifyOnThisDevice, true)
+    }
+
+    /// A choice already saved, from the user's other device: only the
+    /// switch changes, and the Worker still hears this device notifies.
+    func testKeepingASyncedChoiceStillTellsTheWorker() async throws {
+        let (service, system) = newInstall(.allowed)
+        try service.model.setSetting(\.notifications, to: .everyCommit)
+        try await service.chooseInOnboarding(.everyCommit)
+        XCTAssertEqual(service.model.device?.notifyOnThisDevice, true)
+        XCTAssertEqual(system.reports, 1)
+    }
+
+    func testComingBackForAnotherChoiceDoesntAskAgain() async throws {
+        let (service, system) = newInstall(answer: true)
+        try await service.chooseInOnboarding(.bigMoments)
+        try await service.chooseInOnboarding(.everyCommit)
+        XCTAssertEqual(system.prompts, 1)
+        XCTAssertEqual(service.model.settings.notifications.value, .everyCommit)
+    }
+
     // MARK: The preview
 
     func testEveryCommitShowsTheGoalMetAndTheCommitsBeforeIt() {

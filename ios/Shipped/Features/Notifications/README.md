@@ -28,7 +28,12 @@ and call it; it never keeps anything between calls.
   says so. `permission()` reads what iOS allows.
 - **`askForTrialReminder()`** is for the trial reminder (#52): it asks iOS
   if it hasn't asked yet and never changes the style, so a user on Never
-  stays on Never and gets only that reminder.
+  stays on Never and gets only that reminder. The paywall's 12c step calls
+  it (#313); `TrialReminder` itself only reads the permission.
+- **Onboarding's step 11** turns this device's switch on, then calls
+  `choose(_:)` (`chooseInOnboarding(_:)`, #313), so a decline there keeps
+  the picked style too. Nothing else in the app asks iOS for notification
+  permission.
 - **The Worker** hears this device's push mode after each change, from
   `Ingest.reportState`, which sends only when the state changed: a style
   saved goes through the store, which reports every settings save; the

@@ -106,15 +106,17 @@ final class SetupTests: XCTestCase {
         XCTAssertEqual(saved(app, "notifications"), "Notifications: everyCommit")
     }
 
+    /// Declining quiets only this device: the choice, which syncs to the
+    /// user's other devices, stays as picked.
     @MainActor
-    func testDecliningThePromptSavesNever() {
+    func testDecliningThePromptKeepsThePickedChoice() {
         let app = launch()
         reachNotifications(app)
         choice(app, "everyCommit").tap()
         app.buttons["onboarding.continue"].tap()
         app.answerFakePrompt("Don’t Allow")
         expect(app, at: "saved")
-        XCTAssertEqual(saved(app, "notifications"), "Notifications: never")
+        XCTAssertEqual(saved(app, "notifications"), "Notifications: everyCommit")
         XCTAssertEqual(saved(app, "notifyOnThisDevice"), "Notify on this device: true")
     }
 
