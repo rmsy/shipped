@@ -232,8 +232,11 @@ const ROW_COLUMNS = `account_id, commit_id, repo, branch, default_branch,
  * and co-author if either says so. Its repo and branches stay those of its
  * first arrival. `written_at` is the database's clock, and changes only when
  * something did, so a catch-up isn't sent rows it already has.
+ *
+ * `onlyIf` is a further SQL condition on the existing row for it to merge;
+ * where it fails, the row is left as it is and nothing is written.
  */
-const UPSERT_ROWS = `
+const upsertRows = (onlyIf = "true") => `
   INSERT INTO commit_log (${ROW_COLUMNS}, written_at)
   SELECT json_extract(value, '$.account'), json_extract(value, '$.id'),
          json_extract(value, '$.repo'), json_extract(value, '$.branch'),
@@ -250,12 +253,17 @@ const UPSERT_ROWS = `
     squash      = max(squash, excluded.squash),
     co_author   = max(co_author, excluded.co_author),
     written_at  = excluded.written_at
-  WHERE excluded.received_at < received_at
-     OR (excluded.landed_at IS NOT NULL
-         AND (landed_at IS NULL OR excluded.landed_at < landed_at))
-     OR excluded.weight > weight
-     OR excluded.squash > squash
-     OR excluded.co_author > co_author`;
+  WHERE (${onlyIf})
+    AND (excluded.received_at < received_at
+         OR (excluded.landed_at IS NOT NULL
+             AND (landed_at IS NULL OR excluded.landed_at < landed_at))
+         OR excluded.weight > weight
+         OR excluded.squash > squash
+         OR excluded.co_author > co_author)`;
+
+const UPSERT_ROWS = upsertRows();
+/** `UPSERT_ROWS`, merging only into an existing row of the same repo. */
+const UPSERT_SAME_REPO = upsertRows("repo = excluded.repo COLLATE NOCASE");
 
 /** The real rows of the commits whose IDs are the JSON array `?1`. */
 const SELECT_ROWS = `
@@ -264,6 +272,14 @@ const SELECT_ROWS = `
    WHERE commit_id IN (SELECT value FROM json_each(?1))
      AND ${REAL}
    ORDER BY received_at, commit_id, account_id`;
+
+/**
+ * Whether two repo names are the same repo. GitHub's names are ASCII and
+ * case-insensitive, so this is SQLite's `COLLATE NOCASE` in TypeScript.
+ */
+function sameRepo(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase();
+}
 
 /** The rows as `UPSERT_ROWS` reads them; a missing `landedAt` is NULL. */
 function rowsJson(rows: readonly LogWrite[]): string {
@@ -286,10 +302,14 @@ export interface SquashArrival {
  * the merge of its own accounts' rows (payload.ts, `commitsForDevice`).
  *
  * `squash` is the push's only commit when it is new on the default branch.
- * If a merged pull request noted it as pending, the pending row becomes a
- * real one with this arrival's times, and every row of the commit takes its
- * weight and `squash`. Any other pending row for the push's commits is
- * deleted: the push showed its pull request wasn't a squash. All of it is
+ * If a merged pull request in the push's repo noted it as pending, the
+ * pending row becomes a real one with this arrival's times, and every row of
+ * the commit in that repo takes its weight and `squash`. Any other pending
+ * row for the push's commits in the push's repo is deleted: the push showed
+ * its pull request wasn't a squash. A commit ID is only 12 characters, so
+ * another repo's commit can share it: its rows, real or pending, are left
+ * alone (#416), but for a pending row of an account this push writes a row
+ * for, which goes, as the log holds one row per account and ID. All of it is
  * one batch, so a pull request noted at the same moment is either seen here
  * or sees this push's rows.
  */
@@ -311,24 +331,32 @@ export async function writeCounted(
           `UPDATE commit_log
               SET repo = ?2, branch = ?3, default_branch = ?3,
                   received_at = ?4, landed_at = ?4, written_at = unixepoch()
-            WHERE commit_id = ?1 AND ${PENDING}`,
+            WHERE commit_id = ?1 AND repo = ?2 COLLATE NOCASE AND ${PENDING}`,
         )
         .bind(squash.id, squash.repo, squash.branch, squash.receivedAt),
     );
   }
-  statements.push(
-    db
-      .prepare(
-        `DELETE FROM commit_log
-          WHERE ${PENDING}
-            AND commit_id IN (SELECT value FROM json_each(?1))`,
-      )
-      .bind(idsJson),
-  );
   if (rows.length > 0) {
-    statements.push(db.prepare(UPSERT_ROWS).bind(rowsJson(rows)));
+    const json = rowsJson(rows);
+    statements.push(
+      db
+        .prepare(
+          `DELETE FROM commit_log
+            WHERE commit_id IN (SELECT value FROM json_each(?2))
+              AND ${PENDING}
+              AND EXISTS (SELECT 1 FROM json_each(?1) AS w
+                           WHERE json_extract(w.value, '$.id')
+                                   = commit_log.commit_id
+                             AND (json_extract(w.value, '$.repo')
+                                    = commit_log.repo COLLATE NOCASE
+                                  OR json_extract(w.value, '$.account')
+                                    = commit_log.account_id))`,
+        )
+        .bind(json, idsJson),
+      db.prepare(UPSERT_ROWS).bind(json),
+    );
   }
-  if (squash) statements.push(spreadSquash(db, squash.id));
+  if (squash) statements.push(spreadSquash(db, squash));
   statements.push(db.prepare(SELECT_ROWS).bind(idsJson));
 
   const results = await db.batch<CommitLogRow>(statements);
@@ -336,22 +364,27 @@ export async function writeCounted(
 }
 
 /**
- * Gives every row of a commit the weight of its squash row, and `squash`,
- * where that raises anything.
+ * Gives every row of a commit in the squash's repo the weight of its squash
+ * row there, and `squash`, where that raises anything.
  */
-function spreadSquash(db: D1Database, id: string): D1PreparedStatement {
+function spreadSquash(
+  db: D1Database,
+  squash: SquashArrival,
+): D1PreparedStatement {
   return db
     .prepare(
       `UPDATE commit_log
           SET weight = max(commit_log.weight, s.w), squash = 1,
               written_at = unixepoch()
          FROM (SELECT max(weight) AS w FROM commit_log
-                WHERE commit_id = ?1 AND squash = 1 AND ${REAL}) AS s
-        WHERE commit_log.commit_id = ?1 AND commit_log.${REAL}
+                WHERE commit_id = ?1 AND repo = ?2 COLLATE NOCASE
+                  AND squash = 1 AND ${REAL}) AS s
+        WHERE commit_log.commit_id = ?1
+          AND commit_log.repo = ?2 COLLATE NOCASE AND commit_log.${REAL}
           AND s.w IS NOT NULL
           AND (commit_log.squash = 0 OR commit_log.weight < s.w)`,
     )
-    .bind(id);
+    .bind(squash.id, squash.repo);
 }
 
 /** A merged pull request that may have been squashed. */
@@ -368,15 +401,21 @@ export interface MergedPullRequest {
 }
 
 /**
- * Credits a merged pull request's squash, in either order of arrival:
+ * Credits a merged pull request's squash, in either order of arrival. Only
+ * rows of the pull request's repo are read or changed: another repo's
+ * commit can share the 12-character ID (#416).
  *
  * - **Before its push** (the usual order): the pull request is noted as a
  *   pending row, for `writeCounted` to complete. Answers no rows.
  * - **After its push**: if that push brought the merge commit alone, every
- *   row of the commit takes the pull request's commit count as its weight,
- *   the author gets a row too, and the commit's rows are answered, as
- *   `writeCounted` answers them, to send again. Otherwise (a merge commit
- *   or a rebase, or a push that counted for no one) answers none.
+ *   row of the commit in the repo takes the pull request's commit count as
+ *   its weight, the author gets a row too, and the commit's rows in the repo
+ *   are answered to send again. Otherwise (a merge commit or a rebase, or a
+ *   push that counted for no one) answers none.
+ *
+ * The log keeps one row per account and commit ID, so an author who already
+ * has a row of the ID in another repo can't be given one here: in either
+ * order the pull request then credits no one, and that row is left as it is.
  *
  * "Alone" is read from the log, which keeps no record of a push itself: the
  * commit arrived first on the default branch, and no other commit in the
@@ -394,14 +433,24 @@ export async function notePullRequest(
         `INSERT INTO commit_log (${ROW_COLUMNS}, written_at)
          SELECT ?1, ?2, ?3, ?4, ?4, ${PENDING_SQUASH}, NULL, ?5, 1, 0, unixepoch()
           WHERE NOT EXISTS (SELECT 1 FROM commit_log
-                             WHERE commit_id = ?2 AND ${REAL})
+                             WHERE commit_id = ?2 AND repo = ?3 COLLATE NOCASE
+                               AND ${REAL})
          ON CONFLICT (account_id, commit_id) DO UPDATE SET
-           weight = max(weight, excluded.weight)`,
+           weight = max(weight, excluded.weight)
+         WHERE ${PENDING} AND repo = excluded.repo COLLATE NOCASE`,
       )
       .bind(pr.author, pr.id, pr.repo, pr.defaultBranch, pr.commits),
     db.prepare(SELECT_ROWS).bind(JSON.stringify([pr.id])),
   ]);
-  const rows = found?.results ?? [];
+  const all = found?.results ?? [];
+  // The author's row is elsewhere, so the pull request had no pending row
+  // either: credit no one, as when it came first.
+  if (
+    all.some((r) => r.account_id === pr.author && !sameRepo(r.repo, pr.repo))
+  ) {
+    return [];
+  }
+  const rows = all.filter((r) => sameRepo(r.repo, pr.repo));
   const [commit] = mergeRows(rows);
   if (commit === undefined) return [];
 
@@ -440,7 +489,13 @@ export async function notePullRequest(
   if (!rows.some((r) => r.account_id === pr.author)) {
     writes.push(raise(pr.author, false));
   }
-  return writeCounted(db, writes);
+  // Only into rows of the repo: an author's row of the ID in another repo,
+  // written since the read above, is left as it is.
+  const [, written] = await db.batch<CommitLogRow>([
+    db.prepare(UPSERT_SAME_REPO).bind(rowsJson(writes)),
+    db.prepare(SELECT_ROWS).bind(JSON.stringify([pr.id])),
+  ]);
+  return (written?.results ?? []).filter((r) => sameRepo(r.repo, pr.repo));
 }
 
 /**

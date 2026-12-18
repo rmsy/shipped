@@ -159,6 +159,14 @@ disagrees with it.
     reads as alone, and so gets the pull request's weight.
   - Both are single batches, so a pull request and its push arriving at the
     same moment still meet.
+  - **Only the pull request's repo** (#416). A commit ID is 12 characters, so
+    a commit in another repo can share it. Matching, the pending row and its
+    deletion, the raise and the spread all look only at rows of the pull
+    request's repo (by name, any case), so the other commit's rows are never
+    changed or sent by it. The log holds one row per account and ID, though:
+    when the author already has a row of the ID in another repo, that row is
+    left alone and the pull request credits no one, and a push that writes a
+    row for an account replaces that account's pending row in any repo.
 - **Commits that didn't count**: when the pusher is a linked account and a new
   commit's author email matches no GitHub account (the push names no username
   for it), the pusher's devices are told how many, with up to three of the
