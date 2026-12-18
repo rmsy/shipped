@@ -105,6 +105,56 @@ final class StoreSourceTests: XCTestCase {
         XCTAssertEqual(try store.read(.deviceSetup), fresh)
     }
 
+    func testASettingsSaveKeepsAChangeMadeSinceTheLoad() throws {
+        let (source, store) = try makeSource()
+        let snapshot = try source.load()
+        // Another device's day end arrives through iCloud after the screen
+        // read the settings.
+        let sevenAM = try XCTUnwrap(DayEnd(minutesAfterMidnight: 7 * 60))
+        try store.update(.settings) { $0.dayEnd = Stamped(sevenAM, changedAt: self.t0) }
+
+        var settings = snapshot.settings
+        settings.goal = Stamped(3, changedAt: t0.addingTimeInterval(60))
+        try source.save(.settings(settings))
+
+        let saved = try store.read(.settings)
+        XCTAssertEqual(saved.goal, Stamped(3, changedAt: t0.addingTimeInterval(60)))
+        XCTAssertEqual(saved.dayEnd, Stamped(sevenAM, changedAt: t0))
+    }
+
+    func testTheLatestChangeOfOneSettingWins() throws {
+        let (source, store) = try makeSource()
+        let snapshot = try source.load()
+        try store.update(.settings) { $0.goal = Stamped(2, changedAt: self.t0) }
+
+        // The screen's change is the later one.
+        var later = snapshot.settings
+        later.goal = Stamped(4, changedAt: t0.addingTimeInterval(60))
+        try source.save(.settings(later))
+        XCTAssertEqual(try store.read(.settings).goal.value, 4)
+
+        // A copy changed before what is stored now doesn't undo it.
+        var earlier = snapshot.settings
+        earlier.goal = Stamped(5, changedAt: t0.addingTimeInterval(30))
+        try source.save(.settings(earlier))
+        XCTAssertEqual(try store.read(.settings).goal, Stamped(4, changedAt: t0.addingTimeInterval(60)))
+    }
+
+    func testASyncedMarkersSaveKeepsAChangeMadeSinceTheLoad() throws {
+        let (source, store) = try makeSource()
+        let snapshot = try source.load()
+        try store.update(.syncedMarkers) { $0.dismissedMessages["outage"] = self.t0 }
+
+        var markers = snapshot.syncedMarkers
+        let lastDay = try XCTUnwrap(DayKey(rawValue: "2026-12-14"))
+        markers.streakEndedSeen = Stamped(lastDay, changedAt: t0.addingTimeInterval(60))
+        try source.save(.syncedMarkers(markers))
+
+        let saved = try store.read(.syncedMarkers)
+        XCTAssertEqual(saved.streakEndedSeen.value, lastDay)
+        XCTAssertEqual(saved.dismissedMessages, ["outage": t0])
+    }
+
     func testADayFromANewerVersionIsLeftOut() throws {
         let (source, store) = try makeSource()
         let today = try XCTUnwrap(DayKey(rawValue: "2026-12-15"))

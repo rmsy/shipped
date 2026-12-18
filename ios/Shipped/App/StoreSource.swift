@@ -13,8 +13,9 @@ final class StoreSource: AppDataSource {
     private let open: () throws -> SharedStore
     private let reportState: @Sendable (SharedStore) async -> Void
     private var opened: SharedStore?
-    /// The last snapshot loaded: what screens base their changes on.
-    private var loaded: AppSnapshot?
+    /// The device setup as last loaded: a device save is refused if the
+    /// store's differs.
+    private var loadedDevice: DeviceSetup?
 
     /// `reportState` tells the Worker the device's state after a settings
     /// change; tests pass their own.
@@ -57,23 +58,33 @@ final class StoreSource: AppDataSource {
             syncedMarkers: try store.read(.syncedMarkers),
             setupFinished: defaults.bool(forKey: Self.setupFinishedKey)
         )
-        loaded = snapshot
+        loadedDevice = snapshot.device
         return snapshot
     }
 
-    /// Each change replaces its part of the store under the store's lock,
-    /// unless that part changed since the last load (another process, or
-    /// the app's own background work, wrote it): then it throws
-    /// `ChangedElsewhere`, so a screen's stale copy never undoes the other
-    /// write. The model reloads, and the screen can try again.
+    /// Each change is written under the store's lock, so a screen's copy,
+    /// read at the last load, never undoes a write made since (another
+    /// process, iCloud, or the app's own background work):
+    ///
+    /// - Settings and synced markers merge into the stored ones by the
+    ///   rules iCloud merges them by (`Merge.settings`, `Merge.markers`):
+    ///   each setting keeps its latest change, so what the screen changed,
+    ///   stamped then, wins over the older value, and what changed elsewhere
+    ///   since the load wins over the screen's stale copy.
+    /// - Device setup carries no change times, so it is replaced only if it
+    ///   is as loaded; otherwise this throws `ChangedElsewhere`, the model
+    ///   reloads and the screen can try again.
     func save(_ change: StoreChange) throws {
         switch change {
         case .settings(let settings):
-            try replace(.settings, with: settings, loaded: loaded?.settings)
+            try store().update(.settings) { $0 = Merge.settings($0, settings) }
         case .device(let device):
-            try replace(.deviceSetup, with: device, loaded: loaded?.device)
+            try store().update(.deviceSetup) { current in
+                if let loadedDevice, current != loadedDevice { throw ChangedElsewhere() }
+                current = device
+            }
         case .syncedMarkers(let markers):
-            try replace(.syncedMarkers, with: markers, loaded: loaded?.syncedMarkers)
+            try store().update(.syncedMarkers) { $0 = Merge.markers($0, markers) }
         case .passUse(let use):
             try store().update(.passUses) { uses in
                 if !uses.contains(use) { uses.append(use) }
@@ -101,15 +112,8 @@ final class StoreSource: AppDataSource {
         }
     }
 
-    /// Something else changed what a screen meant to save.
+    /// Something else changed the device setup a screen meant to save.
     struct ChangedElsewhere: Error {}
-
-    private func replace<Value>(_ key: StoreKey<Value>, with value: Value, loaded: Value?) throws {
-        try store().update(key) { current in
-            if let loaded, current != loaded { throw ChangedElsewhere() }
-            current = value
-        }
-    }
 
     func refresh() async {
         // Quiet when they fail: background refresh and the shield's button

@@ -16,9 +16,13 @@ changed on another device shows at once.
   A page saves one setting with `model.setSetting(\.goal, to:)`, which
   goes through `model.changeSettings`; that stamps each change with the source's clock
   so the latest change wins across devices, and the picks with
-  `model.changeDevice` (`SettingsEdit.swift`). If something else changed the
-  settings since the model read them, the store refuses the stale copy;
-  the model reads them again and the change is applied once more on top.
+  `model.changeDevice` (`SettingsEdit.swift`). The store merges a settings
+  save into what it holds by each setting's latest change (`Merge.settings`),
+  so a change made elsewhere since the model read them (another device
+  through iCloud, a push) stays. The picks carry no change time: if the
+  device setup changed since the model read it, the store refuses the stale
+  copy, and the model reads it again and applies the change once more on
+  top.
   The store runs the lock decision on every save (`LockEnforcer.run` with
   `.settingsChanged`), so a change takes effect at once, today included,
   and a new day end registers the day-end schedule again.

@@ -30,7 +30,11 @@ lines in `SceneRegistry.swift`.
   (`SubscriptionLapse`); screens read it rather than check the counting days or the subscription
   themselves. Today adds to the streak only while it is a counting day. The live source,
   `StoreSource`, reads and writes the shared store (`SharedStore`) and
-  reloads the model on its `didChange`, from the app or an extension. After
+  reloads the model on its `didChange`, from the app or an extension. A
+  save of settings or synced markers merges into what the store holds by
+  each field's latest change (`Merge.settings`, `Merge.markers`); a device
+  setup save is refused with `StoreSource.ChangedElsewhere` if the setup
+  changed since the last load, and the screen tries again. After
   each save it decides the lock again, and after a settings save it tells
   the Worker the device's state if that changed (`Ingest.reportState`).
 - **Routes.** `Route` names every pushed or presented screen. A screen opens
