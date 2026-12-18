@@ -9,8 +9,6 @@ public protocol TokenStorage: Sendable {
     func delete(account: String) throws
 }
 
-extension KeychainStore: TokenStorage {}
-
 /// Thread-safe in-memory token storage — intended for unit tests.
 public final class InMemoryTokenStorage: TokenStorage, @unchecked Sendable {
     private let lock = NSLock()

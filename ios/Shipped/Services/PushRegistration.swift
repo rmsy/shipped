@@ -71,11 +71,7 @@ final class PushRegistration {
     /// 0.1 kept one signed-in GitHub token pair in the keychain. Nothing
     /// reads it now: each linked account has its own (`GitHubTokenStore`).
     private static func forgetVersion01Token() {
-        let legacy = KeychainStore()
-        for name in [KeychainStore.githubTokenAccount, TokenManager.accessAccount, TokenManager.refreshAccount,
-                     TokenManager.expiryAccount, TokenManager.refreshExpiryAccount] {
-            try? legacy.delete(account: name)
-        }
+        try? KeychainStore().deleteAll()
     }
 
     /// APNs gave this device a push token.
