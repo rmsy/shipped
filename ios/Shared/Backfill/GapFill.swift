@@ -36,7 +36,8 @@ enum GapFill {
         case nothingNew
         /// No linked account has a token on this device. The hole is kept.
         case noToken
-        /// A token expired or was revoked. The hole is kept, quietly.
+        /// A token expired or was revoked. Its account's part of the hole is
+        /// kept, quietly; the other accounts were read.
         case tokenStopped
         /// GitHub asked to wait until then. Nothing runs before it.
         case rateLimited(until: Date)
@@ -78,24 +79,36 @@ enum GapFill {
                             timeZone: timeZone,
                             known: try knownCommits(since: state.gaps.map(\.start).min() ?? now, store: store,
                                                     dayEnd: settings.dayEnd.value, now: now, timeZone: timeZone))
+        // An account whose token stopped is left for this run; its holes
+        // stay, and the other accounts are still read.
+        var stopped = Set<GitHubUserID>()
         do {
-            while let gap = state.gaps.first {
-                for account in accounts {
-                    try await reader.fill(gap, for: account) { state.gaps[0].done.append($0) }
+            var index = 0
+            while index < state.gaps.count {
+                let gap = state.gaps[index]
+                for account in accounts where !stopped.contains(account.id) {
+                    do {
+                        try await reader.fill(gap, for: account) { state.gaps[index].done.append($0) }
+                    } catch GitHubHistory.Failure.tokenStopped {
+                        stopped.insert(account.id)
+                    }
                 }
-                state.gaps.removeFirst()
+                if stopped.isEmpty {
+                    state.gaps.remove(at: index)
+                } else {
+                    index += 1
+                }
             }
         } catch GitHubHistory.Failure.rateLimited(let until) {
             state.rateLimitedUntil = until
             return .rateLimited(until: until)
-        } catch GitHubHistory.Failure.tokenStopped {
-            return .tokenStopped
         } catch GitHubHistory.Failure.unreachable {
             return .offline
         } catch is GitHubHistory.Failure {
             return .unfinished
         }
-        return reader.added ? .added : .nothingNew
+        if reader.added { return .added }
+        return stopped.isEmpty ? .nothingNew : .tokenStopped
     }
 
     /// The commits the device has from the day before `start` to today,
@@ -107,7 +120,15 @@ enum GapFill {
             .adding(days: -1) else { return [] }
         let today = try DayBoundary.day(containing: now, dayEnd: dayEnd, timeZone: timeZone).day
         guard first <= today else { return [] }
-        return Set(try store.days(in: first...today).flatMap { $0.commits.map(\.id) })
+        var known = Set<CommitID>()
+        for day in try store.dayKeys() where first <= day && day <= today {
+            do {
+                known.formUnion(try store.read(.day(day)).commits.map(\.id))
+            } catch SharedStoreError.newerFormat {
+                // Written by a newer app: `Arrival` leaves it alone too.
+            }
+        }
+        return known
     }
 
     /// One run's reads: tokens and repo lists are read once per account,

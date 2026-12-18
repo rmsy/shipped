@@ -70,6 +70,17 @@ final class BaselineTests: XCTestCase {
         XCTAssertEqual(github.asked("/repos/rmsy/shipped/commits").count, 1)
     }
 
+    func testARepoGitHubWontListCountsNothingAndTheRestCount() async throws {
+        github.repos(of: 1, [("rmsy/shipped", false, "2026-12-16T00:00:00Z"), ("rmsy/empty", false, "2026-12-10T00:00:00Z")])
+        github.installations([(1, "rmsy", false)])
+        github.commits(in: "rmsy/shipped", [(sha(1), "2026-12-15T15:00:00Z", "Ship it")])
+        github.answer("/repos/rmsy/empty/commits", status: 409, #"{"message":"Git Repository is empty."}"#)
+
+        let days = await read()
+
+        XCTAssertEqual(days?.total, 1)
+    }
+
     func testNoCommitsAtAllIs28EmptyDays() async throws {
         github.isaacsRepos()
         github.commits(in: "rmsy/shipped", [])
