@@ -4,7 +4,11 @@ A proposal for [#367](https://github.com/rmsy/shipped/issues/367): how a merge t
 `main` reaches the production Worker without a hand-run deploy, and how every app
 version already on people's phones keeps working through each release.
 
-**Decision:** not yet made. Isaac's decision goes here, with the date.
+**Decision:** adopted as recommended by Isaac on December 18, 2026, every open
+choice below at its recommended answer. The same day he asked for the support
+window to be automated, both rules (section 3). The version header and the
+minimum version are the contract changes this adoption approves. The work is
+filed as #374 to #380 (see the end).
 
 ## The recommendation
 
@@ -421,26 +425,23 @@ or secrets; and a pull request that changes the deployed Worker says at the top
   production jobs are switched on (one line in the workflow) after #133's three
   commits are recorded.
 
-## Follow-up tickets, once Isaac decides
+## Follow-up tickets
 
-Not filed yet. Each would carry an Owns list:
+Filed December 18, 2026, in the order they can be done:
 
-1. The app sends `Shipped-App-Version`; the Worker stores and logs it, keeps the
-   last day each version was seen, raises the minimum daily and sends it in
-   `Shipped-Minimum-Version` (contract change). Before the first App Store build.
-2. "Update Shipped" below the higher of the Worker's and Remote Config's minimum.
-   Before the first App Store build.
-3. `GET /health` with the version and the schema's newest migration, and the
-   smoke script.
-4. The released-contracts check and the old-code-on-new-schema check (section 4),
-   and the release step that copies the contract.
-5. The deploy workflow and its environments, with the secret-name preflight, the
-   Time Travel bookmark and automatic rollback; `scripts/ci-changes.sh` learns the
-   new workflow file; CLAUDE.md's lines for agents.
-6. Changes to #133's and #137's runbooks (section 10).
-7. Count a push on the day it was pushed (`repository.pushed_at`), if Isaac says
-   yes.
-8. Workers Logs on, and an error-rate check after deploy.
+1. #374 `GET /health` and the smoke script (after #137).
+2. #375 The Worker learns each app's version, raises the minimum automatically
+   and sends it (after #374). Before the first App Store build.
+3. #376 The app sends its version and shows "Update Shipped" below the minimum
+   (after #375). Before the first App Store build.
+4. #377 The released-contracts check, the old-code-on-new-schema check and the
+   release step (after #375).
+5. #378 The deploy workflow, its environments, CLAUDE.md's lines for agents, and
+   the "Releasing" runbook with redelivery after an incident (after #137, #374 and
+   #377). It also carries the changes to #133 and #137 from section 10.
+6. #379 Count a late or redelivered push on the day it was pushed (after #310).
+7. #380 Workers Logs, and a rollback when a deploy raises the error rate (after
+   #378).
 
 [cf-gradual]: https://developers.cloudflare.com/workers/versions-and-deployments/gradual-deployments/
 [cf-rollbacks]: https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/
