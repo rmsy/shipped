@@ -20,8 +20,9 @@ struct AccountAddedScreen: View {
                         .foregroundStyle(.onBrandSecondary)
                     Spacer(minLength: Spacing.xl)
                     VStack(alignment: .leading, spacing: Spacing.s) {
-                        AccountsText.added(login)
+                        AccountsText.added(AccountsText.unbroken(login))
                             .shippedFont(.headline)
+                            .accessibilityLabel(AccountsText.added(login))
                             .accessibilityAddTraits(.isHeader)
                         AccountsText.addedMessage(accounts: linked)
                             .shippedFont(.lede)

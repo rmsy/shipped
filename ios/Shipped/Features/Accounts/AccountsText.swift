@@ -64,6 +64,18 @@ enum AccountsText {
              comment: "GitHub accounts: VoiceOver hint on an account's row.")
     }
 
+    /// A GitHub username, kept on one line: its hyphens don't break, so at
+    /// large text sizes the title style shrinks it rather than splitting it.
+    /// VoiceOver reads it as typed.
+    static func login(_ login: String) -> Text {
+        Text(verbatim: unbroken(login)).accessibilityLabel(Text(verbatim: login))
+    }
+
+    /// `login` with non-breaking hyphens.
+    static func unbroken(_ login: String) -> String {
+        login.replacingOccurrences(of: "-", with: "\u{2011}")
+    }
+
     static func shippedToday(_ count: Int) -> Text {
         Text("\(count) commits today", tableName: "Accounts",
              comment: "GitHub accounts: an account's second line, its commits counted today, as '3 commits today'.")
