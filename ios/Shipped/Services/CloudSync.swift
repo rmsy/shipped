@@ -177,21 +177,28 @@ actor CloudSync {
                                                            stateSerialization: state.engineState,
                                                            delegate: self)
             let engine = CKSyncEngine(configuration)
-            if state.engineState == nil {
+            let firstSync = state.engineState == nil
+            if firstSync {
                 engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: Self.zoneID))])
             }
             self.engine = engine
             saveState()
-            if !answered { Task { await firstFetch(engine) } }
+            // A device that synced with this account before has its data
+            // already; only a first sync has anything to wait for.
+            if firstSync {
+                Task { await firstFetch(engine) }
+            } else {
+                noteAnswered()
+            }
         }
         if status != .full { setStatus(.on) }
         queue(try? replica.allRecords())
     }
 
-    /// Fetches what iCloud holds as soon as the engine starts, rather than
-    /// when the engine gets to it, then counts that as iCloud's first
-    /// answer, whether or not the fetch worked: a new device waits for it
-    /// before showing onboarding (#106).
+    /// On a first sync, fetches what iCloud holds as soon as the engine
+    /// starts, rather than when the engine gets to it, then counts that as
+    /// iCloud's first answer, whether or not the fetch worked: a new device
+    /// waits for it before showing onboarding (#106).
     private func firstFetch(_ engine: CKSyncEngine) async {
         do {
             try await engine.fetchChanges()

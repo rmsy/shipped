@@ -36,8 +36,8 @@ device; the user's other devices keep working.
 - **The wait for iCloud** (`ICloudWait`): the shell wraps onboarding in it.
   On a device where onboarding hasn't started, it shows "Checking iCloud…"
   until iCloud's first answer (`AppModel.ICloudSync.hasAnswered`, set by
-  `CloudSync` once its first fetch has merged what iCloud holds, or once it
-  knows this device works alone) or for 5 seconds at most
+  `CloudSync` once a first sync has fetched and merged what iCloud holds, or
+  once it knows this device works alone) or for 5 seconds at most
   (`ICloudWaitRule.limit`). If the answer brought the user's data, the
   shell turns to this flow and onboarding never shows.
 

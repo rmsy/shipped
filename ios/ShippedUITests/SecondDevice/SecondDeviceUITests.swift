@@ -107,24 +107,26 @@ final class SecondDeviceUITests: XCTestCase {
     @MainActor
     func testASlowFirstICloudAnswerDoesNotShowOnboarding() {
         // iCloud answers after 2 seconds with the user's data.
+        // Onboarding's first step stands for onboarding: the scene's own
+        // marker takes the place of the root's.
         let app = launch(["-scene", "iCloudWait", "-fixture", "notSetUp"])
         XCTAssertTrue(element(app, "secondDevice.iCloudWait").waitForExistence(timeout: 15))
         let welcome = element(app, "secondDevice.welcome.headline")
         let deadline = Date().addingTimeInterval(10)
         while !welcome.exists, Date() < deadline {
-            XCTAssertFalse(element(app, "root.onboarding").exists, "Onboarding showed before iCloud answered.")
+            XCTAssertFalse(element(app, "onboarding.step.distractions").exists, "Onboarding showed before iCloud answered.")
             _ = welcome.waitForExistence(timeout: 0.25)
         }
         XCTAssertTrue(welcome.exists)
-        XCTAssertFalse(element(app, "root.onboarding").exists)
+        XCTAssertFalse(element(app, "onboarding.step.distractions").exists)
     }
 
     @MainActor
     func testNothingFromICloudShowsOnboardingAfterTheWait() {
         let app = launch(["-scene", "iCloudWaitNothing", "-fixture", "notSetUp"])
         XCTAssertTrue(element(app, "secondDevice.iCloudWait").waitForExistence(timeout: 15))
-        XCTAssertFalse(element(app, "root.onboarding").exists)
-        XCTAssertTrue(element(app, "root.onboarding").waitForExistence(timeout: 15))
+        XCTAssertFalse(element(app, "onboarding.step.distractions").exists)
+        XCTAssertTrue(element(app, "onboarding.step.distractions").waitForExistence(timeout: 15))
         XCTAssertFalse(element(app, "secondDevice.iCloudWait").exists)
     }
 

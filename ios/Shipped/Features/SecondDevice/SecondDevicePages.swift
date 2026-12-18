@@ -19,22 +19,13 @@ struct WelcomeBackPage: View {
                          comment: "Second device's first page: the line under the headline. 'Device' varies: iPhone, iPad."),
             id: "welcome"
         ) {
-            EmptyView()
-        } buttons: {
             SecondDeviceMainButton(flow: flow)
             SaveFailedLine(isShown: flow.saveFailed)
-            Button { confirmingStartFresh = true } label: {
+            TextLinkButton(
                 Text("Start fresh instead", tableName: "SecondDevice",
-                     comment: "Second device's first page: hides earlier history and runs setup from the goal, after asking.")
-                    .shippedFont(.button)
-                    .foregroundStyle(Color.onBrandSecondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: Size.minimumHitTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("secondDevice.startFresh")
+                     comment: "Second device's first page: hides earlier history and runs setup from the goal, after asking."),
+                id: "secondDevice.startFresh"
+            ) { confirmingStartFresh = true }
         }
         .confirmationDialog(
             Text("Start fresh?", tableName: "SecondDevice",
@@ -84,7 +75,7 @@ struct FinishSetupPage: View {
             Text("Nothing is locked on this device until you finish.", tableName: "SecondDevice",
                  comment: "Finish setup page: under the button. 'Device' varies: iPhone, iPad.")
                 .shippedFont(.button)
-                .foregroundStyle(Color.onBrandSecondary)
+                .foregroundStyle(OnboardingSurface.brand.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("secondDevice.nothingLocked")
@@ -97,17 +88,19 @@ private struct ChecklistRow: View {
     let step: SecondDeviceStep
     let isDone: Bool
 
+    @Environment(\.onboardingSurface) private var surface
+
     var body: some View {
         HStack(spacing: Spacing.m) {
             // The shape changes as well as the colour.
             Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
                 .symbolRenderingMode(.palette)
-                .foregroundStyle(isDone ? Color.brand : Color.onBrandSecondary, Color.onBrand)
+                .foregroundStyle(isDone ? surface.background : surface.secondaryText, surface.primaryText)
                 .shippedFont(.title3)
                 .accessibilityHidden(true)
             title
                 .shippedFont(.emphasis)
-                .foregroundStyle(Color.onBrand)
+                .foregroundStyle(surface.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -147,8 +140,6 @@ struct OtherICloudAccountPage: View {
                          comment: "Second device, signed in to another iCloud account: the question. 'Device' varies: iPhone, iPad."),
             id: "otherICloudAccount"
         ) {
-            EmptyView()
-        } buttons: {
             Button {
                 merging = true
                 Task {
@@ -162,19 +153,12 @@ struct OtherICloudAccountPage: View {
             .buttonStyle(.shippedOnBrand)
             .disabled(merging)
             .accessibilityIdentifier("secondDevice.iCloud.merge")
-            Button { flow.keepICloudApart() } label: {
+            TextLinkButton(
                 Text("Not now", tableName: "SecondDevice",
-                     comment: "Second device, signed in to another iCloud account: goes on without merging; asked again next time.")
-                    .shippedFont(.button)
-                    .foregroundStyle(Color.onBrandSecondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: Size.minimumHitTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+                     comment: "Second device, signed in to another iCloud account: goes on without merging; asked again next time."),
+                id: "secondDevice.iCloud.notNow"
+            ) { flow.keepICloudApart() }
             .disabled(merging)
-            .accessibilityIdentifier("secondDevice.iCloud.notNow")
         }
     }
 }
@@ -184,9 +168,11 @@ struct OtherICloudAccountPage: View {
 private struct SecondDeviceMainButton: View {
     let flow: SecondDeviceFlowModel
 
+    @Environment(\.onboardingSurface) private var surface
+
     var body: some View {
         Button { flow.goOn() } label: { label }
-            .buttonStyle(.shippedOnBrand)
+            .buttonStyle(surface.buttonStyle)
             .accessibilityIdentifier("secondDevice.continue")
     }
 
@@ -209,12 +195,14 @@ private struct SecondDeviceMainButton: View {
 private struct SaveFailedLine: View {
     let isShown: Bool
 
+    @Environment(\.onboardingSurface) private var surface
+
     var body: some View {
         if isShown {
             Text("Couldn’t save. Try again.", tableName: "SecondDevice",
                  comment: "Second device: a save failed; the same button tries again.")
                 .shippedFont(.message)
-                .foregroundStyle(Color.onBrand)
+                .foregroundStyle(surface.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("secondDevice.saveFailed")
@@ -222,11 +210,43 @@ private struct SaveFailedLine: View {
     }
 }
 
+/// The boards' quiet second action under the main button: bold text in
+/// the page's secondary colour, as wide as the page.
+private struct TextLinkButton: View {
+    let title: Text
+    let id: String
+    let action: () -> Void
+
+    @Environment(\.onboardingSurface) private var surface
+
+    init(_ title: Text, id: String, action: @escaping () -> Void) {
+        self.title = title
+        self.id = id
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            title
+                .shippedFont(.button)
+                .foregroundStyle(surface.secondaryText)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: Size.minimumHitTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
+    }
+}
+
 /// The boards' rule between rows on orange: the text's colour, faint.
 private struct SecondDeviceRule: View {
+    @Environment(\.onboardingSurface) private var surface
+
     var body: some View {
         Rectangle()
-            .fill(Color.onBrand.opacity(0.14))
+            .fill(surface.primaryText.opacity(0.14))
             .frame(height: 1)
             .accessibilityHidden(true)
     }
@@ -251,12 +271,12 @@ struct SecondDevicePageLayout<Content: View, Buttons: View>: View {
                     VStack(alignment: .leading, spacing: Spacing.s) {
                         headline
                             .shippedFont(.headline)
-                            .foregroundStyle(Color.onBrand)
+                            .foregroundStyle(Self.surface.primaryText)
                             .accessibilityAddTraits(.isHeader)
                             .accessibilityIdentifier("secondDevice.\(id).headline")
                         detail
                             .shippedFont(.lede)
-                            .foregroundStyle(Color.onBrandSecondary)
+                            .foregroundStyle(Self.surface.secondaryText)
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     content
@@ -269,9 +289,19 @@ struct SecondDevicePageLayout<Content: View, Buttons: View>: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .background { Color.brand.ignoresSafeArea() }
-        .environment(\.onboardingSurface, .brand)
+        .background { Self.surface.background.ignoresSafeArea() }
+        .environment(\.onboardingSurface, Self.surface)
         // Dark type on the orange, in dark mode too.
-        .onboardingStatusBar(for: .brand)
+        .onboardingStatusBar(for: Self.surface)
+    }
+
+    /// The boards' pages are all on orange.
+    private static var surface: OnboardingSurface { .brand }
+}
+
+extension SecondDevicePageLayout where Content == EmptyView {
+    /// A page with nothing between its headline and its buttons.
+    init(headline: Text, detail: Text, id: String, @ViewBuilder buttons: () -> Buttons) {
+        self.init(headline: headline, detail: detail, id: id, content: { EmptyView() }, buttons: buttons)
     }
 }

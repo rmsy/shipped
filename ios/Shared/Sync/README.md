@@ -24,8 +24,9 @@ touch CloudKit.
   meanwhile once iCloud is back. A different iCloud account than last time
   syncs nothing until `CloudSync.mergeIntoCurrentAccount()`, which the
   second-device flow asks about (#106). `CloudSyncStatusModel.hasAnswered`
-  turns on once a launch's first fetch has merged what iCloud holds, or once
-  the status says this device works alone; a new device waits for it
+  turns on once a first sync with an account has fetched and merged what
+  iCloud holds (at once for an account this device synced with before), or
+  once the status says this device works alone; a new device waits for it
   before showing onboarding.
 - **Where it runs**: only in a build signed with the iCloud entitlement,
   never under tests or with `-scene`/`-fixture` (`CloudSync.mayRunHere`).

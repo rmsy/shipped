@@ -92,14 +92,13 @@ final class SecondDeviceTests: XCTestCase {
 
     // MARK: Waiting for iCloud
 
-    func testWaitsOnlyUntilAnAnswerOrTheLimit() {
-        XCTAssertTrue(ICloudWaitRule.waits(hasAnswered: false, timedOut: false, onboardingStarted: false))
-        XCTAssertFalse(ICloudWaitRule.waits(hasAnswered: true, timedOut: false, onboardingStarted: false))
-        XCTAssertFalse(ICloudWaitRule.waits(hasAnswered: false, timedOut: true, onboardingStarted: false))
+    func testWaitsOnlyUntilAnAnswer() {
+        XCTAssertTrue(ICloudWaitRule.waits(hasAnswered: false, onboardingStarted: false))
+        XCTAssertFalse(ICloudWaitRule.waits(hasAnswered: true, onboardingStarted: false))
     }
 
     func testNoWaitOnceOnboardingStarted() {
-        XCTAssertFalse(ICloudWaitRule.waits(hasAnswered: false, timedOut: false, onboardingStarted: true))
+        XCTAssertFalse(ICloudWaitRule.waits(hasAnswered: false, onboardingStarted: true))
     }
 
     func testTheLimitIsAFewSeconds() {
