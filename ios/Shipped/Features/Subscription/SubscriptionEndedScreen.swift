@@ -42,6 +42,7 @@ struct SubscriptionEndedScreen: View {
         }
         .shippedAnimation(Motion.fade, value: model?.isAskingForReminder)
         .environment(\.onboardingSurface, .brand)
+        .statusBar(on: OnboardingSurface.brand.statusBarScheme)
         .onChange(of: (model?.isBusy ?? false) || (model?.isAskingForReminder ?? false), initial: true) { _, buying in
             isBuying = buying
         }

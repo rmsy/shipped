@@ -40,7 +40,8 @@ over the tabs, and the tabs come back on Today. It stays while a purchase
 runs, and while a never-subscribed user who just started the yearly trial
 sees the paywall's trial reminder step (`TrialReminderStep`). Before the purchase, a line says when resubscribing locks the apps
 again (`SubscriptionEndedRules`, the lock's own decision with a subscription
-that works).
+that works). It asks for a dark status bar on its orange (`.statusBar(on:)`),
+as the orange onboarding steps do.
 
 ## The payment card on Today
 
