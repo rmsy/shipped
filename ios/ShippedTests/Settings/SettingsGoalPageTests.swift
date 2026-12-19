@@ -54,7 +54,8 @@ final class SettingsGoalPageTests: XCTestCase {
         let font = style.uiFont(at: .accessibilityExtraExtraExtraLarge)
         let button = buttonSize(.accessibilityExtraExtraExtraLarge)
         // The fixture means something: between the buttons, "commits" broke.
-        let widest = ceil(("commits" as NSString).size(withAttributes: [.font: font]).width)
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .kern: style.tracking(at: font.pointSize)]
+        let widest = ceil(("commits" as NSString).size(withAttributes: attributes).width)
         XCTAssertGreaterThan(widest, narrowWidth - 2 * button - 2 * Spacing.m,
                              "fixture should be wider than the space between the buttons")
         XCTAssertLessThan(widest, narrowWidth, "fixture should fit the full width")
