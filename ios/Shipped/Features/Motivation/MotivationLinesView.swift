@@ -4,19 +4,22 @@ import SharedKit
 
 /// Today's two lines under the count, as they sit on the fill: the first
 /// line the picker chooses for the moment, and under it a line or a quote.
-/// Today passes its count, goal and whether the goal is met; the rest of
-/// the moment, the streak included, comes from the model.
+/// Today passes its count, goal, whether the goal is met and whether the
+/// apps are already open for another reason; the rest of the moment, the
+/// streak included, comes from the model.
 struct MotivationLinesView: View {
     let count: Int
     let goal: Int
     let isGoalMet: Bool
+    let appsAlreadyOpen: Bool
     @Environment(AppModel.self) private var model
 
     var body: some View {
         let moment = makeMoment()
         MotivationLinesContent(
             lines: moment.map { MotivationPicker.lines(for: $0, approved: .current) }
-                ?? MotivationPicker.board(count: count, goal: goal, isGoalMet: isGoalMet),
+                ?? MotivationPicker.board(count: count, goal: goal, isGoalMet: isGoalMet,
+                                          appsAlreadyOpen: appsAlreadyOpen),
             values: moment?.values ?? MotivationValues(remaining: max(goal - count, 0), streak: 0)
         )
     }
@@ -33,7 +36,8 @@ struct MotivationLinesView: View {
             isGoalMet: isGoalMet,
             days: model.days,
             settings: model.settings,
-            streaks: streaks
+            streaks: streaks,
+            appsAlreadyOpen: appsAlreadyOpen
         )
     }
 }
@@ -91,7 +95,7 @@ struct MotivationScene: View {
 
     var body: some View {
         ScrollView {
-            MotivationLinesView(count: model.todayCount ?? 0, goal: model.goal, isGoalMet: model.isGoalMet ?? false)
+            TodayLinesView(count: model.todayCount ?? 0, goal: model.goal, isGoalMet: model.isGoalMet ?? false)
                 .padding(Spacing.screen)
         }
         .background(.brand)

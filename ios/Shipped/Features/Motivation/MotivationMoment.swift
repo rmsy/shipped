@@ -42,6 +42,10 @@ struct MotivationMoment: Equatable {
     /// The repo most of the last 7 days went to, when they went to more
     /// than one and one leads.
     var topRepo: String?
+    /// Whether the apps are open now for a reason other than the goal (the
+    /// picks unreadable, a pass running), so meeting it opens nothing. Today
+    /// works it out from the lock's last decision.
+    var appsAlreadyOpen = false
 
     /// Commits left to the goal; 0 once the count reaches it.
     var remaining: Int { max(goal - count, 0) }
@@ -85,7 +89,8 @@ extension MotivationMoment {
         isGoalMet: Bool,
         days: [DayRecord],
         settings: UserSettings,
-        streaks: StreakSummary
+        streaks: StreakSummary,
+        appsAlreadyOpen: Bool
     ) -> MotivationMoment {
         let today = interval.day
         let days = days.filter { $0.day <= today }
@@ -106,7 +111,8 @@ extension MotivationMoment {
             isSustainedRun: Stats.isSustainedRun(days: days, today: today),
             isFirstDay: isFirstDay,
             isBackFromDayOff: !isFirstDay && wasDayOff(before: today, days: days, countingDays: countingDays),
-            topRepo: topRepo(days: days, today: today, settings: settings, timeZone: timeZone)
+            topRepo: topRepo(days: days, today: today, settings: settings, timeZone: timeZone),
+            appsAlreadyOpen: appsAlreadyOpen
         )
     }
 

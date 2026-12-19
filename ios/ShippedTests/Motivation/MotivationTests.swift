@@ -76,6 +76,25 @@ final class MotivationPickerTests: XCTestCase {
         XCTAssertNil(MotivationPicker.lines(for: try Self.moment(count: 5)).detail)
     }
 
+    /// With the apps already open for another reason, the line says what's
+    /// left without promising them (#410); the first line doesn't change.
+    func testWithTheAppsAlreadyOpenTheSecondLinePromisesNothing() throws {
+        var moment = try Self.moment(count: 3)
+        let locked = MotivationPicker.lines(for: moment)
+        moment.appsAlreadyOpen = true
+        let open = MotivationPicker.lines(for: moment)
+        XCTAssertEqual(open.detail, .line(.remainingToGoal))
+        XCTAssertEqual(open.headline, locked.headline)
+        XCTAssertEqual(MotivationPicker.lines(for: moment, approved: .everything).detail, .line(.remainingToGoal))
+        XCTAssertEqual(MotivationPicker.board(count: 3, goal: 5, isGoalMet: false, appsAlreadyOpen: true),
+                       MotivationLines(headline: .goShip, detail: .line(.remainingToGoal)))
+
+        moment.count = 5
+        XCTAssertNil(MotivationPicker.lines(for: moment).detail, "nothing left to say")
+        moment.isGoalMet = true
+        XCTAssertNotEqual(MotivationPicker.lines(for: moment).detail, .line(.remainingToGoal))
+    }
+
     func testOnceTheGoalIsMetTheSecondLineTakesTurnsAmongWhatIsTrue() throws {
         var moment = try Self.moment(count: 5, isGoalMet: true)
         XCTAssertEqual(MotivationPicker.detailKinds(moment), [.quote, .line(.afterGoal)])
@@ -213,7 +232,8 @@ final class MotivationPickerTests: XCTestCase {
     }
 
     func testOnlyWhatIsaacApprovedShips() {
-        XCTAssertEqual(MotivationApproval.shipping.lines, [.goShip, .remaining, .wellDone, .appsOpen])
+        XCTAssertEqual(MotivationApproval.shipping.lines,
+                       [.goShip, .remaining, .remainingToGoal, .wellDone, .appsOpen])
         XCTAssertEqual(MotivationApproval.shipping.quotes, ["agile.workingSoftware"])
         XCTAssertEqual(MotivationPicker.board(count: 3, goal: 5, isGoalMet: false),
                        MotivationLines(headline: .goShip, detail: .line(.remaining)))
@@ -223,6 +243,7 @@ final class MotivationPickerTests: XCTestCase {
 
     func testTheBoardsLinesAreAlwaysApproved() {
         XCTAssertTrue(MotivationApproval(lines: [], quotes: []).lines.isSuperset(of: MotivationLineID.board))
+        XCTAssertTrue(MotivationApproval(lines: [], quotes: []).lines.contains(.remainingToGoal))
     }
 
     func testEveryKindHasALine() {
@@ -276,6 +297,11 @@ final class MotivationPickerTests: XCTestCase {
         var milestone = try Self.moment(count: 5, isGoalMet: true)
         milestone.streak = 7
         moments.append(milestone)
+        for count in [0, 2, 4, 5] {
+            var open = try Self.moment(count: count)
+            open.appsAlreadyOpen = true
+            moments.append(open)
+        }
         return moments
     }
 
@@ -390,7 +416,8 @@ final class MotivationMomentTests: XCTestCase {
         MotivationMoment.make(
             interval: try XCTUnwrap(model.todayInterval), now: model.now, timeZone: model.timeZone,
             count: try XCTUnwrap(model.todayCount), goal: model.goal, isGoalMet: try XCTUnwrap(model.isGoalMet),
-            days: model.days, settings: model.settings, streaks: try XCTUnwrap(model.streaks)
+            days: model.days, settings: model.settings, streaks: try XCTUnwrap(model.streaks),
+            appsAlreadyOpen: false
         )
     }
 }
@@ -425,7 +452,8 @@ final class MotivationStreakTests: XCTestCase {
         return MotivationMoment.make(
             interval: DayInterval(day: today, start: start, end: start.addingTimeInterval(86_400)),
             now: start.addingTimeInterval(14 * 3600), timeZone: zone, count: goal, goal: goal, isGoalMet: true,
-            days: days + [DayRecord(day: today)], settings: settings, streaks: streaks
+            days: days + [DayRecord(day: today)], settings: settings, streaks: streaks,
+            appsAlreadyOpen: false
         )
     }
 }

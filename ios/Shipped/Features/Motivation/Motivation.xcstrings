@@ -47,6 +47,29 @@
         }
       }
     },
+    "%lld more commits to your goal." : {
+      "comment" : "Today, second line, before the goal is met, while the apps are already open for another reason (such as an emergency pass): how many commits are left.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more commit to your goal."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more commits to your goal."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "A big run lately. Easy days help keep it going." : {
       "comment" : "Today, second line, once the goal is met, after three weekly checks in a row above the usual pace: a light note about recharging."
     },

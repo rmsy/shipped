@@ -33,6 +33,10 @@ enum MotivationKind: CaseIterable {
     // The second line.
     /// Before the goal: how many commits are left (the board's).
     case remaining
+    /// Before the goal, with the apps already open for another reason (the
+    /// picks unreadable, a pass running): how many commits are left, without
+    /// promising an unlock.
+    case remainingWhileOpen
     /// Met, after three weeks in a row of rising: a note about recharging.
     case recharge
     /// Met, this week above the usual.
@@ -94,6 +98,8 @@ enum MotivationLineID: String, CaseIterable {
 
     // remaining
     case remaining = "remaining.moreCommits"
+    // remainingWhileOpen
+    case remainingToGoal = "remainingWhileOpen.toGoal"
     // afterGoal
     case appsOpen = "afterGoal.appsOpen"
     case enjoyTheRest = "afterGoal.enjoyTheRest"
@@ -127,6 +133,7 @@ enum MotivationLineID: String, CaseIterable {
         case .daysInARow, .thatsDays: return .milestone
         case .aboveAndBeyond, .stillShipping: return .aboveGoal
         case .remaining: return .remaining
+        case .remainingToGoal: return .remainingWhileOpen
         case .appsOpen, .enjoyTheRest, .restOfTheDay: return .afterGoal
         case .restCounts, .easyDays: return .recharge
         case .aboveUsual, .paceUp: return .rising
@@ -227,6 +234,9 @@ enum MotivationLineID: String, CaseIterable {
         case .remaining:
             Text("\(values.remaining) more commits and your apps unlock.", tableName: "Motivation",
                  comment: "Today, second line, before the goal is met: how many commits are left. From the board.")
+        case .remainingToGoal:
+            Text("\(values.remaining) more commits to your goal.", tableName: "Motivation",
+                 comment: "Today, second line, before the goal is met, while the apps are already open for another reason (such as an emergency pass): how many commits are left.")
         case .appsOpen:
             Text("Your apps are open for the rest of the day.", tableName: "Motivation",
                  comment: "Today, second line, once the goal is met, when nothing more particular applies. From the board.")

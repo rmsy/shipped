@@ -18,12 +18,14 @@ struct MotivationLines: Equatable {
 /// Which lines and quotes may show. Every line and quote is a draft until
 /// Isaac approves it on #125; an approved ID moves into `shipping`.
 struct MotivationApproval: Equatable {
-    /// Always holds the board's lines, so every moment has a line to show.
+    /// Always holds the board's lines, and the board's line about what's left
+    /// said without the apps for when they're already open (#410), so every
+    /// moment has a line to show.
     let lines: Set<MotivationLineID>
     let quotes: Set<Quote.ID>
 
     init(lines: Set<MotivationLineID>, quotes: Set<Quote.ID>) {
-        self.lines = lines.union(MotivationLineID.board)
+        self.lines = lines.union(MotivationLineID.board + [.remainingToGoal])
         self.quotes = quotes
     }
 
@@ -68,9 +70,16 @@ enum MotivationPicker {
     }
 
     /// The board's lines, for when the day isn't known.
-    static func board(count: Int, goal: Int, isGoalMet: Bool) -> MotivationLines {
+    static func board(count: Int, goal: Int, isGoalMet: Bool, appsAlreadyOpen: Bool = false) -> MotivationLines {
         if isGoalMet { return MotivationLines(headline: .wellDone, detail: .line(.appsOpen)) }
-        return MotivationLines(headline: .goShip, detail: goal > count ? .line(.remaining) : nil)
+        return MotivationLines(headline: .goShip,
+                               detail: goal > count ? .line(remaining(appsAlreadyOpen: appsAlreadyOpen)) : nil)
+    }
+
+    /// The line saying what's left: it promises the apps only while they're
+    /// still locked.
+    static func remaining(appsAlreadyOpen: Bool) -> MotivationLineID {
+        appsAlreadyOpen ? .remainingToGoal : .remaining
     }
 
     // MARK: - The first line
@@ -133,7 +142,7 @@ enum MotivationPicker {
     private static func detail(_ moment: MotivationMoment, day: Int,
                                approved: MotivationApproval) -> MotivationLines.Detail? {
         guard moment.isGoalMet else {
-            return moment.remaining > 0 ? .line(.remaining) : nil
+            return moment.remaining > 0 ? .line(remaining(appsAlreadyOpen: moment.appsAlreadyOpen)) : nil
         }
         var pools: [[MotivationLines.Detail]] = []
         for kind in detailKinds(moment) {
