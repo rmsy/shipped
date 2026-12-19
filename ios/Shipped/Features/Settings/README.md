@@ -34,6 +34,9 @@ changed on another device shows at once.
   (`model.settingLocksAgain(\.goal, to:)`), and Done gets a line saying so.
   It builds the lock's input itself, from the model, so it can differ from
   what the store's run decides in rare cases (picks that read back empty).
+- **Daily goal** puts a minus and a plus either side of the number. At
+  accessibility text sizes they move below it, so "5 commits a day" has
+  the full width and breaks only between words (#400).
 - **Days** keep at least one day on: the last one's button is disabled.
   The week follows the locale's first weekday, and so do the row's
   "Mon to Fri" and lists.
@@ -68,6 +71,6 @@ changed on another device shows at once.
   that stands still with `.iCloudStatus(_:)` (debug builds only); "Sync
   again" there turns it on.
 
-Tests: `ShippedTests/Settings/` (row values, the lock check and the iCloud
-note), `ShippedUITests/Settings/` (each page, the warning, the last day, the
+Tests: `ShippedTests/Settings/` (row values, the lock check, the iCloud
+note and the goal's layout at the largest text size), `ShippedUITests/Settings/` (each page, the warning, the last day, the
 iCloud notes).
