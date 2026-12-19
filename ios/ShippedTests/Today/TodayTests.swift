@@ -225,6 +225,47 @@ final class FillStageLayoutTests: XCTestCase {
     }
 }
 
+/// When Today's lines may promise that meeting the goal opens the apps:
+/// only while the lock's last decision has them shut, or open for the
+/// goal itself (#410).
+@MainActor
+final class TodayLinesTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 1_797_516_000) // 2026-12-17 14:00 GMT
+
+    func testAppsOpenForAnotherReasonAreAlreadyOpen() {
+        for reason in LockReason.allCases where !reason.isLocked && reason != .goalMet {
+            XCTAssertTrue(open(LockOutcome(reason: reason)), "\(reason)")
+            XCTAssertTrue(open(LockOutcome(reason: reason, until: now.addingTimeInterval(60))), "\(reason)")
+        }
+    }
+
+    func testLockedOrOpenForTheGoalPromisesTheApps() {
+        XCTAssertFalse(open(nil), "no decision yet")
+        XCTAssertFalse(open(LockOutcome(reason: .goalNotMet, until: now.addingTimeInterval(3600))))
+        XCTAssertFalse(open(LockOutcome(reason: .reconnect, until: now.addingTimeInterval(3600))))
+        XCTAssertFalse(open(LockOutcome(reason: .goalMet, until: now.addingTimeInterval(3600))))
+    }
+
+    func testADecisionThatRanOutSaysNothingAboutNow() {
+        XCTAssertFalse(open(LockOutcome(reason: .passRunning, until: now)))
+        XCTAssertFalse(open(LockOutcome(reason: .dayOff, until: now.addingTimeInterval(-60))))
+    }
+
+    func testUnreadablePicksLeaveTheAppsOpen() {
+        let zone = TimeZone(identifier: "America/Chicago") ?? .gmt
+        func reading(_ fixture: Fixture) -> Bool {
+            let model = AppModel(source: FakeStore(fixture, timeZone: zone))
+            return TodayLinesView.appsAlreadyOpen(lastLock: model.deviceMarkers.lastLock, now: model.now)
+        }
+        XCTAssertTrue(reading(.appsUnreadable))
+        XCTAssertFalse(reading(.threeOfFive))
+    }
+
+    private func open(_ lastLock: LockOutcome?) -> Bool {
+        TodayLinesView.appsAlreadyOpen(lastLock: lastLock, now: now)
+    }
+}
+
 @MainActor
 final class TodayCardStackTests: XCTestCase {
     func testOneCardAtATimeMostUrgentFirst() {

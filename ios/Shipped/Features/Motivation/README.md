@@ -11,6 +11,13 @@ included. Lines live in `Motivation.xcstrings` and are
 listed by ID in `MotivationLineID`; quotes, with who said them and where, in
 `Quotes.swift`.
 
+Before the goal, the second line says how many commits are left and that the
+apps unlock then. When the apps are already open for another reason (the lock's
+last decision, `DeviceMarkers.lastLock`, says the picks are unreadable or a pass
+is running), it says what's left without the apps instead (#410). Today works
+that out (`TodayLinesView.appsAlreadyOpen`) and passes it in; that line stands
+in for a board line, so it always shows, like the board's.
+
 Every line and quote is a draft until Isaac approves it on #125: only the IDs
 in `MotivationApproval.shipping` ever show. A debug build launched with
 `-MotivationShowsDrafts YES` shows the drafts too.
