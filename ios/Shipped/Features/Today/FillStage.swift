@@ -47,13 +47,17 @@ struct FillStage<Header: View>: View {
         }
         // The met fill reaches under the status bar; before that it's the
         // canvas's, and the system's again when the day rolls over.
-        .statusBar(on: state.isGoalMet && isTodayPicked ? .light : nil)
+        .statusBar(on: state.isGoalMet && isOnTop ? .light : nil)
     }
 
-    /// Whether Today's tab is the one picked. Its view stays in the window
-    /// for about half a second after another tab is picked, which would
-    /// keep its status bar over that tab.
-    private var isTodayPicked: Bool { (router?.tab ?? .today) == .today }
+    /// Whether Today is the screen showing in the tabs: its tab is picked
+    /// and nothing is pushed over it. Its view stays in the window for
+    /// about half a second after another tab is picked or a screen slides
+    /// in, which would keep its status bar over that screen.
+    private var isOnTop: Bool {
+        guard let router else { return true }
+        return router.tab == .today && router.paths[.today, default: []].isEmpty
+    }
 
     private var count: some View {
         Group {
