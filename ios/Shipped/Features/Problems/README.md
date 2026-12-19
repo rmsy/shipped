@@ -27,14 +27,15 @@ Time off, then no GitHub account, then every account to reconnect) and shows
 - **A failed connect** says why under the message (no connection, sign-in
   refused, another account, too many tries, no repos, anything else), and VoiceOver
   reads it out. The same button tries again. Closing GitHub's page says nothing.
-- **Screen Time** (`ScreenTimeAccessCheck`, applied by `RootView`): on open and on
-  each return to the foreground, once setup finished, iOS's answer is saved in
-  `DeviceSetup.screenTimeAllowed` when it differs, and the save decides the lock
-  again. Access that seems gone is read again three times over about seven
-  seconds, and saved as off only if every read agrees, since iOS can say "not
-  determined" for a while after launch. iOS may keep saying "approved" to a running app
-  after access is turned off in Settings, until it is relaunched; only a device
-  can show it (#134).
+- **Screen Time** (`ScreenTimeAccessCheck`, read by `StoreSource.refresh()`): on
+  open and on each return to the foreground, once setup finished, iOS's answer is
+  saved in `DeviceSetup.screenTimeAllowed` when it differs. It is read beside the
+  catch-up, and the lock decides once both are done, so one return makes one
+  decision with the fresh value (#398). Access that seems gone is read again three
+  times over about seven seconds, and saved as off only if every read agrees,
+  since iOS can say "not determined" for a while after launch. iOS may keep saying
+  "approved" to a running app after access is turned off in Settings, until it is
+  relaunched; only a device can show it (#134).
 
 ## Cards on Today
 

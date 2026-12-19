@@ -12,18 +12,25 @@ final class StoreSource: AppDataSource {
     private let defaults: UserDefaults
     private let open: () throws -> SharedStore
     private let reportState: @Sendable (SharedStore) async -> Void
+    private let screenTimeAllowed: @MainActor () -> Bool
+    private let sleep: AppModel.Sleep
     private var opened: SharedStore?
     /// The device setup as last loaded: a device save is refused if the
     /// store's differs.
     private var loadedDevice: DeviceSetup?
 
     /// `reportState` tells the Worker the device's state after a settings
-    /// change; tests pass their own.
+    /// change, `screenTimeAllowed` reads iOS's Screen Time access and
+    /// `sleep` waits between its reads; tests pass their own.
     init(defaults: UserDefaults = .standard, open: @escaping () throws -> SharedStore = { try SharedStore.open() },
-         reportState: @escaping @Sendable (SharedStore) async -> Void = { await Ingest.reportState(store: $0) }) {
+         reportState: @escaping @Sendable (SharedStore) async -> Void = { await Ingest.reportState(store: $0) },
+         screenTimeAllowed: @escaping @MainActor () -> Bool = { LiveSetupSystem.shared.isScreenTimeAllowed },
+         sleep: @escaping AppModel.Sleep = { try await Task.sleep(for: $0) }) {
         self.defaults = defaults
         self.open = open
         self.reportState = reportState
+        self.screenTimeAllowed = screenTimeAllowed
+        self.sleep = sleep
     }
 
     var now: Date { Date() }
@@ -115,11 +122,29 @@ final class StoreSource: AppDataSource {
     /// Something else changed the device setup a screen meant to save.
     struct ChangedElsewhere: Error {}
 
+    /// Catches up and reads Screen Time access side by side, then decides
+    /// the lock once, with both.
     func refresh() async {
         // Quiet when they fail: background refresh and the shield's button
-        // try again.
-        _ = try? await CatchUp.run()
+        // try the catch-up again, the next return the Screen Time save.
+        async let caughtUp = CatchUp.run()
+        async let screenTimeRead: Void = saveScreenTimeAccess()
+        _ = try? await caughtUp
+        await screenTimeRead
         _ = try? LockEnforcer.run(.appOpen, store: store())
+    }
+
+    /// Saves iOS's Screen Time access in the device setup when it differs
+    /// from what was saved (`ScreenTimeAccessCheck`), for the lock to
+    /// decide with. Only that field changes, under the store's lock.
+    private func saveScreenTimeAccess() async {
+        guard let store = try? self.store() else { return }
+        guard let allowed = await ScreenTimeAccessCheck.change(
+            saved: try? store.read(.deviceSetup).screenTimeAllowed,
+            setupFinished: defaults.bool(forKey: Self.setupFinishedKey),
+            systemAllows: screenTimeAllowed, sleep: sleep
+        ) else { return }
+        try? store.update(.deviceSetup) { $0.screenTimeAllowed = allowed }
     }
 
     /// Yields each time the store announces a change, from this process or
