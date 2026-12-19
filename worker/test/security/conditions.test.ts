@@ -159,13 +159,18 @@ async function call(
   );
 }
 
-/** Connects with `token` and answers the new link key. */
+/**
+ * Connects with `token`, holding no key of the account, and answers the new
+ * link key the Worker must then issue.
+ */
 async function connect(token: string): Promise<string> {
   const res = await call("POST", "/accounts/connect", {
     body: { githubToken: token },
   });
   expect(res.status).toBe(200);
-  return connectResponseSchema.parse(await res.json()).linkKey;
+  const { linkKey } = connectResponseSchema.parse(await res.json());
+  if (linkKey === undefined) throw new Error("connect issued no new key");
+  return linkKey;
 }
 
 function deviceId(n: number): string {
