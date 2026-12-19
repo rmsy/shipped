@@ -26,3 +26,24 @@ History's black for about 0.5 s (4.39 s to 4.92 s in the recording), so the
 time and Wi-Fi are invisible, then light type appears at once. History to
 Today (lower): dark type arrives about 50 ms before the orange, which is hardly
 visible.
+
+## After the fix (b14ee7f)
+
+`claude/project-thread-qxley4` at b14ee7f: FillStage asks for dark type only
+while Today's tab is picked. Same simulator, dark mode, clock 9:41.
+
+| Shot | Launch | Status bar type |
+| --- | --- | --- |
+| after-fix/app-today-goalMet-dark | `-fixture goalMet`, recap closed | dark on orange |
+| after-fix/today-goalMet-dark | `-scene today -fixture goalMet` | dark on orange |
+| after-fix/today-threeOfFive-dark | `-scene today -fixture threeOfFive` | light (system) |
+| after-fix/statusbars-cropped | the three above, stacked | |
+| after-fix/tab-switch-statusbar-frames | video frames, Today > History > Today > You > Today | see below |
+
+The frame strip has four blocks of 48 recorded frames, one per tap, in
+order: History, Today, You, Today. On History and You, light type now appears
+about 150 ms after the tap, while Today's orange is still showing (3 or 4
+frames, about 50 ms, of light type on orange), and stays light through the
+crossfade onto black. The half-second of dark type on black is gone. Back on
+Today, dark type arrives about 50 ms before the orange, as before, which is
+hardly visible.
