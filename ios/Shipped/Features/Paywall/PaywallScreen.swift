@@ -45,7 +45,8 @@ struct PaywallScreen: View {
         // wouldn't grow with Dynamic Type.
         .safeAreaInset(edge: .top, spacing: 0) { if !inOnboarding { closeBar } }
         .toolbar(inOnboarding ? .automatic : .hidden, for: .navigationBar)
-        .background { if !inOnboarding { Color.brand.ignoresSafeArea() } }
+        // Onboarding's flow sets the status bar for its own orange.
+        .background { if !inOnboarding { Color.brand.ignoresSafeArea().statusBar(on: .light) } }
         .task { await model.load() }
         .task(id: model.approvalWait) {
             handle(await model.followApproval { app.settings.notifications.value })

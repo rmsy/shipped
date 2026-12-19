@@ -43,6 +43,9 @@ struct FillStage<Header: View>: View {
             .scrollBounceBehavior(.basedOnSize)
             .scrollClipDisabled()
         }
+        // The met fill reaches under the status bar; before that it's the
+        // canvas's, and the system's again when the day rolls over.
+        .statusBar(on: state.isGoalMet ? .light : nil)
     }
 
     private var count: some View {

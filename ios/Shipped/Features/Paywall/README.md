@@ -8,6 +8,11 @@ Close. "Subscription ended" (#124) sells the plans itself, through the same
 subscription service it buys through is
 `Shipped/Services/Subscriptions.swift`.
 
+Outside onboarding the paywall draws its own orange and sets the status bar
+for it (`.statusBar(on: .light)`) on that background alone (#412). In
+onboarding it sets nothing, since a request, even nil, would win over the
+flow's.
+
 ## The subscription state
 
 `Subscriptions.shared.start()` runs once, from `AppDelegate`, on a normal
