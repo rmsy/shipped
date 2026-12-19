@@ -1,53 +1,38 @@
 // ScreenTimeAccessCheck.swift
-import SwiftUI
 import SharedKit
 
-extension View {
-    /// Keeps this device's saved Screen Time access in step with iOS, on
-    /// open and each return to the foreground (#123). Turned off, the
-    /// "Screen Time access is off" screen shows and the lock opens the apps
-    /// (`LockDecision`); turned back on in Settings, both clear. The root
-    /// view applies it. Does nothing on fixture data, where the fake system
-    /// starts with access off.
-    func checksScreenTimeAccess() -> some View {
-        modifier(ScreenTimeAccessCheck())
-    }
-}
-
-private struct ScreenTimeAccessCheck: ViewModifier {
-    @Environment(AppModel.self) private var model
-    @Environment(\.scenePhase) private var scenePhase
-
+/// Keeps this device's saved Screen Time access in step with iOS (#123).
+/// `StoreSource.refresh()` reads it on open and each return to the
+/// foreground, beside the catch-up and before the lock decides (#398), so
+/// one return makes one decision with iOS's answer. Turned off, the "Screen
+/// Time access is off" screen shows and the lock opens the apps
+/// (`LockDecision`); turned back on in Settings, both clear. Fixture data
+/// never refreshes, so it never reads the real iOS.
+@MainActor
+enum ScreenTimeAccessCheck {
     /// iOS can say "not determined" for a while before it has read the
     /// app's access, so access that seems gone is read again after each of
     /// these waits, about seven seconds in all, and saved as off only if
     /// every read agrees. A wrong "off" would open the apps until the next
     /// return, so it waits rather than risk one.
-    private static let settle: [Duration] = [.seconds(1), .seconds(2), .seconds(4)]
+    static let settle: [Duration] = [.seconds(1), .seconds(2), .seconds(4)]
 
-    func body(content: Content) -> some View {
-        content.onChange(of: scenePhase, initial: true) { _, phase in
-            guard phase == .active, !model.runsOnFixture else { return }
-            Task { await check() }
+    /// The value to save, or `nil` when nothing changes (the rule is
+    /// `ScreenTimeAccess.change`). Access that comes back is saved at once;
+    /// access that goes is saved only once the settle reads agree, and not
+    /// at all if the wait is cancelled.
+    static func change(saved: Bool?, setupFinished: Bool, systemAllows: @MainActor () -> Bool,
+                       sleep: AppModel.Sleep) async -> Bool? {
+        func read() -> Bool? {
+            ScreenTimeAccess.change(saved: saved, systemAllows: systemAllows(), setupFinished: setupFinished)
         }
-    }
-
-    private func check() async {
-        let system = model.setupSystem
-        guard let allowed = change(system) else { return }
+        guard let allowed = read() else { return nil }
         if !allowed {
-            for wait in Self.settle {
-                try? await Task.sleep(for: wait)
-                guard change(system) == false else { return }
+            for wait in settle {
+                do { try await sleep(wait) } catch { return nil }
+                guard read() == false else { return nil }
             }
         }
-        // Saving decides the lock again. A failed save is tried at the
-        // next return to the foreground.
-        try? model.updateDevice { $0.screenTimeAllowed = allowed }
-    }
-
-    private func change(_ system: SetupSystem) -> Bool? {
-        ScreenTimeAccess.change(saved: model.device?.screenTimeAllowed, systemAllows: system.isScreenTimeAllowed,
-                                setupFinished: model.snapshot.setupFinished)
+        return allowed
     }
 }
