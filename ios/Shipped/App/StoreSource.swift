@@ -13,7 +13,7 @@ final class StoreSource: AppDataSource {
     private let open: () throws -> SharedStore
     private let reportState: @Sendable (SharedStore) async -> Void
     private let screenTimeAllowed: @MainActor () -> Bool
-    private let sleep: AppModel.Sleep
+    private let sleep: @MainActor (Duration) async throws -> Void
     private var opened: SharedStore?
     /// The device setup as last loaded: a device save is refused if the
     /// store's differs.
@@ -25,7 +25,7 @@ final class StoreSource: AppDataSource {
     init(defaults: UserDefaults = .standard, open: @escaping () throws -> SharedStore = { try SharedStore.open() },
          reportState: @escaping @Sendable (SharedStore) async -> Void = { await Ingest.reportState(store: $0) },
          screenTimeAllowed: @escaping @MainActor () -> Bool = { LiveSetupSystem.shared.isScreenTimeAllowed },
-         sleep: @escaping AppModel.Sleep = { try await Task.sleep(for: $0) }) {
+         sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.defaults = defaults
         self.open = open
         self.reportState = reportState
@@ -34,6 +34,7 @@ final class StoreSource: AppDataSource {
     }
 
     var now: Date { Date() }
+    private var setupFinished: Bool { defaults.bool(forKey: Self.setupFinishedKey) }
     var timeZone: TimeZone { .current }
 
     /// The store, opened on first use. A failed open is tried again next
@@ -63,7 +64,7 @@ final class StoreSource: AppDataSource {
             device: try store.read(.deviceSetup),
             deviceMarkers: try store.read(.deviceMarkers),
             syncedMarkers: try store.read(.syncedMarkers),
-            setupFinished: defaults.bool(forKey: Self.setupFinishedKey)
+            setupFinished: setupFinished
         )
         loadedDevice = snapshot.device
         return snapshot
@@ -138,10 +139,10 @@ final class StoreSource: AppDataSource {
     /// from what was saved (`ScreenTimeAccessCheck`), for the lock to
     /// decide with. Only that field changes, under the store's lock.
     private func saveScreenTimeAccess() async {
-        guard let store = try? self.store() else { return }
+        // Before setup finished nothing is saved, so nothing is read.
+        guard setupFinished, let store = try? self.store() else { return }
         guard let allowed = await ScreenTimeAccessCheck.change(
-            saved: try? store.read(.deviceSetup).screenTimeAllowed,
-            setupFinished: defaults.bool(forKey: Self.setupFinishedKey),
+            saved: try? store.read(.deviceSetup).screenTimeAllowed, setupFinished: true,
             systemAllows: screenTimeAllowed, sleep: sleep
         ) else { return }
         try? store.update(.deviceSetup) { $0.screenTimeAllowed = allowed }
