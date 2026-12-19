@@ -307,7 +307,11 @@ export async function handlePush(
 /**
  * The push's commits, each with the accounts whose rows it brought: those
  * it counted for and, for a squash merge it completed, the pull request's
- * author, whose pending row took this arrival.
+ * author, whose pending row took this arrival. Only rows of the push's repo
+ * count (case-insensitive, as the log matches repos): `writeCounted`
+ * answers every repo's rows of the ID, and another repo's commit whose ID
+ * starts the same, pushed in the same second, didn't arrive with this push
+ * (#427).
  */
 function pushedCommits(
   count: PushCount,
@@ -316,9 +320,13 @@ function pushedCommits(
   const squash = count.squash;
   return count.commits.map((c) => {
     if (c.id !== squash?.id) return c;
+    const repo = squash.repo.toLowerCase();
     const arrived = rows
       .filter(
-        (r) => r.commit_id === c.id && r.received_at === squash.receivedAt,
+        (r) =>
+          r.commit_id === c.id &&
+          r.received_at === squash.receivedAt &&
+          r.repo.toLowerCase() === repo,
       )
       .map((r) => r.account_id);
     return { ...c, accounts: [...new Set([...c.accounts, ...arrived])] };

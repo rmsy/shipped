@@ -18,6 +18,7 @@ import {
   type Outgoing,
 } from "../src/github";
 import { readLog } from "../src/log";
+import { commitsForDevice } from "../src/payload";
 import {
   installP8IntoEnv,
   makeTestP8,
@@ -262,6 +263,36 @@ describe("each device's push, from its own accounts' rows", () => {
       message: "Draft the launch",
     });
 
+  /** Octo's squash merge of his pull request (`squashPr`), pushed by him. */
+  const octoSquash = (message = "Greet the user by name (#12)") =>
+    push({
+      sha: SHA,
+      repo: "Octo-Shipper/Hello-World",
+      branch: "main",
+      sender: { id: OCTO, login: "octo-shipper" },
+      author: "octo-shipper",
+      message,
+    });
+
+  /**
+   * Another repo's commit whose ID starts as the squash's does, pushed by
+   * `pusher` as its author. Alone on its default branch: a squash candidate
+   * itself.
+   */
+  const lookalike = (pusher = { id: MONA, login: "mona-pair" }) =>
+    push({
+      sha: LOOKALIKE,
+      repo: "mona-pair/lookalike",
+      branch: "main",
+      sender: pusher,
+      author: pusher.login,
+      message: "Nothing to see",
+    });
+
+  /** Octo's pull request, closed as a squash merge. */
+  const mergeSquashPr = () =>
+    handlePullRequest(env.DB, pullRequestClosedSchema.parse(squashPr));
+
   it("sends the same commit pushed later to another repo with that repo, not the first", async () => {
     const { octoPhone, monaPhone } = await seed();
     await deliverPush(octoPrivate(), T);
@@ -496,31 +527,9 @@ describe("each device's push, from its own accounts' rows", () => {
       const sent: Partial<Record<Step, Map<string, PushPayload>>> = {};
       for (const step of order) {
         sent[step] = await (step === "pullRequest"
-          ? deliverOutgoing(() =>
-              handlePullRequest(
-                env.DB,
-                pullRequestClosedSchema.parse(squashPr),
-              ),
-            )
+          ? deliverOutgoing(mergeSquashPr)
           : deliverPush(
-              step === "squash"
-                ? push({
-                    sha: SHA,
-                    repo: "Octo-Shipper/Hello-World",
-                    branch: "main",
-                    sender: { id: OCTO, login: "octo-shipper" },
-                    author: "octo-shipper",
-                    message: squashMessage,
-                  })
-                : push({
-                    sha: LOOKALIKE,
-                    repo: "mona-pair/lookalike",
-                    // Alone on its default branch: a squash candidate itself.
-                    branch: "main",
-                    sender: pusher,
-                    author: pusher.login,
-                    message: "Nothing to see",
-                  }),
+              step === "squash" ? octoSquash(squashMessage) : lookalike(pusher),
               at(step),
             ));
       }
@@ -632,5 +641,67 @@ describe("each device's push, from its own accounts' rows", () => {
         );
       },
     );
+  });
+
+  describe("a squash push in the same second as another repo's commit with the same ID (#427)", () => {
+    /**
+     * Handles a push, then checks that it brought the commit for `account`
+     * alone and that `other`'s phone gets no message line from it, from
+     * the push as it is (sends nothing) or from `commitsForDevice` itself.
+     */
+    async function expectOnlyOwnLine(
+      event: ReturnType<typeof push>,
+      account: number,
+      other: { account: number; phone: string },
+    ) {
+      const outgoing = await handlePush(env.DB, EMAIL_KEY, event, T);
+      expect(outgoing?.pushed).toEqual([
+        expect.objectContaining({ id: "f77695ae7ad3", accounts: [account] }),
+      ]);
+      const toOther = commitsForDevice(
+        outgoing?.rows ?? [],
+        [other.account],
+        outgoing?.pushed ?? [],
+      );
+      expect(toOther).toHaveLength(1);
+      expect(toOther[0]?.message).toBeUndefined();
+
+      const sent = await deliverOutgoing(() => Promise.resolve(outgoing));
+      expect(sent.has(other.phone)).toBe(false);
+      return sent;
+    }
+
+    it("keeps Octo's squash message line off Mona's same-second lookalike", async () => {
+      const { octoPhone, monaPhone } = await seed();
+      await deliverPush(lookalike(), T);
+      expect(await mergeSquashPr()).toBeNull();
+
+      const sent = await expectOnlyOwnLine(octoSquash(), OCTO, {
+        account: MONA,
+        phone: monaPhone,
+      });
+      expect(sent.get(octoPhone)?.commits).toMatchObject([
+        {
+          repo: "Octo-Shipper/Hello-World",
+          weight: 5,
+          squash: true,
+          message: "Greet the user by name (#12)",
+        },
+      ]);
+    });
+
+    it("keeps Mona's message line off Octo's same-second squash", async () => {
+      const { octoPhone, monaPhone } = await seed();
+      expect(await mergeSquashPr()).toBeNull();
+      await deliverPush(octoSquash(), T);
+
+      const sent = await expectOnlyOwnLine(lookalike(), MONA, {
+        account: OCTO,
+        phone: octoPhone,
+      });
+      expect(sent.get(monaPhone)?.commits).toMatchObject([
+        { repo: "mona-pair/lookalike", weight: 1, message: "Nothing to see" },
+      ]);
+    });
   });
 });
