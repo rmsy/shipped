@@ -97,11 +97,9 @@ struct MessageBannerCard: View {
     private func dismiss() {
         withShippedAnimation(Motion.rise, reduceMotion: reduceMotion) {
             // Quiet when it can't save: the card stays, to tap again.
-            _ = try? model.saveRetrying {
-                var markers = model.syncedMarkers
-                markers.dismissedMessages[message.dismissalKey] = model.source.now
-                return .syncedMarkers(markers)
-            }
+            var markers = model.syncedMarkers
+            markers.dismissedMessages[message.dismissalKey] = model.source.now
+            try? model.save(.syncedMarkers(markers))
         }
     }
 }

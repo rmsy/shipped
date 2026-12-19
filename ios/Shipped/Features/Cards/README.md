@@ -9,10 +9,10 @@ Paths are from `ios/`. Today shows one card at a time in its slot (see
 | GitHub outage (`OutageBannerCard`) | notice | Remote Config's `github_outage` is on |
 | A message for every user (`MessageBannerCard`) | notice | Remote Config's `message` holds one not dismissed |
 
-Their shared parts are in `CardParts.swift`: `CardLink`, the row of quiet
-choices along a card's foot (`CardActions`, `CardActionButton`), and
-`AppModel.saveRetrying`, which saves a card's choice and builds it again if
-another process wrote first.
+Their shared parts are in `CardParts.swift`: `CardLink` and the row of quiet
+choices along a card's foot (`CardActions`, `CardActionButton`). A card's
+choice saves straight to the store, which merges it with anything written
+elsewhere since (each setting and dismissal keeps its own change time).
 
 ## Commits that didn't count
 

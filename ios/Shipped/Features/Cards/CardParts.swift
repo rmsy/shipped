@@ -4,26 +4,6 @@
 import SwiftUI
 import SharedKit
 
-extension AppModel {
-    /// Saves the change `make` builds from the model as it is now. If
-    /// another process changed that part of the store since it was read
-    /// (`StoreSource.ChangedElsewhere`), reloads and builds it again, up to
-    /// three times, so a card's choice isn't lost to a sync or a push
-    /// arriving at the same moment. Any other failure, or a fourth
-    /// conflict, throws.
-    func saveRetrying(_ make: () -> StoreChange) throws {
-        for _ in 0..<3 {
-            do {
-                try save(make())
-                return
-            } catch is StoreSource.ChangedElsewhere {
-                reload()
-            }
-        }
-        try save(make())
-    }
-}
-
 /// A card's link, underlined, at least 44 points tall, as "Open GitHub
 /// email settings" on the Commits not counting board.
 struct CardLink<Label: View>: View {

@@ -104,11 +104,9 @@ struct UncountedCard: View {
     private func save(_ change: (inout UserSettings, Date) -> Void) {
         withShippedAnimation(Motion.rise, reduceMotion: reduceMotion) {
             // Quiet when it can't save: the card stays, to tap again.
-            _ = try? model.saveRetrying {
-                var settings = model.settings
-                change(&settings, model.source.now)
-                return .settings(settings)
-            }
+            var settings = model.settings
+            change(&settings, model.source.now)
+            try? model.save(.settings(settings))
         }
     }
 }
