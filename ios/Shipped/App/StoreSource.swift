@@ -123,29 +123,45 @@ final class StoreSource: AppDataSource {
     /// Something else changed the device setup a screen meant to save.
     struct ChangedElsewhere: Error {}
 
-    /// Catches up and reads Screen Time access side by side, then decides
-    /// the lock once, with both.
+    /// Catches up and reads Screen Time access side by side. The lock
+    /// decides after the catch-up, as it always has, and also as soon as
+    /// the Screen Time read saves a change, so neither waits on the other:
+    /// a slow network doesn't hold back a change of access, and the settle
+    /// reads don't hold back the catch-up. Each decision reads what is
+    /// saved then.
     func refresh() async {
         // Quiet when they fail: background refresh and the shield's button
         // try the catch-up again, the next return the Screen Time save.
-        async let caughtUp = CatchUp.run()
-        async let screenTimeRead: Void = saveScreenTimeAccess()
-        _ = try? await caughtUp
-        await screenTimeRead
+        async let caughtUp: Void = catchUpThenLock()
+        if await saveScreenTimeAccess() { decideLock() }
+        await caughtUp
+    }
+
+    private func catchUpThenLock() async {
+        _ = try? await CatchUp.run()
+        decideLock()
+    }
+
+    private func decideLock() {
         _ = try? LockEnforcer.run(.appOpen, store: store())
     }
 
     /// Saves iOS's Screen Time access in the device setup when it differs
-    /// from what was saved (`ScreenTimeAccessCheck`), for the lock to
-    /// decide with. Only that field changes, under the store's lock.
-    private func saveScreenTimeAccess() async {
+    /// from what was saved (`ScreenTimeAccessCheck`); true once it saved.
+    /// Only that field changes, under the store's lock.
+    private func saveScreenTimeAccess() async -> Bool {
         // Before setup finished nothing is saved, so nothing is read.
-        guard setupFinished, let store = try? self.store() else { return }
+        guard setupFinished, let store = try? self.store() else { return false }
         guard let allowed = await ScreenTimeAccessCheck.change(
             saved: try? store.read(.deviceSetup).screenTimeAllowed, setupFinished: true,
             systemAllows: screenTimeAllowed, sleep: sleep
-        ) else { return }
-        try? store.update(.deviceSetup) { $0.screenTimeAllowed = allowed }
+        ) else { return false }
+        do {
+            try store.update(.deviceSetup) { $0.screenTimeAllowed = allowed }
+            return true
+        } catch {
+            return false
+        }
     }
 
     /// Yields each time the store announces a change, from this process or

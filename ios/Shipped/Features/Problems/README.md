@@ -30,12 +30,12 @@ Time off, then no GitHub account, then every account to reconnect) and shows
 - **Screen Time** (`ScreenTimeAccessCheck`, read by `StoreSource.refresh()`): on
   open and on each return to the foreground, once setup finished, iOS's answer is
   saved in `DeviceSetup.screenTimeAllowed` when it differs. It is read beside the
-  catch-up, and the lock decides once both are done, so one return makes one
-  decision with the fresh value (#398). Access that seems gone is read again three
-  times over about seven seconds, and saved as off only if every read agrees,
-  since iOS can say "not determined" for a while after launch. iOS may keep saying
-  "approved" to a running app after access is turned off in Settings, until it is
-  relaunched; only a device can show it (#134).
+  catch-up, and the lock decides as soon as it saves a change, as well as after
+  the catch-up, so neither waits on the other (#398). Access that seems gone is
+  read again three times over about seven seconds, and saved as off only if every
+  read agrees, since iOS can say "not determined" for a while after launch. iOS
+  may keep saying "approved" to a running app after access is turned off in
+  Settings, until it is relaunched; only a device can show it (#134).
 
 ## Cards on Today
 

@@ -3,8 +3,8 @@ import SharedKit
 
 /// Keeps this device's saved Screen Time access in step with iOS (#123).
 /// `StoreSource.refresh()` reads it on open and each return to the
-/// foreground, beside the catch-up and before the lock decides (#398), so
-/// one return makes one decision with iOS's answer. Turned off, the "Screen
+/// foreground, beside the catch-up, and the lock decides as soon as a
+/// change is saved (#398). Turned off, the "Screen
 /// Time access is off" screen shows and the lock opens the apps
 /// (`LockDecision`); turned back on in Settings, both clear. Fixture data
 /// never refreshes, so it never reads the real iOS.
