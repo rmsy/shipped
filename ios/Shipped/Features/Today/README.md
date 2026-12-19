@@ -2,6 +2,10 @@
 
 Paths are from `ios/`.
 
+Once the goal is met, the fill covers the screen and `FillStage` sets the
+status bar for it (`.statusBar(on: .light)`, #412). Before that, and after
+the day rolls over, the status bar is the system's.
+
 ## Cards on Today
 
 Today has one slot under its header and shows one card at a time, the most
