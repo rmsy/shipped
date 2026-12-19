@@ -191,52 +191,40 @@ final class StoreSourceTests: XCTestCase {
 
     // MARK: Refresh
 
-    private func makeSource(screenTime: [Bool]) throws -> (StoreSource, SharedStore, () -> [Duration]) {
+    /// A source whose iOS answers `screenTimeAllowed` to every read, with
+    /// no real waits. `ScreenTimeAccessCheckTests` covers the settle rule.
+    private func makeSource(screenTimeAllowed: Bool) throws -> (StoreSource, SharedStore) {
         let store = try SharedStore.open(directory: directory)
-        var answers = screenTime
-        var waits: [Duration] = []
         let source = StoreSource(defaults: defaults, open: { store }, reportState: { _ in },
-                                 screenTimeAllowed: { answers.count > 1 ? answers.removeFirst() : answers[0] },
-                                 sleep: { waits.append($0) })
-        return (source, store, { waits })
+                                 screenTimeAllowed: { screenTimeAllowed }, sleep: { _ in })
+        return (source, store)
     }
 
-    func testRefreshSavesScreenTimeTurnedOffOnceEveryReadAgrees() async throws {
-        let (source, store, waits) = try makeSource(screenTime: [false])
+    func testRefreshSavesScreenTimeTurnedOff() async throws {
+        let (source, store) = try makeSource(screenTimeAllowed: false)
         try store.update(.deviceSetup) { $0.screenTimeAllowed = true }
         try source.save(.setupFinished)
 
         await source.refresh()
         XCTAssertFalse(try store.read(.deviceSetup).screenTimeAllowed)
-        XCTAssertEqual(waits(), ScreenTimeAccessCheck.settle)
     }
 
-    func testRefreshSavesScreenTimeTurnedBackOn() async throws {
-        let (source, store, waits) = try makeSource(screenTime: [true])
+    func testRefreshSavesScreenTimeTurnedBackOnAndNothingElse() async throws {
+        let (source, store) = try makeSource(screenTimeAllowed: true)
         try source.save(.setupFinished)
-        try store.update(.deviceSetup) { $0.screenTimeAllowed = false }
-        try store.update(.deviceSetup) { $0.pushToken = "ab" }
+        try store.update(.deviceSetup) {
+            $0.screenTimeAllowed = false
+            $0.pushToken = "ab"
+        }
 
         await source.refresh()
         let device = try store.read(.deviceSetup)
         XCTAssertTrue(device.screenTimeAllowed)
-        // Only that field changes.
         XCTAssertEqual(device.pushToken, "ab")
-        XCTAssertEqual(waits(), [])
-    }
-
-    func testRefreshKeepsScreenTimeThatComesBackWhileSettling() async throws {
-        let (source, store, _) = try makeSource(screenTime: [false, true])
-        try store.update(.deviceSetup) { $0.screenTimeAllowed = true }
-        try source.save(.setupFinished)
-
-        await source.refresh()
-        XCTAssertTrue(try store.read(.deviceSetup).screenTimeAllowed)
     }
 
     func testRefreshLeavesScreenTimeAloneBeforeSetupFinished() async throws {
-        let (source, store, _) = try makeSource(screenTime: [true])
-        try store.update(.deviceSetup) { $0.screenTimeAllowed = false }
+        let (source, store) = try makeSource(screenTimeAllowed: true)
 
         await source.refresh()
         XCTAssertFalse(try store.read(.deviceSetup).screenTimeAllowed)

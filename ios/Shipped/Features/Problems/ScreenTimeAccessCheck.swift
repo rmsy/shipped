@@ -22,7 +22,7 @@ enum ScreenTimeAccessCheck {
     /// access that goes is saved only once the settle reads agree, and not
     /// at all if the wait is cancelled.
     static func change(saved: Bool?, setupFinished: Bool, systemAllows: @MainActor () -> Bool,
-                       sleep: AppModel.Sleep) async -> Bool? {
+                       sleep: @MainActor (Duration) async throws -> Void) async -> Bool? {
         func read() -> Bool? {
             ScreenTimeAccess.change(saved: saved, systemAllows: systemAllows(), setupFinished: setupFinished)
         }
