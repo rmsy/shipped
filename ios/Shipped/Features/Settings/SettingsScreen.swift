@@ -18,11 +18,13 @@ struct SettingsScreen: View {
         GeometryReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    title
-                        .shippedFont(.screenTitle)
-                        .foregroundStyle(.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
+                    if EdgeDemo.option != .navbar {
+                        title
+                            .shippedFont(.screenTitle)
+                            .foregroundStyle(.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                    }
                     rows
                         .padding(.top, Spacing.card)
                     Spacer(minLength: Spacing.xl)
@@ -41,8 +43,10 @@ struct SettingsScreen: View {
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .edgeDemo()
         }
         .background(.canvas)
+        .edgeDemoTitle(title, large: true)
     }
 
     private var rows: some View {

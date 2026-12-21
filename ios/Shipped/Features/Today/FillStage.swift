@@ -42,6 +42,7 @@ struct FillStage<Header: View>: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollClipDisabled()
+            .edgeDemo()
         }
     }
 

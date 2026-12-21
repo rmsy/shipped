@@ -93,7 +93,8 @@ final class Router {
     private(set) var layers: [Layer] = []
 
     init(tab: AppTab = .today) {
-        self.tab = tab
+        self.tab = EdgeDemo.tab
+        paths[self.tab] = EdgeDemo.path
     }
 
     func show(_ route: Route) {

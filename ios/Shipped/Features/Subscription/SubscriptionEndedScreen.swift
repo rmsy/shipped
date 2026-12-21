@@ -93,6 +93,7 @@ private struct SubscriptionEndedContent: View {
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .edgeDemo()
         }
         .haptic(.selection, trigger: model.selected)
         .onChange(of: model.message) { _, message in

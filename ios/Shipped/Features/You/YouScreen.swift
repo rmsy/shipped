@@ -17,10 +17,12 @@ struct YouScreen: View {
         GeometryReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    title
-                        .shippedFont(.eyebrow)
-                        .foregroundStyle(.textSecondary)
-                        .accessibilityAddTraits(.isHeader)
+                    if EdgeDemo.option != .navbar {
+                        title
+                            .shippedFont(.eyebrow)
+                            .foregroundStyle(.textSecondary)
+                            .accessibilityAddTraits(.isHeader)
+                    }
                     if let numbers {
                         YouStats(numbers: numbers)
                             .padding(.top, Spacing.card)
@@ -32,10 +34,12 @@ struct YouScreen: View {
                 .padding(.vertical, Spacing.l)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
             }
+            .edgeDemo()
         }
         .background(.canvas)
         .navigationTitle(title)
-        .toolbar(.hidden, for: .navigationBar)
+        .edgeDemoTitle(title)
+        .toolbar(EdgeDemo.navBar, for: .navigationBar)
     }
 
     private func links(canShare: Bool) -> some View {

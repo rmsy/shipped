@@ -22,7 +22,8 @@ struct TodayScreen: View {
         content(state)
             .background(.canvas)
             .modifier(DebugControlsInset())
-            .toolbar(.hidden, for: .navigationBar)
+            .edgeDemoTitle(Text(verbatim: "Today"))
+            .toolbar(EdgeDemo.navBar, for: .navigationBar)
             .onAppear { isOnScreen = true }
             .onDisappear { isOnScreen = false }
             .onChange(of: state.isGoalMet) { wasMet, isMet in
