@@ -76,7 +76,7 @@ public enum LockDecision {
     /// The linked accounts the GitHub App is installed for. One installed
     /// nowhere has nothing to reconnect, so it counts as not connected: the
     /// app offers Connect GitHub (`Problem.current`) and nothing locks.
-    public static func installedAccounts(_ settings: UserSettings) -> [LinkedAccount] {
+    static func installedAccounts(_ settings: UserSettings) -> [LinkedAccount] {
         linkedAccounts(settings).filter { $0.state != .appNotInstalled }
     }
 }

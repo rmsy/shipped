@@ -92,12 +92,11 @@ public struct AccountRefresh: Sendable {
             switch error.code {
             case .githubTokenInvalid?:
                 return .tokenStopped
-            case .needsReconnect?:
-                reported = WireAccount(id: account.id, login: account.login, state: .needsReconnect)
-                outcome = .needsReconnect
-            case .appNotInstalled?:
-                reported = WireAccount(id: account.id, login: account.login, state: .appNotInstalled)
-                outcome = .appNotInstalled
+            case .needsReconnect?, .appNotInstalled?:
+                let notInstalled = error.code == .appNotInstalled
+                reported = WireAccount(id: account.id, login: account.login,
+                                       state: notInstalled ? .appNotInstalled : .needsReconnect)
+                outcome = notInstalled ? .appNotInstalled : .needsReconnect
             default:
                 return .failed
             }
@@ -105,7 +104,7 @@ public struct AccountRefresh: Sendable {
             return .failed
         }
         _ = try? store.update(.settings) { settings in
-            AccountChanges.apply([reported], refused: [], to: &settings, at: now)
+            AccountChanges.apply([reported], refused: [:], to: &settings, at: now)
         }
         return outcome
     }

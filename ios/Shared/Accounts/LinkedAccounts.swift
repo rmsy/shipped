@@ -9,6 +9,12 @@ public enum LinkedAccounts {
         LockDecision.linkedAccounts(settings)
     }
 
+    /// The linked accounts the GitHub App is installed for: the ones that
+    /// count as connected (`LockDecision.installedAccounts`).
+    public static func installed(_ settings: UserSettings) -> [LinkedAccount] {
+        LockDecision.installedAccounts(settings)
+    }
+
     /// `account`'s entry, when it is linked now.
     public static func entry(_ account: GitHubUserID, in settings: UserSettings) -> LinkedAccount? {
         linked(settings).first { $0.id == account }

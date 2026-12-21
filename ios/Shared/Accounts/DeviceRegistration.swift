@@ -126,7 +126,7 @@ public struct DeviceRegistration: Sendable {
         // device: the same keys are sent again so the Worker links it to
         // this device once more.
         let reconnected = state.refused.contains { account, code in
-            code != .badLinkKey && LinkedAccounts.entry(account, in: settings)?.state == .active
+            code.accountState != nil && LinkedAccounts.entry(account, in: settings)?.state == .active
         }
         guard Self.isDue(fingerprint, state: state, changed: reconnected, registeredAt: markers.lastRegisteredAt,
                          trigger: trigger, now: now) else {
@@ -170,12 +170,10 @@ public struct DeviceRegistration: Sendable {
         // reconnecting" and "App installed nowhere", which are true on every
         // device. A key refused as unknown is this device's own matter
         // (`needingReauthorization`).
-        let needsReconnect = refused.filter { $0.value == .needsReconnect }.map(\.key)
-        let notInstalled = refused.filter { $0.value == .appNotInstalled }.map(\.key)
+        let verdicts = refused.compactMapValues(\.accountState)
         _ = try? store.write { transaction in
             try transaction.update(.settings) { settings in
-                _ = AccountChanges.apply(reported, refused: needsReconnect, notInstalled: notInstalled,
-                                         to: &settings, at: now)
+                _ = AccountChanges.apply(reported, refused: verdicts, to: &settings, at: now)
             }
             try transaction.update(.deviceSetup) { $0.pushEnvironment = environment }
             try Self.markRegistered(transaction, now: now)
@@ -278,6 +276,19 @@ public struct DeviceRegistration: Sendable {
             if state.refused[id] == .badLinkKey { return true }
             guard let since = state.keyMissingSince[id] else { return false }
             return now.timeIntervalSince(since) >= keyWait
+        }
+    }
+}
+
+extension RefusedKeyCode {
+    /// The account state a refusal stands for, which is GitHub's verdict and
+    /// true on every device; `nil` for an unknown key, this device's own
+    /// matter.
+    var accountState: LinkedAccount.State? {
+        switch self {
+        case .badLinkKey: return nil
+        case .needsReconnect: return .needsReconnect
+        case .appNotInstalled: return .appNotInstalled
         }
     }
 }

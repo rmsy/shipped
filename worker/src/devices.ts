@@ -266,6 +266,20 @@ export async function moveDevice(
     .run();
 }
 
+/**
+ * The state devices hear for the `accounts` row named `table`, as SQL. The
+ * database keeps only `active` and `needsReconnect`; one marked
+ * `needsReconnect` with no installation left is answered as
+ * `appNotInstalled`, since reconnecting can't help it until the App is
+ * installed again.
+ */
+export function wireStateSql(table: string): string {
+  return `CASE WHEN ${table}.state = 'needsReconnect' AND NOT EXISTS (
+            SELECT 1 FROM account_installations i
+             WHERE i.account_id = ${table}.id)
+          THEN 'appNotInstalled' ELSE ${table}.state END`;
+}
+
 /** An account that has a row: every state but `removed`. */
 export type StoredAccount = Account & {
   readonly state: Exclude<AccountState, "removed">;
@@ -275,11 +289,7 @@ export type StoredAccount = Account & {
  * The account each link key belongs to, given the keys' hashes, in their
  * order: null for a key the Worker doesn't know (or whose account was
  * removed). One query.
- *
- * The database keeps only `active` and `needsReconnect`; an account marked
- * `needsReconnect` that has no installation left is answered as
- * `appNotInstalled`, since reconnecting can't help it until the App is
- * installed again.
+ * Each in the state devices hear (`wireStateSql`).
  */
 export async function accountsForKeys(
   db: D1Database,
@@ -287,11 +297,7 @@ export async function accountsForKeys(
 ): Promise<(StoredAccount | null)[]> {
   const { results } = await db
     .prepare(
-      `SELECT k.key_hash, a.id, a.login,
-              CASE WHEN a.state = 'needsReconnect' AND NOT EXISTS (
-                     SELECT 1 FROM account_installations i
-                      WHERE i.account_id = a.id)
-                   THEN 'appNotInstalled' ELSE a.state END AS state
+      `SELECT k.key_hash, a.id, a.login, ${wireStateSql("a")} AS state
          FROM link_keys k JOIN accounts a ON a.id = k.account_id
         WHERE k.key_hash IN (${placeholders(hashes.length)})`,
     )
