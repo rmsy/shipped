@@ -89,6 +89,19 @@ Claude Code loads a folder's note by itself when a session reads or edits a file
 Before you change a folder, read its `CLAUDE.md` and `README.md`.
 `git ls-files '*/CLAUDE.md'` lists every note.
 
+These rules bind code outside the folder whose note explains them:
+
+- Day arithmetic, and turning a day into a `Date` and back, go through `DayMath.swift` and `DayBoundary.swift`, never a `Calendar` (`ios/Shared/Counting/`).
+
+- Read the shared store freely; change it only with `write` or `update`.
+  Day records are add-only (`ios/Shared/Store/`).
+
+- Every entry point that can change the lock calls `LockEnforcer.run` (`ios/Shared/Lock/`).
+
+- Extensions read the store: they never touch CloudKit (`ios/Shared/Sync/`) or RevenueCat (`ios/Shipped/Features/Paywall/`).
+
+- `ios/Shipped/Services/Notifications.swift` is the one place that reads or asks for notification permission (`ios/Shipped/Features/Notifications/`).
+
 The notes below are the ones no single folder owns.
 A ticket describes its change in its own folder, never here (see "Stay inside Owns").
 
