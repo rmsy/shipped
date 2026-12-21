@@ -257,11 +257,19 @@ describe("GET /log", () => {
 
   it("leaves out a refused key's account and keeps the rest", async () => {
     const alice = await seedAccount(ALICE);
-    const carol = await seedAccount(CAROL, "needsReconnect");
+    const carol = await seedAccount(CAROL, "needsReconnect", [41]);
     const body = await logOf(`${newLinkKey()},${alice},${carol},${alice}`);
     expect(body.accounts).toEqual([
       { id: ALICE, login: "user5550001", state: "active" },
       { id: CAROL, login: "user5550003", state: "needsReconnect" },
+    ]);
+  });
+
+  it("answers an account with no installation left as appNotInstalled", async () => {
+    const carol = await seedAccount(CAROL, "needsReconnect");
+    const body = await logOf(carol);
+    expect(body.accounts).toEqual([
+      { id: CAROL, login: "user5550003", state: "appNotInstalled" },
     ]);
   });
 

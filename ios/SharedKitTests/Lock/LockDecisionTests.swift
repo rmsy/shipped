@@ -125,6 +125,28 @@ final class LockDecisionTests: XCTestCase {
         XCTAssertTrue(outcome.isLocked)
     }
 
+    func testTheAppInstalledForNoAccountIsNotSetUp() throws {
+        let nowhere = try Counting.account(Counting.isaac, state: .appNotInstalled)
+        let alsoNowhere = try Counting.account(Counting.work, state: .appNotInstalled)
+        let outcome = try decide(settings: Lock.settings(accounts: [nowhere, alsoNowhere]))
+        XCTAssertEqual(outcome, try self.outcome(.notSetUp))
+        XCTAssertFalse(outcome.isLocked)
+    }
+
+    func testAnAccountInstalledNowhereBesideOneNeedingReconnectIsLockedToReconnect() throws {
+        let nowhere = try Counting.account(Counting.isaac, state: .appNotInstalled)
+        let broken = try Counting.account(Counting.work, state: .needsReconnect)
+        XCTAssertEqual(try decide(settings: Lock.settings(accounts: [nowhere, broken])),
+                       try outcome(.reconnect, until: dayEnd))
+    }
+
+    func testAnAccountInstalledNowhereBesideAWorkingOneIsAnOrdinaryLock() throws {
+        let nowhere = try Counting.account(Counting.isaac, state: .appNotInstalled)
+        let working = try Counting.account(Counting.work)
+        XCTAssertEqual(try decide(settings: Lock.settings(accounts: [nowhere, working])),
+                       try outcome(.goalNotMet, until: dayEnd))
+    }
+
     func testOneWorkingAccountIsAnOrdinaryLock() throws {
         let broken = try Counting.account(Counting.isaac, state: .needsReconnect)
         let working = try Counting.account(Counting.work)

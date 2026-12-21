@@ -75,13 +75,18 @@ account counts as an author.
 
 The silent push carries `{"aps": {...}, "shipped": <payload>}`. The payload:
 
-| Field       | Meaning                                                                        |
-| ----------- | ------------------------------------------------------------------------------ |
-| `v`         | 1. A device that doesn't know the version decodes nothing and catches up       |
-| `commits`   | Commits for this device's accounts, at most 20                                 |
-| `more`      | Something was left out to fit: catch up from the log                           |
-| `uncounted` | "Commits didn't count": the pushing account, a count, and at most three emails |
-| `accounts`  | Accounts whose state changed: `active`, `needsReconnect` or `removed`          |
+| Field       | Meaning                                                                                  |
+| ----------- | ---------------------------------------------------------------------------------------- |
+| `v`         | 1. A device that doesn't know the version decodes nothing and catches up                 |
+| `commits`   | Commits for this device's accounts, at most 20                                           |
+| `more`      | Something was left out to fit: catch up from the log                                     |
+| `uncounted` | "Commits didn't count": the pushing account, a count, and at most three emails           |
+| `accounts`  | Accounts whose state changed: `active`, `needsReconnect`, `appNotInstalled` or `removed` |
+
+An account's state is `active`, `needsReconnect` (GitHub no longer lets
+Shipped read it, so the user reconnects it), `appNotInstalled` (it reaches no
+installation of the GitHub App, so the user connects GitHub again and nothing
+locks meanwhile) or, from the Worker only, `removed`.
 
 Apple allows 4,096 bytes for the whole notification. The `shipped` value may
 take at most 3,584 of them as compact JSON, and `aps` at most 480, so even a
@@ -95,15 +100,15 @@ since the log never carries one. The emails are passed through and never stored.
 Every call from the app carries App Check. Calls for an account carry its link
 key in the `Shipped-Link-Keys` header.
 
-| Call                         | Body                                                                                           | Answer                                                                                                              |
-| ---------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `POST /accounts/connect`     | `githubToken` from Shipped's own sign-in, and optionally the link keys the device holds        | `account`, and a new `linkKey` unless one of the keys sent is already the account's. No key is ever revoked         |
-| `POST /accounts/:id/refresh` | `githubToken`, with the link key                                                               | `account`, with its current username                                                                                |
-| `DELETE /accounts/:id`       | None, with the link key                                                                        | 204. Every key, link and log row of the account is gone                                                             |
-| `POST /device/register`      | `deviceId`, `pushToken` (hex), `environment` (`production` or `sandbox`), `linkKeys` (1 to 10) | `results`: one per key, in order: `linked` with its account, or `refused` with `badLinkKey` or `needsReconnect`     |
-| `DELETE /device/:pushToken`  | None                                                                                           | 204                                                                                                                 |
-| `PUT /device/state`          | `deviceId`, `pushMode`, and optionally `goalMetUntil` and `commitsLeft`, with the link keys    | 204. Stored exactly as sent: a field left out clears it                                                             |
-| `GET /log?since=<asOf>`      | None, with the link keys                                                                       | `v`, `asOf`, the `commits` written or changed since `since` (no messages), and the `accounts` whose keys were valid |
+| Call                         | Body                                                                                           | Answer                                                                                                                             |
+| ---------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /accounts/connect`     | `githubToken` from Shipped's own sign-in, and optionally the link keys the device holds        | `account`, and a new `linkKey` unless one of the keys sent is already the account's. No key is ever revoked                        |
+| `POST /accounts/:id/refresh` | `githubToken`, with the link key                                                               | `account`, with its current username                                                                                               |
+| `DELETE /accounts/:id`       | None, with the link key                                                                        | 204. Every key, link and log row of the account is gone                                                                            |
+| `POST /device/register`      | `deviceId`, `pushToken` (hex), `environment` (`production` or `sandbox`), `linkKeys` (1 to 10) | `results`: one per key, in order: `linked` with its account, or `refused` with `badLinkKey`, `needsReconnect` or `appNotInstalled` |
+| `DELETE /device/:pushToken`  | None                                                                                           | 204                                                                                                                                |
+| `PUT /device/state`          | `deviceId`, `pushMode`, and optionally `goalMetUntil` and `commitsLeft`, with the link keys    | 204. Stored exactly as sent: a field left out clears it                                                                            |
+| `GET /log?since=<asOf>`      | None, with the link keys                                                                       | `v`, `asOf`, the `commits` written or changed since `since` (no messages), and the `accounts` whose keys were valid                |
 
 Connect's keys are optional, and only ever compared with the keys of the account
 the GitHub token belongs to. When one of them is that account's, the answer has

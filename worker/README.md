@@ -29,7 +29,7 @@ use the contract's body. The webhook answers GitHub in its own small shape.
 | POST   | `/accounts/connect`     | Body `githubToken`, from Shipped's own sign-in, and optionally the device's link keys in `Shipped-Link-Keys`. The Worker asks GitHub whether Shipped's App issued it and who it belongs to, then which installations of the App it reaches and its verified emails, stores those and returns the account and a new link key, unless one of the keys sent is already the account's. 422 if it reaches no installation |
 | POST   | `/accounts/:id/refresh` | Body `githubToken`, link key in `Shipped-Link-Keys`. Updates the username, installations and email hashes. The token must be the same account's                                                                                                                                                                                                                                                                      |
 | DELETE | `/accounts/:id`         | Link key in `Shipped-Link-Keys`. 204. Deletes every key, device link, installation, email hash and log row of the account at once                                                                                                                                                                                                                                                                                    |
-| POST   | `/device/register`      | Body `deviceId`, `pushToken`, `environment`, `linkKeys`. One result per key, in order: `linked` with its account, or `refused` (`badLinkKey`, `needsReconnect`). The device's links become exactly the linked accounts. 10 a minute per device                                                                                                                                                                       |
+| POST   | `/device/register`      | Body `deviceId`, `pushToken`, `environment`, `linkKeys`. One result per key, in order: `linked` with its account, or `refused` (`badLinkKey`, `needsReconnect`, `appNotInstalled`). The device's links become exactly the linked accounts. 10 a minute per device                                                                                                                                                    |
 | DELETE | `/device/:pushToken`    | 204, whether or not the token was registered. Removes the device and its links                                                                                                                                                                                                                                                                                                                                       |
 | PUT    | `/device/state`         | Body `deviceId`, `pushMode`, optional `goalMetUntil` and `commitsLeft`, with a link key of one of the device's accounts. 204. Stored exactly as sent; nothing reads it until #93                                                                                                                                                                                                                                     |
 | GET    | `/log`                  | Link keys in `Shipped-Link-Keys`, optional `?since=<asOf>`. The accounts' counted commits of the last 7 days (see "The 7-day log"). 30 a minute per set of keys                                                                                                                                                                                                                                                      |
@@ -75,6 +75,12 @@ GitHub vouches for. The token is used for that one request and not stored.
   one. A token that reaches none is refused with `appNotInstalled`; if its
   account was already linked, it loses every installation and is marked
   `needsReconnect`, so repos it can no longer reach stop counting for it.
+- **An account with no installation reads as `appNotInstalled`.** The
+  database keeps only `active` and `needsReconnect`; one marked
+  `needsReconnect` with no installation left is sent to devices as
+  `appNotInstalled` (registration, the log and lost-access pushes), so the
+  app offers Connect GitHub and doesn't lock, rather than asking to reconnect
+  an account that has nothing to reconnect to.
 - **The account routes check the key before asking GitHub**, so they can't be
   used to test tokens, and an unknown account answers the same `badLinkKey` as a
   wrong key, so they don't reveal which accounts are connected.
@@ -94,7 +100,8 @@ Keychain brought it.
 - **Registering again replaces the device's links** with the accounts of this
   set of keys, and its push token and environment, keeping its state. A key
   that is unknown (or whose account was removed) is refused with `badLinkKey`,
-  and one whose account needs reconnecting with `needsReconnect`; the others
+  one whose account needs reconnecting with `needsReconnect`, and one whose
+  account has no installation left with `appNotInstalled`; the others
   still link. If another device ID held the same push token (the app was
   reinstalled), that device is removed.
 - **No good key, no change.** A registration in which every key is refused
@@ -250,12 +257,14 @@ account that loses an installation hears nothing more from it.
 | `installation_repositories` `removed` | Nothing. GitHub stops sending pushes from those repos, so they count for nobody |
 
 - **An account left with no installation** is marked `needsReconnect`, as
-  connect and refresh do when the token reaches none.
+  connect and refresh do when the token reaches none, and its devices hear it
+  as `appNotInstalled`. An account already revoked is told again when it
+  loses its last installation, since what its devices show changes.
 - **Its devices are told.** Each account whose state changed goes, in the
   contract's push payload (`accounts`, with no commits), to every device
   linked to it, each device getting only the accounts it hears. A device that
   missed the push learns the state when it next registers: its key for that
-  account is refused with `needsReconnect`.
+  account is refused with `needsReconnect` or `appNotInstalled`.
 - **Reconnecting clears the mark.** Connect and refresh set the account
   `active` again and replace its installations with the ones GitHub lists for
   the token, so an installation dropped here comes back if the account can

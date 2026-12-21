@@ -75,10 +75,17 @@ export const pushEnvironment = z.enum(["production", "sandbox"]);
 export const pushMode = z.enum(["everyCommit", "bigMoments", "never"]);
 
 /**
- * A linked account's state on the Worker. "removed" tells the user's other
- * devices that the account was removed, before iCloud does.
+ * A linked account's state on the Worker. "appNotInstalled": the account
+ * reaches no installation of the GitHub App, so there is nothing to
+ * reconnect to. "removed" tells the user's other devices that the account
+ * was removed, before iCloud does.
  */
-export const accountState = z.enum(["active", "needsReconnect", "removed"]);
+export const accountState = z.enum([
+  "active",
+  "needsReconnect",
+  "appNotInstalled",
+  "removed",
+]);
 
 export const account = z.object({
   id: githubUserId,
@@ -336,7 +343,11 @@ export const registerRequestSchema = z.object({
 });
 
 /** Why the Worker refused one link key at registration. */
-export const refusedKeyCode = z.enum(["badLinkKey", "needsReconnect"]);
+export const refusedKeyCode = z.enum([
+  "badLinkKey",
+  "needsReconnect",
+  "appNotInstalled",
+]);
 
 /** One result per link key, in the order the keys were sent. */
 export const registerResultSchema = z.discriminatedUnion("status", [

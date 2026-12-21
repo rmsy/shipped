@@ -161,11 +161,22 @@ describe("POST /device/register", () => {
   });
 
   it("refuses the key of an account that needs reconnecting", async () => {
-    const key = await seedAccount(5550001, "needsReconnect");
+    const key = await seedAccount(5550001, "needsReconnect", [41]);
     const res = await register([key]);
     const body = registerResponseSchema.parse(await res.json());
     expect(body.results).toEqual([
       { status: "refused", code: "needsReconnect" },
+    ]);
+    expect(await linksOf(DEVICE)).toEqual([]);
+    expect(await storedDevices()).toEqual([]);
+  });
+
+  it("refuses the key of an account the App is installed nowhere for", async () => {
+    const key = await seedAccount(5550001, "needsReconnect");
+    const res = await register([key]);
+    const body = registerResponseSchema.parse(await res.json());
+    expect(body.results).toEqual([
+      { status: "refused", code: "appNotInstalled" },
     ]);
     expect(await linksOf(DEVICE)).toEqual([]);
     expect(await storedDevices()).toEqual([]);

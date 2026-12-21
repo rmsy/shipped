@@ -1,0 +1,12 @@
+{
+  "results": [
+    {
+      "status": "refused",
+      "code": "appNotInstalled"
+    },
+    {
+      "status": "refused",
+      "code": "needsReconnect"
+    }
+  ]
+}

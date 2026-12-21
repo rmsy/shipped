@@ -25,6 +25,7 @@ import {
   pushToken as pushTokenSchema,
   registerRequestSchema,
   type Account,
+  type AccountState,
   type ErrorBody,
   type PushEnvironment,
   type PushMode,
@@ -70,8 +71,8 @@ devices.post("/register", async (c) => {
   );
   const results: RegisterResult[] = keyAccounts.map((account) => {
     if (account === null) return { status: "refused", code: "badLinkKey" };
-    if (account.state === "needsReconnect") {
-      return { status: "refused", code: "needsReconnect" };
+    if (account.state !== "active") {
+      return { status: "refused", code: account.state };
     }
     return { status: "linked", account };
   });
@@ -265,18 +266,32 @@ export async function moveDevice(
     .run();
 }
 
+/** An account that has a row: every state but `removed`. */
+export type StoredAccount = Account & {
+  readonly state: Exclude<AccountState, "removed">;
+};
+
 /**
  * The account each link key belongs to, given the keys' hashes, in their
  * order: null for a key the Worker doesn't know (or whose account was
  * removed). One query.
+ *
+ * The database keeps only `active` and `needsReconnect`; an account marked
+ * `needsReconnect` that has no installation left is answered as
+ * `appNotInstalled`, since reconnecting can't help it until the App is
+ * installed again.
  */
 export async function accountsForKeys(
   db: D1Database,
   hashes: readonly string[],
-): Promise<(Account | null)[]> {
+): Promise<(StoredAccount | null)[]> {
   const { results } = await db
     .prepare(
-      `SELECT k.key_hash, a.id, a.login, a.state
+      `SELECT k.key_hash, a.id, a.login,
+              CASE WHEN a.state = 'needsReconnect' AND NOT EXISTS (
+                     SELECT 1 FROM account_installations i
+                      WHERE i.account_id = a.id)
+                   THEN 'appNotInstalled' ELSE a.state END AS state
          FROM link_keys k JOIN accounts a ON a.id = k.account_id
         WHERE k.key_hash IN (${placeholders(hashes.length)})`,
     )
@@ -285,7 +300,7 @@ export async function accountsForKeys(
       key_hash: string;
       id: number;
       login: string;
-      state: "active" | "needsReconnect";
+      state: StoredAccount["state"];
     }>();
   const byHash = new Map(
     results.map((r) => [

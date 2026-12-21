@@ -16,14 +16,17 @@ Time off, then no GitHub account, then every account to reconnect) and shows
 | Problem | What locks | The button |
 | --- | --- | --- |
 | Reconnect GitHub: no linked account works | Apps stay locked | Reconnect GitHub: `GitHubConnect.reauthorize` for the first account that needs it |
-| GitHub isn't connected: no linked account | Nothing | Connect GitHub: `GitHubConnect.connect`, which installs the App |
+| GitHub isn't connected: no linked account, or the App installed for none | Nothing | Connect GitHub: `GitHubConnect.connect`, which installs the App |
 | Screen Time access is off | Nothing; days are judged as usual | Turn it back on: Apple's prompt; declined, Open Settings too |
 
-- **The App installed nowhere** reaches the device as "needs reconnecting" (the
-  Worker marks the account so, #92), so it starts as Reconnect GitHub. When
-  reconnecting answers that the App isn't installed, the page turns into GitHub
-  isn't connected, and Connect GitHub installs it. Until then the apps stay
-  locked, since the lock can't tell the two apart.
+- **The App installed nowhere** reaches the device as the account state
+  `appNotInstalled` (#397), so it shows GitHub isn't connected and nothing locks
+  (`LockDecision.installedAccounts`). An account the device still has as needing
+  reconnecting can find this out only by reconnecting: when that answers that the
+  App isn't installed, the page turns into GitHub isn't connected, and Connect
+  GitHub installs it. The apps open once the device next hears the account's
+  state, from its next registration or refresh. Accounts installed nowhere beside
+  ones that need reconnecting show Reconnect GitHub, and the apps stay locked.
 - **A failed connect** says why under the message (no connection, sign-in
   refused, another account, too many tries, no repos, anything else), and VoiceOver
   reads it out. The same button tries again. Closing GitHub's page says nothing.

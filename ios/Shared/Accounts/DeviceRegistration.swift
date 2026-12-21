@@ -121,11 +121,12 @@ public struct DeviceRegistration: Sendable {
         let presented = Ingest.presented(settings, keys: held)
         let fingerprint = Self.fingerprint(pushToken: pushToken, environment: environment,
                                            keys: presented.map(\.key))
-        // An account the Worker refused as needing reconnecting works again,
-        // reconnected here or on another device: the same keys are sent
-        // again so the Worker links it to this device once more.
+        // An account the Worker refused as needing reconnecting, or with the
+        // App installed nowhere, works again, reconnected here or on another
+        // device: the same keys are sent again so the Worker links it to
+        // this device once more.
         let reconnected = state.refused.contains { account, code in
-            code == .needsReconnect && LinkedAccounts.entry(account, in: settings)?.state == .active
+            code != .badLinkKey && LinkedAccounts.entry(account, in: settings)?.state == .active
         }
         guard Self.isDue(fingerprint, state: state, changed: reconnected, registeredAt: markers.lastRegisteredAt,
                          trigger: trigger, now: now) else {
@@ -166,12 +167,15 @@ public struct DeviceRegistration: Sendable {
             }
         }
         // Usernames and states the Worker reported, and GitHub's "needs
-        // reconnecting", which is true on every device. A key refused as
-        // unknown is this device's own matter (`needingReauthorization`).
+        // reconnecting" and "App installed nowhere", which are true on every
+        // device. A key refused as unknown is this device's own matter
+        // (`needingReauthorization`).
         let needsReconnect = refused.filter { $0.value == .needsReconnect }.map(\.key)
+        let notInstalled = refused.filter { $0.value == .appNotInstalled }.map(\.key)
         _ = try? store.write { transaction in
             try transaction.update(.settings) { settings in
-                _ = AccountChanges.apply(reported, refused: needsReconnect, to: &settings, at: now)
+                _ = AccountChanges.apply(reported, refused: needsReconnect, notInstalled: notInstalled,
+                                         to: &settings, at: now)
             }
             try transaction.update(.deviceSetup) { $0.pushEnvironment = environment }
             try Self.markRegistered(transaction, now: now)

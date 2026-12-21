@@ -101,6 +101,12 @@ final class PushApplierTests: IngestTestCase {
         XCTAssertEqual(markers.uncountedReceivedAt, try Counting.time("2026-12-16T15:00:05Z"))
     }
 
+    func testRecordsAnAccountTheAppIsInstalledNowhereFor() throws {
+        let state = WireAccount(id: Counting.isaac, login: "rmsy", state: .appNotInstalled)
+        try push(PushPayload(commits: [], accounts: [state]), at: "2026-12-16T15:00:05Z")
+        XCTAssertEqual(try XCTUnwrap(account()).state, .appNotInstalled)
+    }
+
     func testRecordsAnAccountThatNeedsReconnecting() throws {
         let state = WireAccount(id: Counting.isaac, login: "rmsy", state: .needsReconnect)
         try push(PushPayload(commits: [], accounts: [state]), at: "2026-12-16T15:00:05Z")

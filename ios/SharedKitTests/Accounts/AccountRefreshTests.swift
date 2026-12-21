@@ -100,6 +100,15 @@ final class AccountRefreshTests: IngestTestCase {
         XCTAssertEqual(try account()?.state, .needsReconnect)
     }
 
+    func testATokenReachingNoInstallationMarksTheAppInstalledNowhere() async throws {
+        answer = .failure(WorkerError.worker(ErrorBody(code: .appNotInstalled), status: 422))
+
+        let outcomes = try await run(at: "2026-12-16T12:00:00Z")
+
+        XCTAssertEqual(outcomes, [Counting.isaac: .appNotInstalled])
+        XCTAssertEqual(try account()?.state, .appNotInstalled)
+    }
+
     func testNoAnswerWhileRenewingTheTokenIsTriedAgainNextTime() async throws {
         for error: Error in [URLError(.notConnectedToInternet),
                              TokenManagerError.tokenRequestFailed(status: 503, summary: nil),

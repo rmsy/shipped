@@ -42,7 +42,8 @@ enum FirstScreen: String, Equatable, Sendable {
 enum Problem: String, CaseIterable, Hashable, Sendable {
     /// Screen Time access was turned off after setup.
     case screenTimeOff
-    /// No linked account (or all were removed).
+    /// No linked account (or all were removed), or the GitHub App is
+    /// installed for none of them.
     case gitHubNotConnected
     /// Every linked account needs reconnecting.
     case reconnectGitHub
@@ -53,7 +54,7 @@ enum Problem: String, CaseIterable, Hashable, Sendable {
     static func current(_ snapshot: AppSnapshot) -> Problem? {
         guard snapshot.setupFinished else { return nil }
         if snapshot.device?.screenTimeAllowed != true { return .screenTimeOff }
-        let accounts = snapshot.activeAccounts
+        let accounts = LockDecision.installedAccounts(snapshot.settings)
         if accounts.isEmpty { return .gitHubNotConnected }
         if accounts.allSatisfy({ $0.state == .needsReconnect }) { return .reconnectGitHub }
         return nil
