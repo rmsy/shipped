@@ -493,6 +493,13 @@ A second workflow, Conflicts (`.github/workflows/conflicts.yml`), checks every o
 pull request each time main moves and flags the conflicted ones (see step 13 of the
 ticket steps). It skips Dependabot's, which rebase themselves.
 
+A third, Collisions (`.github/workflows/collisions.yml`), runs after it and compares the open pull requests with each other (`scripts/report-collisions.sh`).
+It rewrites the issue labelled `collisions`: the pairs that would conflict today, and each file by how many pairs have collided in it in 14 days.
+A file where three pairs have collided gets an issue labelled `hot file`, to split it or to chain the tickets that change it, unless one pull request is in every pair.
+Closing that issue as not planned says the file is shared on purpose, and it isn't filed again.
+The workflow comments on no pull request and blocks nothing.
+Before you give Isaac pull requests to merge together, read that issue: merging one of a pair makes the other need a rebase.
+
 ## Remote and mutating actions
 
 Never run anything that changes state outside your worktree, except what is listed

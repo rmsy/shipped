@@ -1,0 +1,39 @@
+name: Collisions
+
+# Compares the open pull requests with each other and rewrites the issue that
+# lists the files they collide in (scripts/report-collisions.sh), so a file
+# that every ticket adds to is seen before it costs a rebase.
+# Runs after each Conflicts run, which is each time main or a pull request
+# moves. Started that way it always uses main's workflow and main's script,
+# and puts no check on any pull request.
+on:
+  workflow_run:
+    workflows: [Conflicts]
+    types: [completed]
+  workflow_dispatch:
+
+# One at a time: every run rewrites the same issue. A run that is waiting
+# gives way to a newer one, which sees all that it would have.
+concurrency:
+  group: collisions
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+jobs:
+  report:
+    name: Report collisions
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # All of main's history, with its files: the script merges commits,
+      # and fetches each pull request's head itself.
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/report-collisions.sh

@@ -41,6 +41,9 @@ jobs:
           # whose first parent is the base.
           fetch-depth: 2
       - run: scripts/ci-changes.test.sh
+      # The Collisions workflow runs main's copy of this script, so a change
+      # to it is tested here, before it merges.
+      - run: scripts/report-collisions.test.sh
       # Reads files only, so it runs here, for every change.
       - run: scripts/check-personal-paths.sh
       - id: areas
