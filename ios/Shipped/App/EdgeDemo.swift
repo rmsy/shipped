@@ -2,7 +2,7 @@
 // THROWAWAY prototype for #431: draws each option for keeping scrolled rows
 // clear of the status bar, picked by launch arguments. Never merged.
 //
-//   -edge none|material|system|navbar   the option (default none = main)
+//   -edge none|material|system|navbar|fade   the option (default none = main)
 //   -edgeStyle soft|hard                system only
 //   -edgeBar <pt>                       system only: the empty bar's height (default 0)
 //   -edgeContent small|clear|space|solid|...  system only: what the bar holds. It
@@ -16,7 +16,7 @@ import SwiftUI
 import SharedKit
 
 enum EdgeDemo {
-    enum Option: String { case none, material, system, navbar }
+    enum Option: String { case none, material, system, navbar, fade }
 
     static func value(_ flag: String) -> String? {
         let arguments = ProcessInfo.processInfo.arguments
@@ -63,6 +63,32 @@ extension View {
         }
     }
 
+    /// The `fade` option. Put on text inside a ScrollView, not on the
+    /// ScrollView: it fades out as it passes behind the status bar, so
+    /// whatever background is there stays as it is, on every iOS version.
+    /// `inset` is the screen's top safe area.
+    @ViewBuilder func edgeDemoFade(under inset: CGFloat) -> some View {
+        if EdgeDemo.option == .fade {
+            mask {
+                GeometryReader { proxy in
+                    let top = proxy.frame(in: .global).minY
+                    VStack(spacing: 0) {
+                        Color.clear.frame(height: inset * 0.75)
+                        LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                            .frame(height: inset * 0.25)
+                        Color.black
+                    }
+                    // From the screen's top to this view's bottom.
+                    .frame(height: max(inset, top + proxy.size.height + 40))
+                    .offset(y: -top)
+                }
+                .padding(.horizontal, -Spacing.screen)
+            }
+        } else {
+            self
+        }
+    }
+
     /// Put on the ScrollView itself.
     func edgeDemo() -> some View { modifier(EdgeDemoModifier()) }
 }
@@ -82,7 +108,7 @@ private struct EdgeDemoModifier: ViewModifier {
 
     @ViewBuilder private func edge(_ scroll: some View) -> some View {
         switch EdgeDemo.option {
-        case .none, .navbar:
+        case .none, .navbar, .fade:
             scroll
         case .material:
             scroll

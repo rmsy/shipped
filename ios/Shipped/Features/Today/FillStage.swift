@@ -31,12 +31,15 @@ struct FillStage<Header: View>: View {
                         .fill(.brand)
                         .accessibilityHidden(true)
                     header
+                        .edgeDemoFade(under: proxy.safeAreaInsets.top)
                     count
                         .padding(.horizontal, Spacing.screen)
                         .padding(.bottom, Spacing.m)
+                        .edgeDemoFade(under: proxy.safeAreaInsets.top)
                     TodayLinesView(count: state.count, goal: state.goal, isGoalMet: state.isGoalMet)
                         .padding(.horizontal, Spacing.screen)
                         .padding(.vertical, Spacing.m)
+                        .edgeDemoFade(under: proxy.safeAreaInsets.top)
                 }
                 .shippedAnimation(Motion.fill, value: [level, cover])
             }

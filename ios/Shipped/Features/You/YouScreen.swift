@@ -33,6 +33,7 @@ struct YouScreen: View {
                 .padding(.horizontal, Spacing.screen)
                 .padding(.vertical, Spacing.l)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
+                .edgeDemoFade(under: proxy.safeAreaInsets.top)
             }
             .edgeDemo()
         }

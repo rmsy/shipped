@@ -91,6 +91,7 @@ private struct SubscriptionEndedContent: View {
                 .padding(.horizontal, Spacing.screen)
                 .padding(.vertical, Spacing.m)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
+                .edgeDemoFade(under: proxy.safeAreaInsets.top)
             }
             .scrollBounceBehavior(.basedOnSize)
             .edgeDemo()
