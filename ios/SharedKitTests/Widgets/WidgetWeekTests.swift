@@ -20,10 +20,10 @@ final class WidgetWeekTests: XCTestCase {
         return DayRecord(day: try day(raw), commits: try (0..<count).map { try Counting.direct($0 + 1, at: time) })
     }
 
-    private func week(_ days: [DayRecord], at time: Date? = nil,
+    private func week(_ days: [DayRecord], markers: SyncedMarkers = SyncedMarkers(), at time: Date? = nil,
                       firstWeekday: Weekday = .monday) throws -> WidgetWeek {
         let input = WidgetInput(settings: try Counting.settings(goal: 5), days: days,
-                                lastLock: LockOutcome(reason: .goalNotMet))
+                                lastLock: LockOutcome(reason: .goalNotMet), syncedMarkers: markers)
         let today = try WidgetModel.make(input, at: time ?? thursday(), timeZone: Counting.chicago())
         return try WidgetWeek.make(input, today: today, timeZone: Counting.chicago(), firstWeekday: firstWeekday)
     }
@@ -118,6 +118,18 @@ final class WidgetWeekTests: XCTestCase {
         let week = try week([try open("2026-12-20", 2)], at: monday, firstWeekday: .sunday)
         XCTAssertEqual(week.days[0].kind, .dayOff(counted: 2))
         XCTAssertTrue(week.days[1].isToday)
+    }
+
+    func testStartingFreshLeavesEarlierDaysOut() throws {
+        let days = [try closed("2026-12-14", 5), try open("2026-12-15", 5), try closed("2026-12-16", 5),
+                    try open("2026-12-17", 3)]
+        let markers = SyncedMarkers(startFresh: Counting.stamped(try day("2026-12-16")))
+        let week = try week(days, markers: markers)
+        XCTAssertEqual(Array(week.days.map(\.kind).prefix(4)), [
+            .unrecorded, .unrecorded, .counting(counted: 5, goal: 5), .counting(counted: 3, goal: 5),
+        ])
+        XCTAssertEqual(week.metDays, 1)
+        XCTAssertEqual(week.countingDaysSoFar, 1)
     }
 
     func testTodayFollowsTheModel() throws {

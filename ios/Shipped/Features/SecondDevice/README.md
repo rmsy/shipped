@@ -26,10 +26,11 @@ device; the user's other devices keep working.
   store account; if it has ended, the shell shows Subscription ended, #124).
 - **Start fresh**, once confirmed, sets the synced start-fresh marker
   (`SyncedMarkers.startFresh`, #105) to today, which hides the history
-  before it on every device (the lock's day closer reads it; screens and
-  widgets leave those days out from #405), keeps linked accounts, marks onboarding's
-  steps before the goal as done (`StartingFresh.skippedSteps`) and shows
-  `OnboardingFlow` in place of this flow, from the goal to Go ship.
+  before it on every device: the lock's day closer, every screen
+  (`AppModel.days`) and the widgets (`WidgetInput`) leave those days out.
+  It keeps linked accounts, marks onboarding's steps before the goal as
+  done (`StartingFresh.skippedSteps`) and shows `OnboardingFlow` in place
+  of this flow, from the goal to Go ship.
 - **A different iCloud account**: when sync reports `differentAccount`, the
   flow first asks whether to merge this device's data into the account it
   is signed in to now (`AppModel.mergeICloudAccounts()`). Not now goes on

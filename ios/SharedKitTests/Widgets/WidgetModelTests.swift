@@ -233,6 +233,36 @@ final class WidgetModelTests: XCTestCase {
         XCTAssertEqual(model.recent.map(\.line), ["Weekend fix"])
     }
 
+    // MARK: Starting fresh
+
+    /// The markers with "Start fresh" chosen on `day`.
+    private func fresh(from day: String) throws -> SyncedMarkers {
+        SyncedMarkers(startFresh: Counting.stamped(try Counting.day(day)))
+    }
+
+    func testStartingFreshLeavesEarlierDaysOutOfTheStreak() throws {
+        var input = WidgetInput(settings: try Counting.settings(goal: 5),
+                                days: [try met("2026-12-14"), try met("2026-12-15"), try met("2026-12-16"), try today(5)],
+                                lastLock: LockOutcome(reason: .goalMet))
+        XCTAssertEqual(try WidgetModel.make(input, at: thursday(), timeZone: Counting.chicago()).streak, 4)
+
+        input.syncedMarkers = try fresh(from: "2026-12-16")
+        let entries = try WidgetModel.timeline(input, from: thursday(), timeZone: Counting.chicago())
+        XCTAssertEqual(entries.map(\.model.streak), [2, 2], "now, and once today has closed")
+
+        input.syncedMarkers = try fresh(from: "2026-12-17")
+        XCTAssertEqual(try WidgetModel.make(input, at: thursday(), timeZone: Counting.chicago()).streak, 1)
+    }
+
+    func testTodayCountsWhenItFallsBeforeTheMarker() throws {
+        // Started fresh on Friday, then flew west into Thursday.
+        let input = WidgetInput(settings: try Counting.settings(goal: 5), days: [try met("2026-12-16"), try today(3)],
+                                lastLock: LockOutcome(reason: .goalNotMet), syncedMarkers: try fresh(from: "2026-12-18"))
+        let model = try WidgetModel.make(input, at: thursday(), timeZone: Counting.chicago())
+        XCTAssertEqual(model.state, .counting(counted: 3, goal: 5))
+        XCTAssertEqual(model.streak, 0)
+    }
+
     // MARK: Reading the store
 
     func testReadsTheStore() throws {
@@ -242,12 +272,15 @@ final class WidgetModelTests: XCTestCase {
         let store = try SharedStore(directory: directory)
         let settings = try Counting.settings(goal: 5)
         let record = try today(3)
+        let markers = try fresh(from: "2026-12-16")
         try store.write { transaction in
             try transaction.write(.settings, settings)
             try transaction.write(.day(record.day), record)
+            try transaction.write(.syncedMarkers, markers)
             try transaction.update(.deviceMarkers) { $0.lastLock = LockOutcome(reason: .goalNotMet) }
         }
         let input = try WidgetInput.read(from: store)
-        XCTAssertEqual(input, WidgetInput(settings: settings, days: [record], lastLock: LockOutcome(reason: .goalNotMet)))
+        XCTAssertEqual(input, WidgetInput(settings: settings, days: [record], lastLock: LockOutcome(reason: .goalNotMet),
+                                          syncedMarkers: markers))
     }
 }

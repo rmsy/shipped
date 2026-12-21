@@ -97,6 +97,71 @@ final class AppModelTests: XCTestCase {
         }
     }
 
+    func testStartingFreshHidesTheDaysBeforeIt() throws {
+        let store = FakeStore(.yearOfHistory)
+        let model = AppModel(source: store)
+        XCTAssertEqual(model.days, store.snapshot.days, "With no marker every day shows")
+        let (streaks, year) = (model.streaks, model.year)
+
+        // Thursday, December 17, started fresh on Monday: 5, 7 and 6
+        // commits since, and 3 today.
+        let monday = try XCTUnwrap(DayKey(rawValue: "2026-12-14"))
+        try model.save(startFresh(from: monday, in: store))
+        XCTAssertEqual(model.days.map(\.day.rawValue), ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17"])
+        XCTAssertEqual(model.streak, 3)
+        XCTAssertEqual(model.streaks?.longest?.length, 3)
+        XCTAssertEqual(model.year?.total, 21)
+        XCTAssertEqual(model.year?.days, 4)
+        let today = try XCTUnwrap(model.todayInterval?.day)
+        let history = HistoryGrid(records: model.days, today: today, firstWeekday: .sunday)
+        XCTAssertEqual(history.firstDay, monday)
+        XCTAssertEqual(history.weekStarts.count, 1)
+        XCTAssertEqual(model.snapshot.days.count, 351, "Hidden, not deleted")
+
+        // Undoing it shows them again.
+        try model.save(startFresh(from: nil, in: store))
+        XCTAssertEqual(model.days, store.snapshot.days)
+        XCTAssertEqual(model.streaks, streaks)
+        XCTAssertEqual(model.year, year)
+    }
+
+    func testStartingFreshHidesAnEndedStreak() throws {
+        let store = FakeStore(.streakEnded)
+        let model = AppModel(source: store)
+        XCTAssertNotNil(model.streaks?.ended)
+        try model.save(startFresh(from: model.todayInterval?.day, in: store))
+        XCTAssertNil(model.streaks?.ended)
+    }
+
+    func testStartingFreshHidesWhatTheRecapComparesWith() throws {
+        let store = FakeStore(.goalMetThirty)
+        let model = AppModel(source: store)
+        XCTAssertFalse(model.recapContent.pages.isEmpty)
+        try model.save(startFresh(from: model.todayInterval?.day, in: store))
+        XCTAssertEqual(model.streak, 1, "Today alone")
+        XCTAssertEqual(model.recapContent.total, 30)
+        XCTAssertEqual(model.recapContent.pages, [])
+    }
+
+    func testTodayShowsWhenItFallsBeforeTheMarker() throws {
+        // Started fresh "tomorrow", then flew west into the day before.
+        let store = FakeStore(.threeOfFive)
+        let model = AppModel(source: store)
+        let today = try XCTUnwrap(model.todayInterval?.day)
+        try model.save(startFresh(from: today.adding(days: 1), in: store))
+        XCTAssertEqual(model.days.map(\.day), [today])
+        XCTAssertEqual(model.todayCount, 3)
+        XCTAssertEqual(model.year?.total, 3)
+        XCTAssertEqual(model.streak, 0)
+    }
+
+    /// Hides the days before `day`, or none.
+    private func startFresh(from day: DayKey?, in store: FakeStore) -> StoreChange {
+        var markers = store.snapshot.syncedMarkers
+        markers.startFresh = Stamped(day, changedAt: store.now)
+        return .syncedMarkers(markers)
+    }
+
     func testTodayAddsToTheStreakOnlyWhileItCounts() async {
         let store = FakeStore(.yearOfHistory)
         let model = AppModel(source: store)

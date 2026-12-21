@@ -31,7 +31,9 @@ lines in `SceneRegistry.swift`.
   streak) are `nil` until that ticket lands. The streaks
   (`streaks`, with `streak` for the current one's length) and the year so far
   (`year`) are worked out there once per load; screens read them rather
-  than call `Streaks.summary` or `Stats.yearSoFar`. So is today's kind of
+  than call `Streaks.summary` or `Stats.yearSoFar`. `days` leaves out the
+  days before the user started fresh (`StartFresh`); read it, not
+  `snapshot.days`, for anything about past days. So is today's kind of
   day (`todayKind`: counting, day off or lapsed), by the rule that closes a
   day (`DayProgress.kind`) and the lock's reading of the subscription
   (`SubscriptionLapse`); screens read it rather than check the counting days or the subscription
