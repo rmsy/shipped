@@ -11,6 +11,8 @@
 //   -edgeMaterial bar|thin|regular|thick  material only (default ultra thin; .bar
 //                                       is a cream slab over the orange screen)
 //   -scrollTo <pt>                      scroll this far, 1 s after appearing
+//   -edgeExtra <pt>                     empty space under the content, to scroll
+//                                       further than the screen really can
 //   -tab today|history|you  -push settings|goal|help|notifications|subscription
 import SwiftUI
 import SharedKit
@@ -29,6 +31,7 @@ enum EdgeDemo {
     static let barHeight = value("-edgeBar").flatMap(Double.init) ?? 0
     static let barContent = value("-edgeContent") ?? "small"
     static let scrollTo = value("-scrollTo").flatMap(Double.init) ?? 0
+    static let extraBottom = value("-edgeExtra").flatMap(Double.init) ?? 0
     static let tab = value("-tab").flatMap(AppTab.init) ?? .today
     static var path: [Route] {
         switch value("-push") {
@@ -98,7 +101,7 @@ private struct EdgeDemoModifier: ViewModifier {
     @State private var isScrolled = false
 
     func body(content: Content) -> some View {
-        edge(content.scrollPosition($position))
+        edge(content.contentMargins(.bottom, EdgeDemo.extraBottom, for: .scrollContent).scrollPosition($position))
             .task {
                 guard EdgeDemo.scrollTo > 0 else { return }
                 try? await Task.sleep(for: .seconds(1))
