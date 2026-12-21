@@ -12,8 +12,9 @@
  *   POST   /oauth/refresh         — GitHub OAuth token refresh
  *   POST   /github/webhook        — HMAC-verified; counts pushes, writes the
  *                                    7-day log and pushes to devices
+ *   GET    /health                — the running version and newest migration
  *
- * Every route but the webhook requires a Firebase App Check token.
+ * Every route but the webhook and /health requires a Firebase App Check token.
  *
  * A daily cron (wrangler.toml) prunes the 7-day log.
  */
@@ -25,6 +26,7 @@ import { devices } from "./devices";
 import type { Env } from "./env";
 import { contractError, unixNow } from "./errors";
 import { github } from "./github";
+import { health } from "./health";
 import { log, pruneLog } from "./log";
 import { handleExchange, handleRefresh } from "./oauth";
 import { requireAppCheck, type AppCheckEnv } from "./app-check";
@@ -33,7 +35,8 @@ const app = new Hono<AppCheckEnv>();
 
 // The OAuth routes must carry a valid Firebase App Check JWT (`/accounts`,
 // `/device` and `/log` check their own). The GitHub webhook is HMAC-signed by
-// GitHub itself and intentionally excluded.
+// GitHub itself and intentionally excluded, and `/health` tells a deploy's
+// check only what is running.
 app.use("/oauth/*", requireAppCheck);
 
 // JSON error + 404 handlers -------------------------------------------------
@@ -62,6 +65,10 @@ app.post("/oauth/refresh", handleRefresh);
 // POST /github/webhook ------------------------------------------------------
 
 app.route("/github", github);
+
+// GET /health ---------------------------------------------------------------
+
+app.route("/health", health);
 
 // The daily cron ------------------------------------------------------------
 

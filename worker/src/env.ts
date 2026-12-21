@@ -6,6 +6,9 @@ export interface Env {
   /** D1 binding from wrangler.toml. */
   readonly DB: D1Database;
 
+  /** The running version, which `GET /health` names (wrangler.toml). */
+  readonly CF_VERSION_METADATA: WorkerVersionMetadata;
+
   /** Shared secret used to verify the `X-Hub-Signature-256` header. */
   readonly GITHUB_WEBHOOK_SECRET: string;
 

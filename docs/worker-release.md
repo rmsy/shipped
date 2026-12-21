@@ -78,9 +78,9 @@ In the order they matter:
 - The Worker writes the 7-day log before it answers a webhook. A failure is a 500
   that GitHub records as a failed delivery (`worker/README.md`, "Counting").
   `receivedAt` is the time the delivery reached the Worker (`worker/src/github.ts`).
-- The Worker has no health route, and Workers Logs is not turned on in
-  `worker/wrangler.toml`. Errors are `console.error` lines, read with
-  `wrangler tail`.
+- The Worker had no health route; #374 added `GET /health` and the smoke script.
+  Workers Logs is not turned on in `worker/wrangler.toml`. Errors are
+  `console.error` lines, read with `wrangler tail`.
 - The repo is public, so GitHub environments with required reviewers and
   environment secrets are available on GitHub's free plan
   ([Managing environments][gh-envs]).
@@ -155,9 +155,10 @@ address and checks, in about ten seconds:
    error body, `appCheckFailed`. This proves the router, the middleware and the
    error body all load.
 3. **Staging only:** a signed `ping` webhook answers 200, and a signed push from
-   the test repo's fixture answers 200. That is the whole webhook path, counting
-   and the log write included, against staging's database. It needs staging's
-   webhook secret as a GitHub secret too.
+   the test repo's fixture answers 200. That is the webhook path against
+   staging's database, up to matching the push to linked accounts: the
+   fixture's account is made up, so nothing is written to the log. It needs
+   staging's webhook secret as a GitHub secret too.
 
 Production gets checks 1 and 2 only. Sending a made-up push to production would
 write to real users' logs.

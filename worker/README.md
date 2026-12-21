@@ -14,10 +14,10 @@ access").
 
 ## Endpoints
 
-Every route but the webhook needs App Check (`X-Firebase-AppCheck`), checked
-by the one middleware in `src/app-check.ts`. Every error the Worker makes for
-the app, App Check failures and unknown routes included, is the contract's
-error body (`contract/README.md`, "Errors"; `contractError` in
+Every route but the webhook and `/health` needs App Check
+(`X-Firebase-AppCheck`), checked by the one middleware in `src/app-check.ts`.
+Every error the Worker makes for the app, App Check failures and unknown routes
+included, is the contract's error body (`contract/README.md`, "Errors"; `contractError` in
 `src/errors.ts`). The `/accounts`, `/device` and `/log` routes validate with
 the contract's schemas, through the one `parseBody` and `parseLinkKeys` in
 `src/errors.ts`. The `/oauth` routes pass GitHub's own answer back as
@@ -35,6 +35,7 @@ use the contract's body. The webhook answers GitHub in its own small shape.
 | GET    | `/log`                  | Link keys in `Shipped-Link-Keys`, optional `?since=<asOf>`. The accounts' counted commits of the last 7 days (see "The 7-day log"). 30 a minute per set of keys                                                                                                                                                                                                                                                      |
 | POST   | `/oauth/exchange`       | Shipped's sign-in: PKCE code → tokens, with the client secret added. GitHub's answer is passed back as is                                                                                                                                                                                                                                                                                                            |
 | POST   | `/oauth/refresh`        | Shipped's sign-in: refresh token → new tokens                                                                                                                                                                                                                                                                                                                                                                        |
+| GET    | `/health`               | No App Check. `version`, the running version's ID, and `migration`, the file name of the newest migration applied to the database (`null` if none ever was). Nothing else. A deploy checks itself with it (see "The smoke script")                                                                                                                                                                                   |
 | POST   | `/github/webhook`       | HMAC-verified webhook. Counts `push` and merged `pull_request` deliveries, writes the 7-day log and pushes to devices (see "Counting"). Acts on lost access (see "Lost access"). Anything else is acked and ignored                                                                                                                                                                                                  |
 
 ### Linked accounts and link keys
@@ -417,11 +418,11 @@ and `EMAIL_HASH_KEY`. It shares the Apple push key, since each device's pushes
 already go to Apple's production or sandbox host by the environment it
 registered with, and the Firebase project, so App Check's debug tokens work
 against both. Rate limits are the same, in namespaces of their own. An
-environment doesn't inherit vars, D1 databases or rate limits, so
-`[env.staging]` declares each again, and `test/config.test.ts` fails when
-either environment is missing one. The app picks its environment in
-`ios/Shared/Backend/Environment.swift`; Debug builds stay on production until
-its `debugBuildsUseStaging` is on.
+environment doesn't inherit vars, D1 databases, rate limits or the version
+metadata, so `[env.staging]` declares each again, and `test/config.test.ts` and
+`test/health.test.ts` fail when either environment is missing one. The app picks
+its environment in `ios/Shared/Backend/Environment.swift`; Debug builds stay on
+production until its `debugBuildsUseStaging` is on.
 
 **Every release goes to staging first.** Only Isaac creates, migrates, deploys
 or sets secrets in either environment. Agents write the change and give him the
@@ -472,31 +473,19 @@ pnpm --filter worker db:migrate:staging     # only when the list shows a migrati
 pnpm --filter worker deploy:staging         # builds the landing page first
 ```
 
-Then check it:
+The deploy ends by printing `Current Version ID`. Check that version, with
+`STAGING_WEBHOOK_SECRET` the webhook secret set in step 3 above:
 
 ```bash
-STAGING=https://shipped-staging.rmsy.workers.dev
-
-# The router, App Check and the contract's errors load: 401 with appCheckFailed.
-curl -sS -i "$STAGING/log"
-
-# The webhook answers and has the right secret: 200 {"ok":true}.
-# STAGING_WEBHOOK_SECRET is the secret set in step 3 above.
-body='{"zen":"staging check","hook_id":0}'
-sig=$(printf '%s' "$body" | openssl dgst -sha256 -hmac "$STAGING_WEBHOOK_SECRET" | sed 's/^.* //')
-curl -sS -X POST "$STAGING/github/webhook" \
-  -H 'Content-Type: application/json' \
-  -H 'X-GitHub-Event: ping' \
-  -H "X-GitHub-Delivery: staging-check-$(date +%s)" \
-  -H "X-Hub-Signature-256: sha256=$sig" \
-  --data-binary "$body"
+node worker/scripts/smoke.ts https://shipped-staging.rmsy.workers.dev \
+  --expect-version <version id> --webhook-secret "$STAGING_WEBHOOK_SECRET"
 ```
 
 `migrations list` should now show none to apply. Then push a commit to a test
 repo with a Debug build connected, see it count, and watch
 `pnpm --filter worker exec wrangler tail --env staging` for errors. Go on to
-production only if all of it passes. A smoke script (#374) and a deploy
-workflow (#378) take over these steps later.
+production only if all of it passes. A deploy workflow (#378) takes over these
+steps later.
 
 ### Releasing to production
 
@@ -505,9 +494,41 @@ Release to staging first, and check it. Then:
 ```bash
 pnpm --filter worker db:migrate:prod     # only when production has a migration to apply
 pnpm --filter worker deploy:prod
+node worker/scripts/smoke.ts https://shipped.rmsy.workers.dev \
+  --expect-version <version id>          # the one the deploy printed
 ```
 
 The v1 release's full runbook is #133's.
+
+### The smoke script
+
+`scripts/smoke.ts` proves that the version just deployed is the one answering,
+and that it loads. It changes no one's data. In order:
+
+1. `GET /health` answers the expected version, asked up to 5 times, 3 seconds
+   apart, because a new version takes a few seconds to answer everywhere. The
+   newest migration it names is the newest in `migrations/`, or a later one: after
+   a reverted release the schema stays ahead of the code.
+2. `GET /log` without App Check answers 401 with the contract's
+   `appCheckFailed`, so the router, App Check and the error body load.
+3. With `--webhook-secret`: a signed `ping`, then a signed push
+   (`contract/fixtures/github/push/squash-merged-to-main.json`), each answer 200.
+   The push is from a made-up account that staging has no link to, so it is
+   parsed and matched against accounts, and writes nothing to the log.
+
+It prints each check that passes, and stops at the first that fails, naming it,
+with exit code 1. Wrong arguments send nothing and exit 2.
+
+**The webhook checks are for staging only.** The script refuses
+`--webhook-secret` for every address but staging's and this machine's, so a
+made-up push can never reach real users' logs, whatever address production
+answers at.
+
+Run it from the checkout that was deployed, since it compares with that
+checkout's `migrations/`. Node runs it as it is (22.18 or later). Don't run it
+through `pnpm exec`: when a check fails, pnpm prints the whole command, the
+secret included. To try it on
+`pnpm dev`, take the version from `curl http://localhost:8787/health`.
 
 ### Tail logs
 
@@ -529,6 +550,7 @@ pnpm --filter worker exec wrangler tail --env staging   # staging
 | `pnpm test`               | Vitest (Workers pool) with coverage                          |
 | `pnpm lint`               | `eslint .` (root config)                                     |
 | `pnpm typecheck`          | `tsc --noEmit`                                               |
+| `node scripts/smoke.ts`   | Checks a deployed Worker (see "The smoke script")            |
 
 `vitest.config.ts` gives the tests the Worker's bindings, the two rate
 limiters included, as in `wrangler.toml`, and both of its environments as
