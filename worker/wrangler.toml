@@ -85,7 +85,7 @@ migrations_dir = "migrations"
 APNS_KEY_ID = "NFV939798U"
 APNS_TEAM_ID = "N6KVBQWA3D"
 APNS_BUNDLE_ID = "me.isaacmoore.shipped"
-GITHUB_CLIENT_ID = "PASTE-STAGING-GITHUB-CLIENT-ID"   # the Shipped Staging App's client ID
+GITHUB_CLIENT_ID = "Iv23liqygDlQfseykyl5"             # the Shipped Staging App's client ID (public)
 FIREBASE_PROJECT_NUMBER = "506893557874"
 
 # Same limits as production, in namespaces of their own so staging's calls
