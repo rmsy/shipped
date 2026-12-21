@@ -24,6 +24,8 @@ expect none false scripts/ci-changes.sh scripts/ci-changes.test.sh
 expect none false scripts/ios-sim.test.sh
 expect none false scripts/check-personal-paths.sh
 expect none false scripts/flag-conflicts.sh
+expect none false scripts/report-collisions.sh scripts/report-collisions.test.sh
+expect format false .github/workflows/collisions.yml scripts/report-collisions.sh
 expect format false .github/workflows/conflicts.yml scripts/flag-conflicts.sh
 expect none false ios/README.md
 expect none false ios/Shipped/Features/Today/README.md ios/Extensions/Widgets/README.md
