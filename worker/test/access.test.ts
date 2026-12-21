@@ -84,8 +84,8 @@ beforeEach(async () => {
         return new Response(null, { status: 200 }); // APNs takes it
       }
       switch (url.pathname) {
-        case "/user":
-          return Response.json({ id: OCTO, login: "octo-shipper" });
+        case `/applications/${env.GITHUB_CLIENT_ID}/token`:
+          return Response.json({ user: { id: OCTO, login: "octo-shipper" } });
         case "/user/installations":
           return Response.json({
             total_count: github.installations.length,

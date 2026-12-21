@@ -1,16 +1,21 @@
 /**
- * GitHub REST calls made with the signed-in user's own token. The Worker has
- * no GitHub credentials of its own, so anything it learns here is limited to
- * what that user can already see.
+ * GitHub REST calls about a user token the app sent. `checkUserToken` asks as
+ * the Shipped GitHub App (its client ID and secret) whether the App issued
+ * the token, and who to. The others are made with the token itself, so
+ * anything they learn is limited to what that user can already see.
  */
 
 import { z } from "zod";
+
+import type { Env } from "./env";
 
 export type GitHubFailureReason = "unauthorized" | "upstream";
 
 export type GitHubResult<T> =
   | { readonly ok: true; readonly data: T }
   | { readonly ok: false; readonly reason: GitHubFailureReason };
+
+const UPSTREAM = { ok: false, reason: "upstream" } as const;
 
 export interface GitHubUser {
   /** GitHub's numeric user ID, which never changes. */
@@ -23,6 +28,8 @@ const userSchema = z
   .object({ id: z.number().int().positive(), login: z.string().min(1) })
   .passthrough();
 
+const tokenCheckSchema = z.object({ user: userSchema }).passthrough();
+
 const installationsSchema = z
   .object({
     installations: z.array(z.object({ id: z.number().int() }).passthrough()),
@@ -33,14 +40,35 @@ const emailsSchema = z.array(
   z.object({ email: z.string().min(1), verified: z.boolean() }).passthrough(),
 );
 
-/** The user the token belongs to. */
-export async function fetchUser(
+/**
+ * The user the token belongs to, once GitHub says the Shipped GitHub App
+ * issued it (#388). `GET /user` answers for any App's token, so it can't
+ * tell. `unauthorized` (404, or 422 for something that isn't a token) covers
+ * a token that another App issued, that expired or that was revoked. Every
+ * other failure is `upstream`: a 401 or 403 here is about the Worker's own
+ * credentials or a rate limit, and says nothing about the token.
+ */
+export async function checkUserToken(
+  env: Pick<Env, "GITHUB_CLIENT_ID" | "GITHUB_CLIENT_SECRET">,
   userToken: string,
 ): Promise<GitHubResult<GitHubUser>> {
-  const res = await githubUserGet(userToken, "/user", userSchema);
-  return res.ok
-    ? { ok: true, data: { id: res.data.id, login: res.data.login } }
-    : res;
+  const { GITHUB_CLIENT_ID: id, GITHUB_CLIENT_SECRET: secret } = env;
+  const res = await githubFetch(
+    `/applications/${encodeURIComponent(id)}/token`,
+    `Basic ${btoa(`${id}:${secret}`)}`,
+    { access_token: userToken },
+  );
+  if (res?.status === 404 || res?.status === 422) {
+    return { ok: false, reason: "unauthorized" };
+  }
+  if (!res?.ok) {
+    console.error("github: token check failed", res?.status ?? "unreachable");
+    return UPSTREAM;
+  }
+  const check = await parseAnswer(res, tokenCheckSchema);
+  if (!check.ok) return check;
+  const { user } = check.data;
+  return { ok: true, data: { id: user.id, login: user.login } };
 }
 
 /**
@@ -99,19 +127,8 @@ async function githubUserGet<T>(
   schema: z.ZodType<T>,
   ifMissing?: { readonly data: T },
 ): Promise<GitHubResult<T>> {
-  const upstream = { ok: false, reason: "upstream" } as const;
-  let res: Response;
-  try {
-    res = await fetch(`https://api.github.com${path}`, {
-      headers: {
-        authorization: `Bearer ${userToken}`,
-        accept: "application/vnd.github+json",
-        "user-agent": "shipped-worker",
-      },
-    });
-  } catch {
-    return upstream;
-  }
+  const res = await githubFetch(path, `Bearer ${userToken}`);
+  if (res === null) return UPSTREAM;
   const forbidden = res.status === 403 && !isRateLimited(res);
   if (ifMissing && (forbidden || res.status === 404)) {
     return { ok: true, data: ifMissing.data };
@@ -119,12 +136,44 @@ async function githubUserGet<T>(
   if (res.status === 401 || forbidden) {
     return { ok: false, reason: "unauthorized" };
   }
-  if (!res.ok) {
-    return upstream;
+  return res.ok ? parseAnswer(res, schema) : UPSTREAM;
+}
+
+/** GitHub's answer to a GET, or to a POST of `body`; null if unreachable. */
+async function githubFetch(
+  path: string,
+  authorization: string,
+  body?: unknown,
+): Promise<Response | null> {
+  const headers = {
+    authorization,
+    accept: "application/vnd.github+json",
+    "user-agent": "shipped-worker",
+  };
+  try {
+    return await fetch(
+      `https://api.github.com${path}`,
+      body === undefined
+        ? { headers }
+        : {
+            method: "POST",
+            headers: { ...headers, "content-type": "application/json" },
+            body: JSON.stringify(body),
+          },
+    );
+  } catch {
+    return null;
   }
+}
+
+/** The body as `schema` reads it; `upstream` when it doesn't match. */
+async function parseAnswer<T>(
+  res: Response,
+  schema: z.ZodType<T>,
+): Promise<GitHubResult<T>> {
   // A non-JSON body becomes `undefined`, which no schema here accepts.
   const parsed = schema.safeParse(await res.json().catch(() => undefined));
-  return parsed.success ? { ok: true, data: parsed.data } : upstream;
+  return parsed.success ? { ok: true, data: parsed.data } : UPSTREAM;
 }
 
 /**
