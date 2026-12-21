@@ -96,11 +96,7 @@ final class PushRegistration {
     /// waiting for the next retry, unless the Worker asked to wait. Returns
     /// once it is done, or at once if a registration is already running.
     func tryAgain() async {
-        if var state = load(RegistrationState.self, Self.stateKey), state.failure != .refused(.rateLimited) {
-            state.retryAt = nil
-            save(state, Self.stateKey)
-        }
-        await register(.retry)
+        await register(.userAsked)
     }
 
     private func check(_ trigger: DeviceRegistration.Trigger) async {
@@ -114,8 +110,7 @@ final class PushRegistration {
     private func register(_ trigger: DeviceRegistration.Trigger) async {
         guard let client else { return }
         guard !running else {
-            // A change outranks the others: it registers even when not due.
-            if queued != .changed { queued = trigger }
+            if trigger.precedence >= queued?.precedence ?? 0 { queued = trigger }
             return
         }
         running = true
@@ -134,20 +129,19 @@ final class PushRegistration {
         }
     }
 
-    /// Shows `state`, and wakes up for the next retry or for a missing key
-    /// whose wait ends.
+    /// Shows `state`, and wakes up when the Worker's wait or the retry
+    /// time ends, or a missing key's wait (`DeviceRegistration.nextWake`).
     private func show(_ state: RegistrationState, settings: UserSettings, now: Date) {
         let shown = Status(failures: state.failures, failure: state.failure,
                            reauthorize: DeviceRegistration.needingReauthorization(settings, state: state, now: now))
         if shown != status { status = shown }
 
-        let waits = state.keyMissingSince.values.map { $0.addingTimeInterval(DeviceRegistration.keyWait) }
         wake?.cancel()
-        guard let at = ([state.retryAt].compactMap { $0 } + waits).filter({ $0 > now }).min() else { return }
+        guard let next = DeviceRegistration.nextWake(state, now: now) else { return }
         wake = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(at.timeIntervalSince(now)))
+            try? await Task.sleep(for: .seconds(next.at.timeIntervalSince(now)))
             guard !Task.isCancelled else { return }
-            await self?.register(.retry)
+            await self?.register(next.trigger)
         }
     }
 

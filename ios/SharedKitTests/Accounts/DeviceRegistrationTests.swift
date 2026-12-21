@@ -208,6 +208,111 @@ final class DeviceRegistrationTests: IngestTestCase {
         XCTAssertEqual(sent.requests.map(\.pushToken), ["aaaa", "bbbb"])
     }
 
+    // MARK: The user asking
+
+    func testTheUserAskingRegistersBeforeTheRetryTime() async throws {
+        answer = .failure(WorkerError.unreachable)
+        try await run(at: "2026-12-16T12:00:00Z")
+        answer = .success(RegisterResponse(results: [.linked(isaacAccount)]))
+
+        let outcome = try await run(.userAsked, at: "2026-12-16T12:00:10Z")
+
+        XCTAssertEqual(outcome, .registered)
+        XCTAssertEqual(sent.requests.count, 2)
+        XCTAssertNil(state.retryAt)
+    }
+
+    func testTheUserAskingSendsNothingWhenUpToDate() async throws {
+        try await run(at: "2026-12-16T12:00:00Z")
+
+        let outcome = try await run(.userAsked, at: "2026-12-16T12:00:10Z")
+
+        XCTAssertEqual(outcome, .upToDate, "a second tap after the first one worked")
+        XCTAssertEqual(sent.requests.count, 1)
+    }
+
+    func testTheUserAskingWaitsForTheWorkersRetryAfterWithAnyError() async throws {
+        answer = .failure(WorkerError.worker(ErrorBody(code: .internal, retryAfter: 10), status: 503))
+        try await run(at: "2026-12-16T12:00:00Z")
+        XCTAssertEqual(state.waitAskedUntil, try Counting.time("2026-12-16T12:00:10Z"))
+        XCTAssertEqual(state.retryAt, try Counting.time("2026-12-16T12:00:30Z"), "the backoff is longer")
+        answer = .success(RegisterResponse(results: [.linked(isaacAccount)]))
+
+        let waiting = try await run(.userAsked, at: "2026-12-16T12:00:05Z")
+        XCTAssertEqual(waiting, .waiting(until: try Counting.time("2026-12-16T12:00:30Z")))
+        XCTAssertEqual(sent.requests.count, 1)
+
+        // The Worker's wait is over, though the backoff isn't.
+        let outcome = try await run(.userAsked, at: "2026-12-16T12:00:10Z")
+        XCTAssertEqual(outcome, .registered)
+        XCTAssertNil(state.waitAskedUntil)
+    }
+
+    func testAChangeWaitsForTheWorkersRetryAfterWithAnyError() async throws {
+        answer = .failure(WorkerError.worker(ErrorBody(code: .githubUnreachable, retryAfter: 120), status: 503))
+        try await run(at: "2026-12-16T12:00:00Z")
+        try store.update(.deviceSetup) { $0.pushToken = "bbbb" }
+
+        let outcome = try await run(.changed, at: "2026-12-16T12:01:00Z")
+
+        XCTAssertEqual(outcome, .waiting(until: try Counting.time("2026-12-16T12:02:00Z")))
+        XCTAssertEqual(sent.requests.count, 1)
+    }
+
+    func testARateLimitWithNoRetryAfterWaitsForTheRetryTime() async throws {
+        answer = .failure(WorkerError.worker(ErrorBody(code: .rateLimited), status: 429))
+        try await run(at: "2026-12-16T12:00:00Z")
+        XCTAssertEqual(state.waitAskedUntil, try Counting.time("2026-12-16T12:00:30Z"))
+        try store.update(.deviceSetup) { $0.pushToken = "bbbb" }
+        answer = .success(RegisterResponse(results: [.linked(isaacAccount)]))
+
+        let changed = try await run(.changed, at: "2026-12-16T12:00:10Z")
+        let asked = try await run(.userAsked, at: "2026-12-16T12:00:10Z")
+
+        XCTAssertEqual(changed, .waiting(until: try Counting.time("2026-12-16T12:00:30Z")))
+        XCTAssertEqual(asked, .waiting(until: try Counting.time("2026-12-16T12:00:30Z")))
+        XCTAssertEqual(sent.requests.count, 1)
+    }
+
+    func testAChangeHeldByTheWorkersWaitIsSentWhenItEnds() async throws {
+        answer = .failure(WorkerError.worker(ErrorBody(code: .internal, retryAfter: 10), status: 503))
+        try await run(at: "2026-12-16T12:00:00Z")
+        try store.update(.deviceSetup) { $0.pushToken = "bbbb" }
+        try await run(.changed, at: "2026-12-16T12:00:05Z")
+        answer = .success(RegisterResponse(results: [.linked(isaacAccount)]))
+
+        let wake = try XCTUnwrap(DeviceRegistration.nextWake(state, now: try Counting.time("2026-12-16T12:00:05Z")))
+        XCTAssertEqual(wake.at, try Counting.time("2026-12-16T12:00:10Z"), "before the retry time at 12:00:30")
+        XCTAssertEqual(wake.trigger, .changed)
+        let outcome = try await run(wake.trigger, at: "2026-12-16T12:00:10Z")
+
+        XCTAssertEqual(outcome, .registered)
+        XCTAssertEqual(sent.requests.map(\.pushToken), ["aaaa", "bbbb"])
+    }
+
+    func testTheNextWakeIsTheEarliestOfTheRetryAndAMissingKey() throws {
+        var state = RegistrationState()
+        let now = try Counting.time("2026-12-16T12:00:00Z")
+        XCTAssertNil(DeviceRegistration.nextWake(state, now: now))
+
+        state.retryAt = try Counting.time("2026-12-16T12:10:00Z")
+        state.keyMissingSince = [Counting.isaac: try Counting.time("2026-12-16T11:58:00Z")]
+        let wake = try XCTUnwrap(DeviceRegistration.nextWake(state, now: now))
+        XCTAssertEqual(wake.at, try Counting.time("2026-12-16T12:03:00Z"))
+        XCTAssertEqual(wake.trigger, .retry)
+
+        state.keyMissingSince = [:]
+        state.waitAskedUntil = try Counting.time("2026-12-16T11:59:00Z")
+        let past = try XCTUnwrap(DeviceRegistration.nextWake(state, now: now))
+        XCTAssertEqual(past.at, try Counting.time("2026-12-16T12:10:00Z"), "a wait that has ended")
+        XCTAssertEqual(past.trigger, .retry)
+    }
+
+    func testTheUserAskingComesFirstWhileARunIsBusy() {
+        let triggers: [DeviceRegistration.Trigger] = [.appOpen, .retry, .changed, .userAsked]
+        XCTAssertEqual(triggers.map(\.precedence), [0, 0, 1, 2])
+    }
+
     func testBackoffDoublesUpToAnHour() {
         XCTAssertEqual(DeviceRegistration.backoff(failures: 1, retryAfter: nil), 30)
         XCTAssertEqual(DeviceRegistration.backoff(failures: 2, retryAfter: nil), 60)
