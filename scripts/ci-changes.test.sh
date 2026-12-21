@@ -29,6 +29,7 @@ expect format false .github/workflows/collisions.yml scripts/report-collisions.s
 expect format false .github/workflows/conflicts.yml scripts/flag-conflicts.sh
 expect none false ios/README.md
 expect none false ios/Shipped/Features/Today/README.md ios/Extensions/Widgets/README.md
+expect none false ios/Shared/Lock/CLAUDE.md ios/Extensions/CLAUDE.md CLAUDE.md
 expect format false README.md
 expect format false worker/README.md "docs/a name with spaces.md"
 expect format false .prettierignore

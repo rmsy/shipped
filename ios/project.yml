@@ -84,10 +84,11 @@ targets:
     type: framework
     platform: iOS
     sources:
-      # A folder's README.md documents it (see README.md); without this it
-      # would be copied into the bundle, and two would collide.
+      # A folder's README.md documents it and its CLAUDE.md is its note for
+      # Claude (see README.md); without this they would be copied into the
+      # bundle, and two would collide.
       - path: Shared
-        excludes: ["README.md", "**/README.md"]
+        excludes: ["README.md", "**/README.md", "CLAUDE.md", "**/CLAUDE.md"]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: me.isaacmoore.shipped.sharedkit
@@ -106,7 +107,7 @@ targets:
     platform: iOS
     sources:
       - path: Shipped
-        excludes: ["README.md", "**/README.md"]
+        excludes: ["README.md", "**/README.md", "CLAUDE.md", "**/CLAUDE.md"]
       - path: Icon.icon
     dependencies:
       - target: SharedKit
@@ -226,7 +227,7 @@ targets:
     platform: iOS
     sources:
       - path: Extensions/ShieldConfig
-        excludes: ["README.md", "**/README.md"]
+        excludes: ["README.md", "**/README.md", "CLAUDE.md", "**/CLAUDE.md"]
     dependencies:
       - target: SharedKit
         embed: false
@@ -266,7 +267,7 @@ targets:
     platform: iOS
     sources:
       - path: Extensions/ShieldAction
-        excludes: ["README.md", "**/README.md"]
+        excludes: ["README.md", "**/README.md", "CLAUDE.md", "**/CLAUDE.md"]
     dependencies:
       - target: SharedKit
         embed: false
@@ -307,7 +308,7 @@ targets:
     platform: iOS
     sources:
       - path: Extensions/DeviceActivityMonitor
-        excludes: ["README.md", "**/README.md"]
+        excludes: ["README.md", "**/README.md", "CLAUDE.md", "**/CLAUDE.md"]
     dependencies:
       - target: SharedKit
         embed: false
@@ -348,7 +349,7 @@ targets:
     platform: iOS
     sources:
       - path: Extensions/NotificationService
-        excludes: ["README.md", "**/README.md"]
+        excludes: ["README.md", "**/README.md", "CLAUDE.md", "**/CLAUDE.md"]
     dependencies:
       - target: SharedKit
         embed: false
@@ -390,7 +391,7 @@ targets:
     platform: iOS
     sources:
       - path: Extensions/Widgets
-        excludes: ["README.md", "**/README.md"]
+        excludes: ["README.md", "**/README.md", "CLAUDE.md", "**/CLAUDE.md"]
     dependencies:
       - target: SharedKit
         embed: false
@@ -427,7 +428,7 @@ targets:
     platform: iOS
     sources:
       - path: SharedKitTests
-        excludes: ["README.md", "**/README.md"]
+        excludes: ["README.md", "**/README.md", "CLAUDE.md", "**/CLAUDE.md"]
     dependencies:
       - target: SharedKit
     settings:
@@ -444,7 +445,7 @@ targets:
     platform: iOS
     sources:
       - path: ShippedTests
-        excludes: ["README.md", "**/README.md"]
+        excludes: ["README.md", "**/README.md", "CLAUDE.md", "**/CLAUDE.md"]
     dependencies:
       - target: Shipped
     settings:
@@ -462,7 +463,7 @@ targets:
     platform: iOS
     sources:
       - path: ShippedUITests
-        excludes: ["README.md", "**/README.md"]
+        excludes: ["README.md", "**/README.md", "CLAUDE.md", "**/CLAUDE.md"]
     dependencies:
       - target: Shipped
     settings:

@@ -47,7 +47,8 @@ while IFS= read -r -d '' path; do
 	.github/workflows/conflicts.yml | .github/workflows/collisions.yml) needs_node format ;;
 	# Run by hand: it checks ios-sim.sh against a fake simctl.
 	scripts/ios-sim.test.sh) ;;
-	# Prettier ignores ios/, so its Markdown is read by nothing.
+	# Prettier ignores ios/, and project.yml keeps every README.md and
+	# CLAUDE.md out of the targets, so its Markdown is read by nothing.
 	ios/*.md) ;;
 	# The iOS jobs read ios/ and nothing else, except the simulator script
 	# the test lanes call. That covers the app, its extensions (Widgets
