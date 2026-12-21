@@ -30,7 +30,9 @@ enum Arrival {
             var changed = false
             var settings = try transaction.read(.settings)
 
-            if AccountChanges.apply(contents.accounts, refused: contents.refused, to: &settings, at: now) {
+            let refused = Dictionary(contents.refused.map { ($0, LinkedAccount.State.needsReconnect) },
+                                     uniquingKeysWith: { first, _ in first })
+            if AccountChanges.apply(contents.accounts, refused: refused, to: &settings, at: now) {
                 try transaction.write(.settings, settings)
                 changed = true
             }
@@ -93,11 +95,10 @@ enum Arrival {
 
 /// Account changes the Worker reports, applied to the synced settings.
 enum AccountChanges {
-    /// Applies `accounts`, marks every `refused` one as needing
-    /// reconnecting and every `notInstalled` one as having the App installed
-    /// nowhere. Only accounts already linked are changed, and a removed one
-    /// stays removed. Returns whether anything changed.
-    static func apply(_ accounts: [WireAccount], refused: [GitHubUserID], notInstalled: [GitHubUserID] = [],
+    /// Applies `accounts`, and gives every `refused` one the state the
+    /// Worker's refusal stands for. Only accounts already linked are changed,
+    /// and a removed one stays removed. Returns whether anything changed.
+    static func apply(_ accounts: [WireAccount], refused: [GitHubUserID: LinkedAccount.State],
                       to settings: inout UserSettings, at now: Date) -> Bool {
         var changed = false
         for index in settings.accounts.indices where settings.accounts[index].removedAt == nil {
@@ -110,10 +111,8 @@ enum AccountChanges {
                 case .appNotInstalled: account.state = .appNotInstalled
                 case .removed: account.removedAt = now
                 }
-            } else if notInstalled.contains(account.id) {
-                account.state = .appNotInstalled
-            } else if refused.contains(account.id) {
-                account.state = .needsReconnect
+            } else if let state = refused[account.id] {
+                account.state = state
             }
             guard account != settings.accounts[index] else { continue }
             account.changedAt = now

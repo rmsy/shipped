@@ -54,7 +54,7 @@ final class AccountRefreshTests: IngestTestCase {
     func testAUsernameChangedByAPushRefreshesAtOnce() async throws {
         try await run(at: "2026-12-16T12:00:00Z")
         try store.update(.settings) { settings in
-            _ = AccountChanges.apply([WireAccount(id: Counting.isaac, login: "isaac", state: .active)], refused: [],
+            _ = AccountChanges.apply([WireAccount(id: Counting.isaac, login: "isaac", state: .active)], refused: [:],
                                      to: &settings, at: try Counting.time("2026-12-16T12:30:00Z"))
         }
 

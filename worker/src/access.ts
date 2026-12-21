@@ -19,7 +19,7 @@ import { z } from "zod";
 
 import { buildSilentPushPayload, pushToDevice } from "./apns";
 import { githubUserId, type Account, type PushPayload } from "./contract";
-import type { LinkedDevice } from "./devices";
+import { wireStateSql, type LinkedDevice } from "./devices";
 import type { Env } from "./env";
 import { buildPushPayload } from "./payload";
 
@@ -119,7 +119,7 @@ async function markRevoked(
     .prepare(
       `UPDATE accounts SET state = 'needsReconnect', updated_at = ?2
         WHERE id = ?1 AND state = 'active'
-       RETURNING id, login, state`,
+       RETURNING id, login, ${wireStateSql("accounts")} AS state`,
     )
     .bind(accountId, now)
     .all<Account>();
@@ -152,6 +152,8 @@ async function dropInstallation(
               SELECT 1 FROM account_installations o
                WHERE o.account_id = accounts.id AND o.installation_id <> ?1)
          RETURNING id, login, 'appNotInstalled' AS state`,
+        // Not wireStateSql: the installation is deleted after this, and an
+        // account answered here has no other, so it is `appNotInstalled`.
       )
       .bind(installationId, now, accountId),
     db

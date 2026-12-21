@@ -54,7 +54,7 @@ enum Problem: String, CaseIterable, Hashable, Sendable {
     static func current(_ snapshot: AppSnapshot) -> Problem? {
         guard snapshot.setupFinished else { return nil }
         if snapshot.device?.screenTimeAllowed != true { return .screenTimeOff }
-        let accounts = LockDecision.installedAccounts(snapshot.settings)
+        let accounts = LinkedAccounts.installed(snapshot.settings)
         if accounts.isEmpty { return .gitHubNotConnected }
         if accounts.allSatisfy({ $0.state == .needsReconnect }) { return .reconnectGitHub }
         return nil
