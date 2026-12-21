@@ -32,11 +32,12 @@ REQUIRED_APPSTORE_ENTITLEMENTS = {
 XCODE_PROJECT = "Shipped.xcodeproj"
 SCHEME = "Shipped"
 
-# Builds and tests a scheme on a simulator, unsigned, so it needs no
-# provisioning profiles. Every checkout tests on its own simulator
-# (scripts/ios-sim.sh), so runs in separate worktrees don't share a device;
-# CI makes one the same way. `SHIPPED_TEST_DESTINATION`, when set, names
-# another. `sh` runs from the fastlane/ subdir, so paths are one level up.
+# Builds and tests a scheme on a simulator, which needs no provisioning
+# profiles, unsigned or signed ad hoc (`signing`). Every checkout tests on
+# its own simulator (scripts/ios-sim.sh), so runs in separate worktrees don't
+# share a device; CI makes one the same way. `SHIPPED_TEST_DESTINATION`, when
+# set, names another. `sh` runs from the fastlane/ subdir, so paths are one
+# level up.
 #
 # `action` is `test`, `build-for-testing` or `test-without-building`: CI
 # builds once and then runs each scheme's tests off that build. The build
@@ -48,7 +49,13 @@ SCHEME = "Shipped"
 # pull request's UI tests, because it takes minutes.
 ACCESSIBILITY_TESTS = %w[ShippedUITests/EverySceneAuditTests ShippedUITests/AuditSelfTests].freeze
 
-def xcodebuild_test(scheme, action: "test", only_testing: [], skip_testing: [])
+UNSIGNED = "CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=''"
+# Xcode's "Sign to Run Locally": no certificate or profile, and only a
+# simulator runs it. The app gets its entitlements, without which the
+# keychain refuses it (KeychainReadBackTests).
+SIGNED_AD_HOC = "CODE_SIGN_IDENTITY=- PROVISIONING_PROFILE_SPECIFIER=''"
+
+def xcodebuild_test(scheme, action: "test", only_testing: [], skip_testing: [], signing: UNSIGNED)
   destination =
     if action == "build-for-testing"
       "generic/platform=iOS Simulator"
@@ -56,7 +63,7 @@ def xcodebuild_test(scheme, action: "test", only_testing: [], skip_testing: [])
       ENV["SHIPPED_TEST_DESTINATION"] ||
         "platform=iOS Simulator,id=#{sh('../../scripts/ios-sim.sh', log: false).lines.last.strip}"
     end
-  settings = "CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=''"
+  settings = signing
   settings += " ARCHS=#{`uname -m`.strip}" if action == "build-for-testing"
   # CI reads no index, and building one slows every compile.
   settings += " COMPILER_INDEX_STORE_ENABLE=NO" if is_ci
@@ -143,7 +150,8 @@ platform :ios do
   end
 
   desc "Build the app and every extension, then run SharedKitTests and ShippedTests."
-  desc "Pass without_building:true to run them off the last build_for_testing."
+  desc "Pass without_building:true after build_for_testing: it then only links and"
+  desc "signs that build before the tests."
   lane :test do |options|
     # fastlane 2.232.2 `scan` crashes under Xcode 26.3+ because simctl's runtime
     # version reporting format changed (runtime family "iOS 26.3" vs precise
@@ -153,7 +161,12 @@ platform :ios do
     # Testing the Shipped scheme builds the app with all its extensions, so
     # app-target-only compile errors surface here rather than when the human
     # opens Xcode, then runs both unit test bundles.
-    xcodebuild_test(SCHEME, action: test_action(options))
+    #
+    # This lane signs the app ad hoc and the others don't. So off the last
+    # build_for_testing it builds once more, which only links and signs what
+    # that build compiled.
+    xcodebuild_test(SCHEME, action: "build-for-testing", signing: SIGNED_AD_HOC) if options[:without_building]
+    xcodebuild_test(SCHEME, action: test_action(options), signing: SIGNED_AD_HOC)
   end
 
   desc "Run ShippedUITests, with the StoreKit test file, all but the accessibility audit."

@@ -149,9 +149,11 @@ error body into `WorkerError` (`.worker(body, status)` with its `code` and
 registration rules, refresh and removal, over a store in a temporary folder with the
 Worker and the keychain faked where they aren't the subject. `ShippedTests/Connect/`
 covers each connect and reauthorize outcome with the web sheet and the Worker faked.
-`KeychainTests` check the attributes each item is written with everywhere, and read
-items back from the real keychain only in a signed build: CI's unsigned one gets
-`errSecMissingEntitlement`, so those tests are skipped there.
+`KeychainTests` check the attributes each item is written with.
+`ShippedTests/Accounts/KeychainReadBackTests` read items back from the real keychain,
+inside the app, which the `test` lane signs for that (see "Running tests" in
+`ios/README.md`). They empty the keychain items they use, so they skip on a real
+device.
 
 Not checked in the simulator: iCloud Keychain carrying a key to a second device
 (#131).

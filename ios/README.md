@@ -93,9 +93,9 @@ CI builds first, so it can cache what it built, and then tests without
 building:
 
 ```sh
-bundle exec fastlane build_for_testing           # the app and every test bundle
-bundle exec fastlane test without_building:true  # then a lane, with no build
-bundle exec fastlane uitest without_building:true
+bundle exec fastlane build_for_testing             # the app and every test bundle
+bundle exec fastlane uitest without_building:true  # then a lane, with no build
+bundle exec fastlane test without_building:true    # signs the build first, so run it last
 ```
 
 | Target           | What it tests                                       | Scheme           |
@@ -108,6 +108,11 @@ bundle exec fastlane uitest without_building:true
 plans (#51's product IDs; the yearly one with its free week): the
 `ShippedUITests` scheme runs the app with it, so purchases never reach the
 App Store, and the paywall's UI tests control it with an `SKTestSession`.
+
+The `test` lane signs the app ad hoc, with no certificate or profile, so
+`ShippedTests` has the app's entitlements: the keychain and the app group. The
+other lanes build unsigned. `SharedKitTests` runs outside the app and never has
+entitlements, so a test that needs them goes in `ShippedTests`.
 
 ### Accessibility audit
 
