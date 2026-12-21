@@ -63,6 +63,6 @@ private struct ICloudWaitPage: View {
         .padding(Spacing.screen)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { Color.brand.ignoresSafeArea() }
-        .onboardingStatusBar(for: .brand)
+        .statusBar(on: OnboardingSurface.brand.statusBarScheme)
     }
 }

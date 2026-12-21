@@ -299,7 +299,7 @@ struct SecondDevicePageLayout<Content: View, Buttons: View>: View {
         .background { Self.surface.background.ignoresSafeArea() }
         .environment(\.onboardingSurface, Self.surface)
         // Dark type on the orange, in dark mode too.
-        .onboardingStatusBar(for: Self.surface)
+        .statusBar(on: Self.surface.statusBarScheme)
     }
 
     /// The boards' pages are all on orange.

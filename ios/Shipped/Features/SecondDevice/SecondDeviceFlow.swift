@@ -68,7 +68,7 @@ private struct SecondDeviceStepPage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .safeAreaInset(edge: .top, spacing: 0) { backBar }
             .background { Color.canvas.ignoresSafeArea() }
-            .onboardingStatusBar(for: .canvas)
+            .statusBar(on: OnboardingSurface.canvas.statusBarScheme)
             .accessibilityAction(.escape) { flow.back() }
     }
 
