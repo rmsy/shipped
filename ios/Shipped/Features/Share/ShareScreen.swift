@@ -67,9 +67,17 @@ private struct ShareContent: View {
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("share.title")
                 if let card {
-                    artwork
-                    if cards.count > 1 {
-                        picker(cards, selected: card)
+                    // Two parts that change places, rather than two layouts
+                    // to choose between, so each stays the same element as
+                    // the text grows.
+                    ForEach(parts, id: \.self) { part in
+                        switch part {
+                        case .artwork: artwork
+                        case .picker:
+                            if cards.count > 1 {
+                                picker(cards, selected: card)
+                            }
+                        }
                     }
                 } else {
                     Text("Nothing to share yet.", tableName: "Share",
@@ -105,6 +113,16 @@ private struct ShareContent: View {
     }
 
     // MARK: Parts
+
+    private enum Part {
+        case artwork, picker
+    }
+
+    /// The art above the picker. At the accessibility text sizes the buttons
+    /// grow over the place under the art, so the picker goes first.
+    private var parts: [Part] {
+        dynamicTypeSize.isAccessibilitySize ? [.picker, .artwork] : [.artwork, .picker]
+    }
 
     /// The card as the image that is sent: a picture of a fixed size,
     /// whatever the text size, that VoiceOver reads as one image. Its
