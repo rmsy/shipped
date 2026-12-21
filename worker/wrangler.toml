@@ -69,7 +69,7 @@ name = "shipped-staging"
 [[env.staging.d1_databases]]
 binding = "DB"
 database_name = "shipped-devices-staging"
-database_id = "PASTE-STAGING-D1-ID"                    # from `wrangler d1 create shipped-devices-staging`
+database_id = "5373eab6-f817-43b5-a889-2eb543f206de"   # from `wrangler d1 create shipped-devices-staging`
 migrations_dir = "migrations"
 
 # Staging has its own GitHub App ("Shipped Staging"), since an App sends its
