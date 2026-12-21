@@ -44,9 +44,9 @@ public enum BackendEnvironment: String, CaseIterable, Sendable {
         case .production:
             GitHubAppIdentity(slug: "shipped-earn-your-scroll", clientID: "Iv23liGtPWzDQTOgokpo")
         case .staging:
-            // "Shipped Staging": Isaac creates it (worker/README.md,
-            // "Setting up staging") and pastes its slug and client ID here.
-            GitHubAppIdentity(slug: "PASTE-STAGING-APP-SLUG", clientID: "PASTE-STAGING-GITHUB-CLIENT-ID")
+            // "Shipped Staging", created December 21, 2026 (worker/README.md,
+            // "Setting up staging"), installed only on test repos.
+            GitHubAppIdentity(slug: "shipped-staging", clientID: "Iv23liqygDlQfseykyl5")
         }
     }
 
