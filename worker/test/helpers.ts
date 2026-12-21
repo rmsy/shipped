@@ -17,7 +17,6 @@ import { expect } from "vitest";
 import { FIREBASE_APPCHECK_HEADER, FIREBASE_JWKS_URL } from "../src/app-check";
 import {
   errorBodySchema,
-  type AccountState,
   type ErrorBody,
   type ErrorCode,
 } from "../src/contract";
@@ -295,10 +294,15 @@ export function envWithFakeLimiters(): {
   };
 }
 
-/** An account with one link key, which is returned. */
+/**
+ * An account with one link key, which is returned, and the given App
+ * installations. A `needsReconnect` account with none reads as
+ * `appNotInstalled`.
+ */
 export async function seedAccount(
   id: number,
-  state: AccountState = "active",
+  state: "active" | "needsReconnect" = "active",
+  installations: readonly number[] = [],
 ): Promise<string> {
   const key = newLinkKey();
   await env.DB.batch([
@@ -307,6 +311,12 @@ export async function seedAccount(
        VALUES (?1, ?2, ?3, 1, 1)`,
     ).bind(id, `user${id}`, state),
     insertKeyStatement(env.DB, id, await hashLinkKey(key), 1),
+    ...installations.map((i) =>
+      env.DB.prepare(
+        `INSERT INTO account_installations (account_id, installation_id)
+         VALUES (?1, ?2)`,
+      ).bind(id, i),
+    ),
   ]);
   return key;
 }

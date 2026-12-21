@@ -111,9 +111,9 @@ and after connecting or removing.
   (`ProvisionedPushEnvironment`): `development` is the sandbox, `production` is
   production, and a build without a profile is production on a device and the
   sandbox in the simulator.
-- **A refused key**: `needsReconnect` marks the account in the synced settings,
-  since it is GitHub's verdict, and once the account works again (reconnected here
-  or on another device) the same keys are sent again; `badLinkKey` is kept on this device only, and the
+- **A refused key**: `needsReconnect` or `appNotInstalled` marks the account in
+  the synced settings, since it is GitHub's verdict, and once the account works
+  again (reconnected here or on another device) the same keys are sent again; `badLinkKey` is kept on this device only, and the
   account is offered for reauthorizing here.
 - **A key that hasn't arrived** (iCloud Keychain off or slow): after five minutes
   the account is offered for reauthorizing here.
@@ -134,7 +134,8 @@ if it is close to expiring, then calls `POST /accounts/:id/refresh`, so a rename
 account or a new installation is picked up. A token that expired or was revoked
 stops it quietly, until the next day's try; nothing locks. No answer while renewing
 the token is tried again next time. `needsReconnect` or `appNotInstalled` marks the
-account.
+account with that state. An account marked `appNotInstalled` is still refreshed, so
+installing the App again makes it work without connecting again.
 
 ## The Worker client
 

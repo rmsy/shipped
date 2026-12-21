@@ -221,6 +221,9 @@ public struct LinkedAccount: Codable, Equatable, Sendable {
         case active
         /// GitHub no longer lets Shipped read this account.
         case needsReconnect
+        /// The account reaches no installation of the GitHub App, so there
+        /// is nothing to reconnect: it counts as not connected.
+        case appNotInstalled
     }
 
     public var id: GitHubUserID

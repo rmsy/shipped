@@ -356,8 +356,9 @@ function refusal(reason: GitHubFailureReason): GitHubAnswer {
  * GitHub vouched for the token, but it reaches no installation: an account
  * the App can't read would never count a commit, so it's refused. If the
  * account is already linked, it has lost every installation it had: they're
- * dropped and it is marked for reconnecting, so no repo it can no longer
- * reach keeps sending it commits.
+ * dropped and it is marked for reconnecting (devices read it as
+ * `appNotInstalled`), so no repo it can no longer reach keeps sending it
+ * commits.
  */
 async function refuseUninstalled(c: Ctx, accountId: number): Promise<Response> {
   const db = c.env.DB;

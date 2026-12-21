@@ -71,11 +71,25 @@ final class ProblemTests: XCTestCase {
     func testEachProblemFixtureShowsItsScreen() {
         XCTAssertEqual(Problem.current(snapshot(.screenTimeOff)), .screenTimeOff)
         XCTAssertEqual(Problem.current(snapshot(.gitHubNotConnected)), .gitHubNotConnected)
+        XCTAssertEqual(Problem.current(snapshot(.appNotInstalled)), .gitHubNotConnected)
         XCTAssertEqual(Problem.current(snapshot(.reconnectGitHub)), .reconnectGitHub)
     }
 
+    func testOneAccountInstalledNowhereAndOneNeedingReconnectAsksToReconnect() {
+        var data = snapshot(.twoAccounts)
+        data.settings.accounts[0].state = .appNotInstalled
+        data.settings.accounts[1].state = .needsReconnect
+        XCTAssertEqual(Problem.current(data), .reconnectGitHub)
+    }
+
+    func testOneAccountOfTwoInstalledNowhereShowsNoScreen() {
+        var data = snapshot(.twoAccounts)
+        data.settings.accounts[0].state = .appNotInstalled
+        XCTAssertNil(Problem.current(data))
+    }
+
     func testCardProblemsAndEverydayStatesShowNoScreen() {
-        let screens: Set<Fixture> = [.screenTimeOff, .gitHubNotConnected, .reconnectGitHub]
+        let screens: Set<Fixture> = [.screenTimeOff, .gitHubNotConnected, .appNotInstalled, .reconnectGitHub]
         for fixture in Fixture.allCases where !screens.contains(fixture) {
             XCTAssertNil(Problem.current(snapshot(fixture)), "\(fixture)")
         }

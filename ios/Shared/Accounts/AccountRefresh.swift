@@ -26,6 +26,8 @@ public struct AccountRefresh: Sendable {
         case tokenStopped
         /// GitHub no longer lets Shipped read the account.
         case needsReconnect
+        /// The token reaches no installation of the GitHub App.
+        case appNotInstalled
         /// No answer, or another refusal: tried again next time.
         case failed
     }
@@ -90,9 +92,12 @@ public struct AccountRefresh: Sendable {
             switch error.code {
             case .githubTokenInvalid?:
                 return .tokenStopped
-            case .needsReconnect?, .appNotInstalled?:
+            case .needsReconnect?:
                 reported = WireAccount(id: account.id, login: account.login, state: .needsReconnect)
                 outcome = .needsReconnect
+            case .appNotInstalled?:
+                reported = WireAccount(id: account.id, login: account.login, state: .appNotInstalled)
+                outcome = .appNotInstalled
             default:
                 return .failed
             }

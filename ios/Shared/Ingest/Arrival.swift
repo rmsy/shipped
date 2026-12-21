@@ -93,10 +93,11 @@ enum Arrival {
 
 /// Account changes the Worker reports, applied to the synced settings.
 enum AccountChanges {
-    /// Applies `accounts` and marks every `refused` one as needing
-    /// reconnecting. Only accounts already linked are changed, and a removed
-    /// one stays removed. Returns whether anything changed.
-    static func apply(_ accounts: [WireAccount], refused: [GitHubUserID],
+    /// Applies `accounts`, marks every `refused` one as needing
+    /// reconnecting and every `notInstalled` one as having the App installed
+    /// nowhere. Only accounts already linked are changed, and a removed one
+    /// stays removed. Returns whether anything changed.
+    static func apply(_ accounts: [WireAccount], refused: [GitHubUserID], notInstalled: [GitHubUserID] = [],
                       to settings: inout UserSettings, at now: Date) -> Bool {
         var changed = false
         for index in settings.accounts.indices where settings.accounts[index].removedAt == nil {
@@ -106,8 +107,11 @@ enum AccountChanges {
                 switch reported.state {
                 case .active: account.state = .active
                 case .needsReconnect: account.state = .needsReconnect
+                case .appNotInstalled: account.state = .appNotInstalled
                 case .removed: account.removedAt = now
                 }
+            } else if notInstalled.contains(account.id) {
+                account.state = .appNotInstalled
             } else if refused.contains(account.id) {
                 account.state = .needsReconnect
             }

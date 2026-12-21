@@ -129,7 +129,7 @@ enum SceneRegistry {
         SceneEntry("reconnectGitHub", ticket: 123, fixtures: [.reconnectGitHub]) {
             ProblemScreen(problem: .reconnectGitHub)
         },
-        SceneEntry("gitHubNotConnected", ticket: 123, fixtures: [.gitHubNotConnected]) {
+        SceneEntry("gitHubNotConnected", ticket: 123, fixtures: [.gitHubNotConnected, .appNotInstalled]) {
             ProblemScreen(problem: .gitHubNotConnected)
         },
         SceneEntry("screenTimeOff", ticket: 123, fixtures: [.screenTimeOff]) {

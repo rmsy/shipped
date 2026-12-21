@@ -3,9 +3,11 @@
  * no longer read what Shipped sends it. The deliveries and what each one
  * changes are in worker/README.md, "Lost access".
  *
- * An account loses the installation it lost access to; one revoked, or left
- * with no installation, is marked `needsReconnect`, and its devices are sent
- * its new state in the contract's push payload (`accounts`). Losing an
+ * An account loses the installation it lost access to. One revoked is marked
+ * `needsReconnect`; one left with no installation is marked too, and goes to
+ * devices as `appNotInstalled` (see `accountsForKeys` in devices.ts). Its
+ * devices are sent its new state in the contract's push payload
+ * (`accounts`). Losing an
  * installation is enough to stop its commits reaching the account: counting
  * only looks at accounts whose installations include the push's
  * (`directoryFor` in github.ts), co-authors included. Connecting or
@@ -126,8 +128,10 @@ async function markRevoked(
 
 /**
  * Removes the installation from one account, or from every account that has
- * it when `accountId` is null, in one transaction. Each active account that
- * had it and has no other is marked `needsReconnect` and answered.
+ * it when `accountId` is null, in one transaction. Each account that had it
+ * and has no other is marked `needsReconnect` and answered as
+ * `appNotInstalled`, an already revoked one included, since that changes
+ * what its devices show.
  */
 async function dropInstallation(
   db: D1Database,
@@ -140,15 +144,14 @@ async function dropInstallation(
     db
       .prepare(
         `UPDATE accounts SET state = 'needsReconnect', updated_at = ?2
-          WHERE state = 'active'
-            AND id IN (
+          WHERE id IN (
               SELECT account_id FROM account_installations
                WHERE installation_id = ?1
                  AND (?3 IS NULL OR account_id = ?3))
             AND NOT EXISTS (
               SELECT 1 FROM account_installations o
                WHERE o.account_id = accounts.id AND o.installation_id <> ?1)
-         RETURNING id, login, state`,
+         RETURNING id, login, 'appNotInstalled' AS state`,
       )
       .bind(installationId, now, accountId),
     db

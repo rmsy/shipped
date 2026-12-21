@@ -19,12 +19,14 @@ shield up or takes it down. It runs in the app and in the
   (as the pass screen reads it, `PassRules.running`, so two uses in one
   week open the apps for the earlier one's hour);
   the goal met; otherwise locked, with the reason `reconnect` when every
-  linked account needs reconnecting. It returns the reason and until when it
-  holds. `SubscriptionLapse` says when a subscription ended.
+  linked account the GitHub App is installed for needs reconnecting. It
+  returns the reason and until when it holds. `SubscriptionLapse` says when a subscription ended.
 - **Not set up** means onboarding hasn't finished on this device, no apps
-  are picked, or no GitHub account is linked. Onboarding finishes at the
-  paywall, when `StoreSource.save(.setupFinished)` calls
-  `LockEnforcer.finishSetup(store:)`. That time is kept in the device-only
+  are picked, or no GitHub account is linked that the GitHub App is
+  installed for (`installedAccounts`; one installed nowhere is
+  `appNotInstalled`, with nothing to reconnect, so the app offers Connect
+  GitHub instead). Onboarding finishes at the paywall, when
+  `StoreSource.save(.setupFinished)` calls `LockEnforcer.finishSetup(store:)`. That time is kept in the device-only
   `LockState` (`device/lock-state.json`), because the app's own flag is in
   its `UserDefaults`, which extensions can't read.
 - **Closing days** (`DayCloser`): each day that ended without a close gets

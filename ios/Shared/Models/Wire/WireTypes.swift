@@ -28,6 +28,8 @@ public enum PushMode: String, Codable, CaseIterable, Sendable {
 public enum AccountState: String, Codable, CaseIterable, Sendable {
     case active
     case needsReconnect
+    /// The account reaches no installation of the GitHub App.
+    case appNotInstalled
     /// Removed on another device; the Worker says so before iCloud does.
     case removed
 }
@@ -242,6 +244,7 @@ public struct RegisterRequest: Codable, Equatable, Sendable {
 public enum RefusedKeyCode: String, Codable, CaseIterable, Sendable {
     case badLinkKey
     case needsReconnect
+    case appNotInstalled
 }
 
 /// The answer for one link key, in the order the keys were sent.

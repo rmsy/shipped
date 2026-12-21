@@ -27,6 +27,13 @@ final class ProblemsUITests: XCTestCase {
     }
 
     @MainActor
+    func testTheAppInstalledNowhereOffersConnectingGitHub() {
+        let app = launch(["-fixture", "appNotInstalled"])
+        fix(app, on: "problem.gitHubNotConnected")
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testTurningScreenTimeBackOnGoesBackToToday() {
         let app = launch(["-fixture", "screenTimeOff"])
         fix(app, on: "problem.screenTimeOff")

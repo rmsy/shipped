@@ -220,16 +220,16 @@ async function installationsOf(id: number): Promise<number[]> {
   return results.map((r) => r.installation_id);
 }
 
-/** The push a device gets when these accounts need reconnecting. */
-function told(token: string, ids: number[]): Sent {
+/** The push a device gets when these accounts change to `state`. */
+function told(
+  token: string,
+  ids: number[],
+  state: "needsReconnect" | "appNotInstalled",
+): Sent {
   return {
     token,
     payload: accountsPayload(
-      ids.map((id) => ({
-        id,
-        login: LOGINS[id] ?? "",
-        state: "needsReconnect",
-      })),
+      ids.map((id) => ({ id, login: LOGINS[id] ?? "", state })),
     ),
   };
 }
@@ -252,7 +252,10 @@ describe("github_app_authorization revoked", () => {
     // Revoking the sign-in leaves the installation in place.
     expect(await installationsOf(OCTO)).toEqual([PERSONAL]);
     expect(sent()).toEqual(
-      expect.arrayContaining([told(phone, [OCTO]), told(shared, [OCTO])]),
+      expect.arrayContaining([
+        told(phone, [OCTO], "needsReconnect"),
+        told(shared, [OCTO], "needsReconnect"),
+      ]),
     );
     expect(sent()).toHaveLength(2);
   });
@@ -293,9 +296,26 @@ describe("installation deleted or suspended", () => {
       expect(await installationsOf(REPO_OWNER)).toEqual([PERSONAL]);
       expect(await stateOf(REPO_OWNER)).toBe("active");
       expect(await installationsOf(ORG_ADMIN)).toEqual([ORG_INSTALL]);
-      expect(sent()).toEqual([told(octoPhone, [OCTO])]);
+      expect(sent()).toEqual([told(octoPhone, [OCTO], "appNotInstalled")]);
     });
   }
+
+  it("tells the devices of a revoked account that loses its last installation", async () => {
+    await seedAccount(OCTO, [DELETED]);
+    const phone = await seedDevice(1, [OCTO]);
+    await deliver("github_app_authorization", revokedFixture);
+    const before = sent().length;
+
+    expect(
+      (await deliver("installation", clone(installationDeletedFixture))).status,
+    ).toBe(200);
+
+    expect(await installationsOf(OCTO)).toEqual([]);
+    expect(await stateOf(OCTO)).toBe("needsReconnect");
+    expect(sent().slice(before)).toEqual([
+      told(phone, [OCTO], "appNotInstalled"),
+    ]);
+  });
 
   it("changes nothing when the App is installed", async () => {
     await seedAccount(OCTO, [PERSONAL]);
@@ -355,7 +375,7 @@ describe("leaving an org or a repo", () => {
     await deliver("organization", orgMemberRemovedFixture);
 
     expect(await stateOf(OCTO)).toBe("needsReconnect");
-    expect(sent()).toEqual([told(phone, [OCTO])]);
+    expect(sent()).toEqual([told(phone, [OCTO], "appNotInstalled")]);
   });
 
   it("after leaving an org, a commit they co-authored there reaches none of their devices", async () => {
@@ -467,6 +487,30 @@ describe("after the mark", () => {
     });
   });
 
+  it("a device that missed an uninstall learns it when it registers", async () => {
+    const key = await seedAccount(OCTO, [DELETED]);
+    await deliver("installation", installationDeletedFixture);
+
+    const res = await app.request(
+      "http://worker.test/device/register",
+      await withValidAppCheck({
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          deviceId: deviceId(9),
+          pushToken: pushTokenFor(9),
+          environment: "production",
+          linkKeys: [key],
+        }),
+      }),
+      workerEnv,
+    );
+    expect(res.status).toBe(200);
+    expect(registerResponseSchema.parse(await res.json())).toEqual({
+      results: [{ status: "refused", code: "appNotInstalled" }],
+    });
+  });
+
   it("reconnecting clears the mark and puts the installation back", async () => {
     const key = await seedAccount(OCTO, [DELETED]);
     await deliver("installation", installationDeletedFixture);
@@ -499,7 +543,7 @@ describe("accountsPayload", () => {
     const accounts = Array.from({ length: LINK_KEYS_MAX }, (_, i) => ({
       id: 2_000_000_000 + i,
       login: "x".repeat(39),
-      state: "needsReconnect" as const,
+      state: "appNotInstalled" as const,
     }));
     const payload = accountsPayload(accounts);
     expect(pushPayloadSchema.safeParse(payload).success).toBe(true);

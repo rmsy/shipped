@@ -62,6 +62,8 @@ enum Fixture: String, CaseIterable, Sendable {
     case reconnectGitHub
     /// The only account was removed.
     case gitHubNotConnected
+    /// The GitHub App is installed for the only account nowhere.
+    case appNotInstalled
     /// Screen Time access turned off after setup.
     case screenTimeOff
     /// The picked apps can't be read back, as on a restored phone.
@@ -262,6 +264,11 @@ private struct FixtureBuilder {
         case .gitHubNotConnected:
             var snapshot = setUp(today: 0, history: history(missed: [14]))
             snapshot.settings.accounts[0].removedAt = calendar.date(daysBeforeToday: 1, hour: 18)
+            return snapshot
+
+        case .appNotInstalled:
+            var snapshot = setUp(today: 0, history: history(missed: [14]))
+            snapshot.settings.accounts[0].state = .appNotInstalled
             return snapshot
 
         case .screenTimeOff:

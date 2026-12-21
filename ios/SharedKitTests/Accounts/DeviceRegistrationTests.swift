@@ -143,6 +143,31 @@ final class DeviceRegistrationTests: IngestTestCase {
                        [], "reconnecting, not reauthorizing, fixes it")
     }
 
+    func testAKeyRefusedAsAppNotInstalledMarksTheAccount() async throws {
+        answer = .success(RegisterResponse(results: [.refused(.appNotInstalled)]))
+
+        try await run(at: "2026-12-16T12:00:00Z")
+
+        XCTAssertEqual(try account()?.state, .appNotInstalled)
+        XCTAssertEqual(state.refused, [Counting.isaac: .appNotInstalled])
+        XCTAssertEqual(try DeviceRegistration.needingReauthorization(store.read(.settings), state: state,
+                                                                    now: Counting.time("2026-12-16T12:00:00Z")),
+                       [], "connecting GitHub, not reauthorizing, fixes it")
+    }
+
+    func testAnAccountConnectedAgainAfterTheAppWasInstalledNowhereRegistersAgain() async throws {
+        answer = .success(RegisterResponse(results: [.refused(.appNotInstalled)]))
+        try await run(at: "2026-12-16T12:00:00Z")
+
+        try store.update(.settings) { $0.accounts[0].state = .active }
+        answer = .success(RegisterResponse(results: [.linked(isaacAccount)]))
+        let outcome = try await run(at: "2026-12-16T12:02:00Z")
+
+        XCTAssertEqual(outcome, .registered)
+        XCTAssertEqual(sent.requests.count, 2)
+        XCTAssertEqual(state.refused, [:])
+    }
+
     func testAnAccountReconnectedWithTheSameKeyRegistersAgain() async throws {
         answer = .success(RegisterResponse(results: [.refused(.needsReconnect)]))
         try await run(at: "2026-12-16T12:00:00Z")
