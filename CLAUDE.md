@@ -21,8 +21,8 @@ The v1 product and its design live outside the repo, as Claude artifacts:
 - [Requirements](https://claude.ai/artifact/Bbj1L9gUNqibnwkFTbT1Ng): what the app
   does, and the decision log.
 - [Architecture](https://claude.ai/artifact/LW9vdxhrXek4rVs197f3Kq): the target
-  design. The "Architecture crib notes" below describe the code as it is; the ticket
-  that changes a fact there updates its note.
+  design. Each part's `CLAUDE.md` describes the code as it is (see "How the parts
+  fit together"); the ticket that changes a fact there updates that note.
 - [Ticket plan](https://claude.ai/artifact/971cJxwqRpM8CLUCJGU4HT): the waves and how
   the tickets fit together.
 - The design reference and the onboarding prototype: see "Design".
@@ -82,7 +82,15 @@ bundle exec fastlane build_for_testing # build for both lanes; then add without_
 bundle exec fastlane beta   # TestFlight
 ```
 
-## Architecture crib notes
+## How the parts fit together
+
+A part's short note lives in a `CLAUDE.md` in its own folder: a screen in `ios/Shipped/Features/<Feature>/`, a shared module in `ios/Shared/<Module>/`, and so on.
+Claude Code loads a folder's note by itself when a session reads or edits a file there.
+Before you change a folder, read its `CLAUDE.md` and `README.md`.
+`git ls-files '*/CLAUDE.md'` lists every note.
+
+The notes below are the ones no single folder owns.
+A ticket describes its change in its own folder, never here (see "Stay inside Owns").
 
 - **Two Worker environments** (#137): production (`shipped`) at the top of
   `worker/wrangler.toml` and staging (`shipped-staging`, its own D1 and GitHub
@@ -122,6 +130,10 @@ bundle exec fastlane beta   # TestFlight
 - Tests: Vitest for worker, XCTest for iOS. Every new pure function ships with unit
   tests; every external-facing handler ships with at least a happy-path and an
   error-path test.
+- Markdown: one sentence per line, with a blank line between list items.
+  Never re-wrap lines you aren't changing.
+  Git reads two edits to one wrapped paragraph, or to lines next to each other, as a conflict, even when they change different sentences.
+  Older docs are still wrapped at a column: when you change a sentence there, put it on lines of its own and leave the lines around it as they are.
 
 ## Personal setup only
 
@@ -321,14 +333,18 @@ Several agents work at the same time, each in its own worktree.
 
 - **Stay inside "Owns".** If the ticket cannot be done without editing a file outside
   it, stop and say so.
-  - **Except docs that describe your change.** A Markdown doc, README or line of this
-    file that your change makes out of date, or that should mention what your change
-    adds, is updated in the same pull request, wherever it lives, without asking. It
-    does not include code or its comments. Do not file a follow-up for such a doc.
-  - **iOS docs live in the folder they describe.** A feature, Shared module or
-    extension is documented in a `README.md` in its own folder (create it if there
-    is none), not in `ios/README.md`, which keeps only app-wide setup, tests and
-    conventions and a list of links. A new folder README adds one line to that list.
+  - **Except docs that describe your change.** A Markdown doc, README or folder
+    `CLAUDE.md` that your change makes out of date, or that should mention what your
+    change adds, is updated in the same pull request, wherever it lives, without
+    asking. It does not include code or its comments. Do not file a follow-up for
+    such a doc.
+  - **Docs live in the folder they describe.**
+    A feature, Shared module or extension is documented in its own folder: what every session working there must know in a short `CLAUDE.md`, and the detail in a `README.md`.
+    Create either if there is none.
+    Nothing lists them, so a new one adds no line anywhere else.
+    `ios/README.md` keeps only app-wide setup, tests and conventions.
+  - **Never describe your change in this file.**
+    Edit this file only to correct a line your change made false, or when your ticket owns it.
 - **Do not edit any `package.json`, the lockfile, the Gemfile, `ios/project.yml` or
   CI** unless the ticket owns them. If a dependency, target or build setting is
   missing, stop and say so.
@@ -343,8 +359,13 @@ Several agents work at the same time, each in its own worktree.
   When two tickets started together find each other, the higher-numbered one yields.
   If the overlapping pull request fixes no issue (a Dependabot bump, say), stop and
   say so. Adding a line to a shared list, such as the scene registry, the widget
-  bundle, a route mount or the list of READMEs in `ios/README.md`, is not an
-  overlap.
+  bundle or a route mount, is not an overlap.
+- **No file that every ticket adds to.**
+  Two pull requests that add a line at the same place conflict, however small the lines.
+  So a ticket keeps its notes, lists and registrations in its own feature's folder, and never creates a file or list that later tickets must each add to.
+  Where a list has to gather the features, it has one line per feature, in alphabetical order.
+  If your ticket can only be done by adding to a file that other tickets also add to, do it, name the file in the pull request and file an issue to split it.
+  Still shared until #470 splits them: the scene registry, the fixtures, Today's card sources and the audit exemptions.
 - **The contract is frozen** once #86 has merged: `ios/Shared/Models/` and
   `contract/`. If the contract is missing something your ticket needs, stop and raise
   it; do not change it in your pull request.

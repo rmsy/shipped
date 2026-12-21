@@ -155,60 +155,12 @@ audit on whatever a UI test is showing, such as a sheet a flow opens.
 
 ## Where each part is documented
 
-Each part documents itself in a `README.md` in its own folder.
+Each part documents itself in its own folder, in `Shipped/Features/<Feature>/`, `Shared/<Module>/` or `Extensions/<Extension>/`.
+A `README.md` there has the detail, and a short `CLAUDE.md` has what every session working there must know.
+`git ls-files 'ios/**/README.md' 'ios/**/CLAUDE.md'` lists them; nothing else does, so a new one adds no line here.
 
-- [App shell](Shipped/App/README.md): what shows first, `AppModel`, routes,
-  fixtures and opening one screen.
-- [Design system](Shipped/DesignSystem/README.md), and its
-  [dot field](Shipped/DesignSystem/DotField/README.md).
-- [Onboarding](Shipped/Features/Onboarding/README.md): the flow, and how a
-  step plugs into it.
-- [Onboarding's Screen Time, apps and notifications steps](Shipped/Features/Onboarding/Setup/README.md).
-- [Second device](Shipped/Features/SecondDevice/README.md): welcome back, finish
-  setup, start fresh, and the wait for iCloud before onboarding.
-- [Paywall and subscriptions](Shipped/Features/Paywall/README.md): the
-  subscription state in the store, the paywall and the trial reminder.
-- [Subscription](Shipped/Features/Subscription/README.md): a payment
-  problem, "Subscription ended" and Settings › Subscription.
-- [Recap](Shipped/Features/Recap/README.md): when the recap plays, and the
-  pages after the goal.
-- [Today](Shipped/Features/Today/README.md): cards on Today.
-- [Cards](Shipped/Features/Cards/README.md): commits that didn't count, the
-  GitHub outage banner and messages for every user, from Remote Config.
-- [When something is off](Shipped/Features/Problems/README.md): the
-  problem screens, their two cards on Today, and the Screen Time check.
-- [Settings](Shipped/Features/Settings/README.md): its pages, how a change
-  is saved, and the warning before one that locks apps again.
-- [Notifications](Shipped/Features/Notifications/README.md): the style,
-  this device's switch, asking iOS, and the note when they're off there.
-- [Help and feedback](Shipped/Features/Help/README.md): what a feedback
-  email carries, and what it never does.
-- [GitHub accounts](Shipped/Features/Accounts/README.md): the list in
-  Settings, adding, removing, reconnecting and reauthorizing.
-- [Lines on Today](Shipped/Features/Motivation/README.md): the picker, its
-  lines and quotes, and which are approved.
-- [Emergency pass](Shared/Pass/README.md): the rules, ending it, and the
-  Live Activity's data; its [screen](Shipped/Features/EmergencyPass/README.md).
-- [Lock](Shared/Lock/README.md): the lock decision, closing missed days,
-  the shield and the day-end schedule.
-- [Ingest](Shared/Ingest/README.md): taking in commits from a push, the
-  catch-up from the Worker's log and background refresh.
-- [Accounts](Shared/Accounts/README.md): connecting GitHub, link keys and
-  tokens, registering this device, refreshing and removing an account.
-- [Backend](Shared/Backend/README.md): which Worker and GitHub App a build
-  talks to, and App Check's debug tokens.
-- [Backfill](Shared/Backfill/README.md): reading GitHub with this device's
-  token: the goal step's 28 days, holes the Worker's log can't fill, and the
-  repo list.
-- [Widgets](Extensions/Widgets/README.md).
-- [iCloud sync](Shared/Sync/README.md): records, merge rules and
-  `CloudSync`.
-
-A ticket that adds or changes a part writes its docs in that part's folder,
-in `Shipped/Features/<Feature>/`, `Shared/<Module>/` or
-`Extensions/<Extension>/`, creating the `README.md` if there isn't one, and
-adds one line here when it creates one. This file keeps only what spans the
-whole app: setup, signing, releasing, tests and the conventions below.
+A ticket that adds or changes a part writes its docs in that part's folder, creating either file if there isn't one.
+This file keeps only what spans the whole app: setup, signing, releasing, tests and the conventions below.
 
 ## Strings and formatting
 
