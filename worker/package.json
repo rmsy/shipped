@@ -9,7 +9,7 @@
     "predev": "pnpm build:public --dev",
     "dev": "wrangler dev",
     "predeploy:prod": "pnpm build:public",
-    "deploy:prod": "wrangler deploy",
+    "deploy:prod": "wrangler deploy --env=\"\"",
     "predeploy:staging": "pnpm build:public",
     "deploy:staging": "wrangler deploy --env staging",
     "test": "vitest run",
@@ -17,7 +17,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "db:migrate:local": "wrangler d1 migrations apply shipped-devices --local",
-    "db:migrate:prod": "wrangler d1 migrations apply shipped-devices --remote",
+    "db:migrate:prod": "wrangler d1 migrations apply shipped-devices --remote --env=\"\"",
     "db:migrate:staging": "wrangler d1 migrations apply shipped-devices-staging --remote --env staging"
   },
   "dependencies": {
