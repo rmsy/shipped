@@ -18,6 +18,7 @@ import {
   mockFetch,
   resetDb,
   withValidAppCheck,
+  type FetchCall,
   type FetchMockHandle,
 } from "./helpers";
 
@@ -43,11 +44,15 @@ interface FakeGitHub {
   user?: { id: number; login: string };
   installations?: number[];
   emails?: { email: string; verified: boolean }[];
-  /** A status to answer every call with, or one path's calls. */
-  status?: number;
+  /** A status to answer one path's calls with. */
+  checkStatus?: number;
+  installationsStatus?: number;
   emailsStatus?: number;
-  /** Runs before /user is answered, to stand for something happening meanwhile. */
-  beforeUser?: () => Promise<void>;
+  /**
+   * Runs before the token check is answered, to stand for something
+   * happening meanwhile. If it throws, GitHub can't be reached.
+   */
+  beforeCheck?: () => Promise<void>;
 }
 
 function json(body: unknown, status = 200): Response {
@@ -57,6 +62,9 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
+/** Where GitHub says whether Shipped's App issued a token. */
+const CHECK_PATH = `/applications/${env.GITHUB_CLIENT_ID}/token`;
+
 function fakeGitHub(fake: FakeGitHub): FetchMockHandle {
   handle?.restore();
   handle = mockFetch(
@@ -65,14 +73,21 @@ function fakeGitHub(fake: FakeGitHub): FetchMockHandle {
       if (url.hostname !== "api.github.com") {
         return new Response("unexpected", { status: 500 });
       }
-      if (fake.status !== undefined) {
-        return json({ message: "nope" }, fake.status);
-      }
       switch (url.pathname) {
-        case "/user":
-          await fake.beforeUser?.();
-          return json(fake.user ?? { id: 5550001, login: "octo-shipper" });
+        case CHECK_PATH:
+          await fake.beforeCheck?.();
+          if (fake.checkStatus !== undefined) {
+            return json({ message: "nope" }, fake.checkStatus);
+          }
+          return json({
+            id: 1,
+            app: { client_id: env.GITHUB_CLIENT_ID },
+            user: fake.user ?? { id: 5550001, login: "octo-shipper" },
+          });
         case "/user/installations": {
+          if (fake.installationsStatus !== undefined) {
+            return json({ message: "nope" }, fake.installationsStatus);
+          }
           const ids = fake.installations ?? [70000002, 70000011];
           return json({
             total_count: ids.length,
@@ -98,10 +113,34 @@ function fakeGitHub(fake: FakeGitHub): FetchMockHandle {
   return handle;
 }
 
-function githubCalls(): number {
-  return (handle?.calls ?? []).filter((c) => c.url.includes("api.github.com"))
-    .length;
+function githubRequests(): FetchCall[] {
+  return (handle?.calls ?? []).filter(
+    (c) => new URL(c.url).hostname === "api.github.com",
+  );
 }
+
+/** The paths GitHub was asked, in order. */
+function githubPaths(): string[] {
+  return githubRequests().map((c) => new URL(c.url).pathname);
+}
+
+function githubCalls(): number {
+  return githubRequests().length;
+}
+
+/**
+ * GitHub's answers about the token of someone who signed in to another
+ * GitHub App: the check has never heard of it, while the calls made with the
+ * token itself work and list that App's installations.
+ */
+const FROM_ANOTHER_APP: FakeGitHub = {
+  checkStatus: 404,
+  installations: [99999999],
+};
+
+const UNREACHABLE: FakeGitHub = {
+  beforeCheck: () => Promise.reject(new TypeError("network")),
+};
 
 // --- Requests ---------------------------------------------------------------
 
@@ -254,29 +293,71 @@ describe("POST /accounts/connect", () => {
     expect(stored).not.toContain("unverified");
   });
 
-  it("asks GitHub with the caller's token", async () => {
+  it("checks the token as Shipped's App first, then asks with the token", async () => {
     await connected();
-    const calls = (handle?.calls ?? []).filter((c) =>
-      c.url.includes("api.github.com"),
+    const [check, ...others] = githubRequests();
+    expect(githubPaths()[0]).toBe(CHECK_PATH);
+    expect(check?.method).toBe("POST");
+    expect(check?.headers.authorization).toBe(
+      `Basic ${btoa(`${env.GITHUB_CLIENT_ID}:${env.GITHUB_CLIENT_SECRET}`)}`,
     );
-    expect(calls.map((c) => new URL(c.url).pathname).sort()).toEqual([
-      "/user",
+    expect(JSON.parse(check?.body ?? "")).toEqual({ access_token: TOKEN });
+
+    expect(githubPaths().slice(1).sort()).toEqual([
       "/user/emails",
       "/user/installations",
     ]);
-    for (const c of calls) {
+    for (const c of others) {
       expect(c.headers.authorization).toBe(`Bearer ${TOKEN}`);
     }
   });
 
-  it("refuses a token GitHub rejects, and stores nothing", async () => {
-    fakeGitHub({ status: 401 });
+  // 404 for a token another App issued, or an expired or revoked one; 422
+  // for something GitHub doesn't read as a token.
+  it.each([404, 422])(
+    "refuses a token Shipped's App didn't issue (%i), and stores nothing",
+    async (checkStatus) => {
+      fakeGitHub({ ...FROM_ANOTHER_APP, checkStatus });
+      await expectError(await connect(), 401, "githubTokenInvalid");
+      expect(githubPaths()).toEqual([CHECK_PATH]);
+      expect(await everythingStored()).toBe("[[],[],[],[],[],[],[]]");
+    },
+  );
+
+  it("changes nothing of a linked account for another App's token", async () => {
+    await connected();
+    const before = await everythingStored();
+    fakeGitHub(FROM_ANOTHER_APP);
+    await expectError(await connect(), 401, "githubTokenInvalid");
+    expect(await everythingStored()).toBe(before);
+  });
+
+  it("answers githubUnreachable when the check can't be reached", async () => {
+    fakeGitHub(UNREACHABLE);
+    await expectError(await connect(), 502, "githubUnreachable");
+    expect(githubPaths()).toEqual([CHECK_PATH]);
+    expect(await everythingStored()).toBe("[[],[],[],[],[],[],[]]");
+  });
+
+  // 401: the Worker's own credentials; 403 and 429: rate limits. None says
+  // anything about the token, so the user isn't told to sign in again.
+  it.each([401, 403, 429, 500])(
+    "doesn't blame the token when the check answers %i",
+    async (checkStatus) => {
+      fakeGitHub({ checkStatus });
+      await expectError(await connect(), 502, "githubUnreachable");
+      expect(githubPaths()).toEqual([CHECK_PATH]);
+    },
+  );
+
+  it("refuses a token GitHub rejects after the check, and stores nothing", async () => {
+    fakeGitHub({ installationsStatus: 401 });
     await expectError(await connect(), 401, "githubTokenInvalid");
     expect(await everythingStored()).toBe("[[],[],[],[],[],[],[]]");
   });
 
-  it("answers githubUnreachable when GitHub errors", async () => {
-    fakeGitHub({ status: 503 });
+  it("answers githubUnreachable when GitHub errors after the check", async () => {
+    fakeGitHub({ installationsStatus: 503 });
     await expectError(await connect(), 502, "githubUnreachable");
   });
 
@@ -564,9 +645,34 @@ describe("POST /accounts/:id/refresh", () => {
     expect(await installationsOf(5550001)).toEqual([70000002, 70000011]);
   });
 
-  it("refuses a token GitHub rejects", async () => {
+  it("refuses a token another App issued, changing nothing", async () => {
     const { linkKey } = await connected();
-    fakeGitHub({ status: 401 });
+    const before = await everythingStored();
+    fakeGitHub(FROM_ANOTHER_APP);
+    await expectError(
+      await refresh(5550001, linkKey),
+      401,
+      "githubTokenInvalid",
+    );
+    expect(githubPaths()).toEqual([CHECK_PATH]);
+    expect(await everythingStored()).toBe(before);
+  });
+
+  it("answers githubUnreachable when the check can't be reached, changing nothing", async () => {
+    const { linkKey } = await connected();
+    const before = await everythingStored();
+    fakeGitHub(UNREACHABLE);
+    await expectError(
+      await refresh(5550001, linkKey),
+      502,
+      "githubUnreachable",
+    );
+    expect(await everythingStored()).toBe(before);
+  });
+
+  it("refuses a token GitHub rejects after the check", async () => {
+    const { linkKey } = await connected();
+    fakeGitHub({ installationsStatus: 401 });
     await expectError(
       await refresh(5550001, linkKey),
       401,
@@ -598,7 +704,7 @@ describe("POST /accounts/:id/refresh", () => {
   it("leaves nothing behind when the account is removed while GitHub is asked", async () => {
     const { linkKey } = await connected();
     fakeGitHub({
-      beforeUser: async () => {
+      beforeCheck: async () => {
         await env.DB.batch(
           [...ACCOUNT_TABLES, "accounts"].map((t) =>
             env.DB.prepare(

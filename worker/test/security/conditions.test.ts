@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { env } from "cloudflare:test";
 
 import app from "../../src/index";
+import { ACCOUNT_TABLES } from "../../src/accounts";
 import { APNS_HOSTS, _resetApnsJwtCache } from "../../src/apns";
 import { _resetJwksCacheForTests } from "../../src/app-check";
 import {
@@ -29,6 +30,7 @@ import type { Env } from "../../src/env";
 import { hex } from "../../src/bytes";
 import {
   appCheckJwksHandler,
+  expectError,
   installP8IntoEnv,
   makeTestP8,
   mockFetch,
@@ -46,12 +48,17 @@ const TEAMMATE = { id: 5550003, login: "org-admin" };
 const PERSONAL = 70000002;
 const ORG = 70000011;
 const WORK_EMAIL = "Octo@Work.example";
+/** Another GitHub App that Octo signed in to, and where it's installed. */
+const OTHER_APP = "Iv23liANOTHERAPP";
+const OTHER_APPS_INSTALLATION = 80000001;
 const EMAIL_KEY = "security-review-email-key-0123456789";
 
 // --- A fake GitHub and APNs -------------------------------------------------
 
 /** What the fake GitHub says about whoever's token is presented. */
 interface GitHubUser {
+  /** The client ID of the GitHub App that issued the token. */
+  app: string;
   user: { id: number; login: string };
   installations: number[];
   emails: string[];
@@ -77,18 +84,42 @@ beforeEach(async () => {
   tokens = new Map([
     [
       "ghu_octo",
-      { user: OCTO, installations: [PERSONAL, ORG], emails: [WORK_EMAIL] },
+      {
+        app: env.GITHUB_CLIENT_ID,
+        user: OCTO,
+        installations: [PERSONAL, ORG],
+        emails: [WORK_EMAIL],
+      },
     ],
     [
       "ghu_other",
-      { user: OTHER, installations: [PERSONAL], emails: ["other@example.com"] },
+      {
+        app: env.GITHUB_CLIENT_ID,
+        user: OTHER,
+        installations: [PERSONAL],
+        emails: ["other@example.com"],
+      },
     ],
   ]);
   handle = mockFetch(
-    appCheckJwksHandler((req) => {
+    appCheckJwksHandler(async (req) => {
       const url = new URL(req.url);
       if (url.hostname !== "api.github.com") {
         return new Response(null, { status: 200 }); // APNs takes it
+      }
+      const checkedApp = /^\/applications\/([^/]+)\/token$/.exec(
+        url.pathname,
+      )?.[1];
+      if (checkedApp !== undefined) {
+        const { access_token } = await req.json<{ access_token: string }>();
+        const checked = tokens.get(access_token);
+        // GitHub answers the same for no token and another App's.
+        return checked?.app === checkedApp
+          ? Response.json({
+              app: { client_id: checkedApp },
+              user: checked.user,
+            })
+          : Response.json({ message: "Not Found" }, { status: 404 });
       }
       const token = req.headers.get("authorization")?.replace(/^Bearer /, "");
       const who = token === undefined ? undefined : tokens.get(token);
@@ -96,8 +127,6 @@ beforeEach(async () => {
         return Response.json({ message: "Bad credentials" }, { status: 401 });
       }
       switch (url.pathname) {
-        case "/user":
-          return Response.json(who.user);
         case "/user/installations":
           return Response.json({
             total_count: who.installations.length,
@@ -488,6 +517,59 @@ describe("condition 4: a device without iCloud Keychain connects itself", () => 
 });
 
 // --- The rest of the threat table ---------------------------------------------
+
+describe("threat: linking an account you don't control", () => {
+  /** Octo's token from the other App, which reaches these installations. */
+  function signInElsewhere(installations: number[]): string {
+    const token = "ghu_octo_elsewhere";
+    tokens.set(token, {
+      app: OTHER_APP,
+      user: OCTO,
+      installations,
+      emails: [WORK_EMAIL],
+    });
+    return token;
+  }
+
+  /** Every row of every account. */
+  async function stored(): Promise<unknown[]> {
+    const tables = ["accounts", ...ACCOUNT_TABLES];
+    return (
+      await Promise.all(tables.map((t) => rows(`SELECT * FROM ${t}`)))
+    ).flat();
+  }
+
+  it("takes no token of the victim's that another GitHub App issued (#388)", async () => {
+    const res = await call("POST", "/accounts/connect", {
+      body: { githubToken: signInElsewhere([OTHER_APPS_INSTALLATION]) },
+    });
+
+    await expectError(res, 401, "githubTokenInvalid");
+    expect(await stored()).toEqual([]);
+  });
+
+  // An App installed nowhere would otherwise take away the victim's
+  // installations, as a token of Shipped's own that reaches none does.
+  it.each([[[OTHER_APPS_INSTALLATION]], [[]]])(
+    "leaves a linked account as it was, on connect and refresh (reaching %j)",
+    async (installations) => {
+      const key = await connect("ghu_octo");
+      const before = await stored();
+      const body = { githubToken: signInElsewhere(installations) };
+
+      for (const res of [
+        await call("POST", "/accounts/connect", { body }),
+        await call("POST", `/accounts/${OCTO.id}/refresh`, {
+          body,
+          keys: [key],
+        }),
+      ]) {
+        await expectError(res, 401, "githubTokenInvalid");
+      }
+      expect(await stored()).toEqual(before);
+    },
+  );
+});
 
 describe("threat: registering for someone else's commits", () => {
   it("needs their key: a made-up one links nothing and creates no device", async () => {

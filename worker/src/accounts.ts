@@ -8,10 +8,10 @@
  *
  * GitHub is never the user's identity here: an account is a source of
  * commits, linked to whichever devices hold one of its link keys. The Worker
- * learns who a token belongs to, which installations of the Shipped GitHub
- * App it reaches and its verified emails, then forgets the token. Every
- * route checks App Check, validates with the contract's schemas and answers
- * errors with the contract's error body.
+ * takes only a token the Shipped GitHub App issued, learns who it belongs to,
+ * which of the App's installations it reaches and its verified emails, then
+ * forgets the token. Every route checks App Check, validates with the
+ * contract's schemas and answers errors with the contract's error body.
  */
 
 import { Hono, type Context } from "hono";
@@ -31,9 +31,10 @@ import { emailHashes } from "./email-hash";
 import type { Env } from "./env";
 import { contractError, parseBody, parseLinkKeys, unixNow } from "./errors";
 import {
+  checkUserToken,
   fetchAccessibleInstallationIds,
-  fetchUser,
   fetchVerifiedEmails,
+  type GitHubFailureReason,
   type GitHubUser,
 } from "./github-api";
 import {
@@ -64,7 +65,7 @@ accounts.post("/connect", async (c) => {
   const held = heldKeys(c);
   if (held === null) return contractError(c, "invalidRequest", "link keys");
 
-  const github = await askGitHub(body.data.githubToken);
+  const github = await askGitHub(c.env, body.data.githubToken);
   if (!github.ok) return contractError(c, github.code, github.message);
   const { user } = github;
   if (github.installationIds.length === 0) return refuseUninstalled(c, user.id);
@@ -111,7 +112,7 @@ accounts.post("/:id/refresh", async (c) => {
   if (!auth.ok) return auth.response;
   const { id } = auth;
 
-  const github = await askGitHub(body.data.githubToken);
+  const github = await askGitHub(c.env, body.data.githubToken);
   if (!github.ok) return contractError(c, github.code, github.message);
   const { user } = github;
   if (user.id !== id) {
@@ -306,30 +307,24 @@ type GitHubAnswer =
 
 /**
  * Who the token belongs to, the Shipped installations it reaches (possibly
- * none) and its verified emails. The emails are optional: if GitHub won't or
- * can't list them, `emails` is null and the stored hashes are kept.
+ * none) and its verified emails. GitHub is first asked whether Shipped's App
+ * issued the token; if not, nothing else is asked, so another App's token
+ * proves nothing about its user and never gets as far as the installations,
+ * which would be the other App's (#388). The emails are optional: if GitHub
+ * won't or can't list them, `emails` is null and the stored hashes are kept.
  */
-async function askGitHub(token: string): Promise<GitHubAnswer> {
-  const [user, installations, emails] = await Promise.all([
-    fetchUser(token),
+async function askGitHub(env: Env, token: string): Promise<GitHubAnswer> {
+  const user = await checkUserToken(env, token);
+  if (!user.ok) return refusal(user.reason);
+
+  const [installations, emails] = await Promise.all([
     fetchAccessibleInstallationIds(token),
     fetchVerifiedEmails(token),
   ]);
-  const results = [user, installations, emails];
-  if (results.some((r) => !r.ok && r.reason === "unauthorized")) {
-    return {
-      ok: false,
-      code: "githubTokenInvalid",
-      message: "GitHub refused the token",
-    };
+  if (!emails.ok && emails.reason === "unauthorized") {
+    return refusal(emails.reason);
   }
-  if (!user.ok || !installations.ok) {
-    return {
-      ok: false,
-      code: "githubUnreachable",
-      message: "GitHub lookup failed",
-    };
-  }
+  if (!installations.ok) return refusal(installations.reason);
   const listed = emails.ok ? emails.data : null;
   if (listed === null) {
     console.warn("accounts: GitHub did not list the account's emails");
@@ -340,6 +335,21 @@ async function askGitHub(token: string): Promise<GitHubAnswer> {
     installationIds: [...installations.data],
     emails: listed,
   };
+}
+
+/** The error for a token GitHub refused, or for no usable answer from it. */
+function refusal(reason: GitHubFailureReason): GitHubAnswer {
+  return reason === "unauthorized"
+    ? {
+        ok: false,
+        code: "githubTokenInvalid",
+        message: "GitHub refused the token",
+      }
+    : {
+        ok: false,
+        code: "githubUnreachable",
+        message: "GitHub lookup failed",
+      };
 }
 
 /**
