@@ -14,6 +14,10 @@ public struct RegistrationState: Codable, Equatable, Sendable {
     public var failures = 0
     public var failure: RegistrationFailure?
     public var retryAt: Date?
+    /// Until when the Worker asked this device to wait, if it did: its
+    /// `retryAfter`, or the retry time of a rate limit that came without
+    /// one.
+    public var waitAskedUntil: Date?
     /// Linked accounts with no key on this device, and since when.
     public var keyMissingSince: [GitHubUserID: Date] = [:]
 
@@ -49,6 +53,21 @@ public struct DeviceRegistration: Sendable {
         case changed
         /// The time to try again after a failure came.
         case retry
+        /// The user asked to try again: registers a failure or a change
+        /// now, unless the Worker asked to wait.
+        case userAsked
+
+        /// Which of two triggers to keep while a run is busy, the higher
+        /// first. Before the retry time (`isDue`), the user asking is sent
+        /// for a failure as well as a change, a change only for a change,
+        /// and the others not at all.
+        public var precedence: Int {
+            switch self {
+            case .userAsked: 2
+            case .changed: 1
+            case .appOpen, .retry: 0
+            }
+        }
     }
 
     public enum Outcome: Equatable, Sendable {
@@ -175,14 +194,17 @@ public struct DeviceRegistration: Sendable {
         state.failures = 0
         state.failure = nil
         state.retryAt = nil
+        state.waitAskedUntil = nil
     }
 
     private func failed(_ error: Error, state: inout RegistrationState, now: Date) -> Outcome {
         let failure = RegistrationFailure(error)
         state.failures += 1
         state.failure = failure
-        state.retryAt = now.addingTimeInterval(Self.backoff(failures: state.failures,
-                                                            retryAfter: (error as? WorkerError)?.retryAfter))
+        let retryAfter = (error as? WorkerError)?.retryAfter
+        state.retryAt = now.addingTimeInterval(Self.backoff(failures: state.failures, retryAfter: retryAfter))
+        state.waitAskedUntil = retryAfter.map(now.addingTimeInterval)
+            ?? (failure == .refused(.rateLimited) ? state.retryAt : nil)
         if case .refused(let code) = failure {
             _ = try? store.update(.deviceMarkers) { $0.registrationError = code }
         }
@@ -198,19 +220,31 @@ public struct DeviceRegistration: Sendable {
     }
 
     /// Whether to register now. A change (`changed`, or another
-    /// fingerprint) is sent at once, unless the Worker asked to wait; a
-    /// failure waits for its retry time; and app open sends a registration
-    /// a day old again.
+    /// fingerprint) is sent at once, and so is a failure the user asks to
+    /// try again, unless the Worker asked to wait; otherwise a failure
+    /// waits for its retry time; and app open sends a registration a day
+    /// old again.
     static func isDue(_ fingerprint: String, state: RegistrationState, changed: Bool = false, registeredAt: Date?,
                       trigger: Trigger, now: Date) -> Bool {
         let changed = changed || fingerprint != state.registered
+        if let until = state.waitAskedUntil, now < until { return false }
         if let retryAt = state.retryAt, now < retryAt {
-            return trigger == .changed && changed && state.failure != .refused(.rateLimited)
+            return trigger == .userAsked || (trigger == .changed && changed)
         }
         if state.failure != nil || changed { return true }
         guard trigger == .appOpen else { return false }
         guard let registeredAt, registeredAt <= now else { return true }
         return now.timeIntervalSince(registeredAt) >= dailyInterval
+    }
+
+    /// When to run next unasked, and with which trigger: when the Worker's
+    /// wait ends, as a change, so a change it held back goes then rather
+    /// than at a later retry time; at the retry time; and when a missing
+    /// key's wait ends, so the account is offered for reauthorizing.
+    public static func nextWake(_ state: RegistrationState, now: Date) -> (at: Date, trigger: Trigger)? {
+        let waits = [state.waitAskedUntil.map { ($0, Trigger.changed) }, state.retryAt.map { ($0, Trigger.retry) }]
+        let keyWaits = state.keyMissingSince.values.map { ($0.addingTimeInterval(keyWait), Trigger.retry) }
+        return (waits.compactMap { $0 } + keyWaits).filter { $0.0 > now }.min { $0.0 < $1.0 }
     }
 
     /// How long to wait after `failures` failures in a row: 30 seconds,
