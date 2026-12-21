@@ -3,8 +3,8 @@
 Paths are from `ios/`.
 
 `Shipped/App/` holds the app's frame (#88). Screen tickets fill in their own
-folder under `Shipped/Features/` and never edit the shell, except for their
-lines in `SceneRegistry.swift`.
+folder under `Shipped/Features/` and never edit the shell.
+A new feature adds its one line to the lists that gather every feature's scenes and fixtures (see "Fixtures" below and "Opening one screen alone").
 
 - **What shows first** is decided in one place, `FirstScreen.decide`: setup
   not finished on this device shows onboarding, unless iCloud brought an
@@ -63,7 +63,9 @@ lines in `SceneRegistry.swift`.
 - **Fixtures** (`Shipped/App/Fixtures/`, debug builds only): named data for
   every state a screen draws, all on Thursday, December 17, 2026 at 2:00 PM.
   Every set-up fixture lists 14 repos, and `twoAccounts` switches two off.
-  A ticket that needs another state adds a case to `Fixture`.
+  Each feature keeps its own in a `Fixture+<Feature>.swift` in its folder: the name, the data, and the list `Fixture.allCases` gathers.
+  A ticket that needs another state adds it to its own feature's file, and any screen may use it; `Fixtures/Fixture+Shell.swift` holds the ones from before the split, and nothing is added there.
+  A feature's first fixture adds its list's one line to `Fixture.allCases`, in alphabetical order.
 - **Cards on Today**: see
   [Features/Today/README.md](../Features/Today/README.md).
 - **Remote Config, analytics and haptics** go through
@@ -96,8 +98,9 @@ Release build fails:
 #endif
 ```
 
-A screen registers in `Shipped/App/SceneRegistry.swift`, one line with its
-name, its ticket and the fixtures it should open on.
+A screen registers in its feature's `SceneSet+<Feature>.swift`, in the feature's own folder, one line with its name, its ticket and the fixtures it should open on.
+`SceneRegistry.sets` in `Shipped/App/SceneRegistry.swift` gathers them, one line per feature in alphabetical order, so a screen ticket never edits that file.
+A feature whose state shows on another feature's scene, as a card does on Today, names the pair under `alsoOn` in its own file (`alsoOn: ["today": [.appsUnreadable]]`) instead of adding to the other feature's fixtures.
 `ShippedTests/App/SceneRenderTests.swift` renders every registered scene on
 each of its fixtures, at the default text size in light and the largest
 accessibility size in dark, in seconds, so a new line is tested without

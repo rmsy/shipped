@@ -46,7 +46,7 @@ one step alone for the scene launcher, the accessibility audit and
 screenshots, as the flow shows it but without its header: on its surface,
 the one it sets for itself included, with its own Back on VoiceOver's
 escape gesture; finishing does nothing. A step adds its scene with one line
-in `SceneRegistry`, `OnboardingStepHost(.screenTime)`, or passes its view
+in `SceneSet+Onboarding.swift`, `OnboardingStepHost(.screenTime)`, or passes its view
 when it needs one of its own, as `Practice/PracticeScene.swift` does.
 
 `ShippedUITests/Onboarding/OnboardingWalk.swift` holds what the onboarding UI

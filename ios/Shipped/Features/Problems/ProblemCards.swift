@@ -29,6 +29,14 @@ enum ProblemCards {
     static let repeatedFailures = 3
 }
 
+extension TodayCardSources {
+    /// This feature's cards on Today.
+    @MainActor static let problems: [Source] = [
+        ProblemCards.appsUnreadable,
+        ProblemCards.registrationFailing,
+    ]
+}
+
 private struct AppsUnreadableCardView: View {
     let id: String
     @Environment(Router.self) private var router

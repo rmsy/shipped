@@ -45,7 +45,7 @@ as the orange onboarding steps do.
 
 ## The payment card on Today
 
-`PaymentProblemCard.offer` is Today's line in `TodayCardSources.all`
+`PaymentProblemCard.offer` is Today's line in `TodayCardSources.subscription`
 (urgency `attention`). Update payment opens Apple's payment details
 (`https://apps.apple.com/account/billing`); either choice puts the card
 away for that payment problem, keyed by the day its grace period ends in

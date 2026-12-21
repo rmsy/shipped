@@ -29,6 +29,16 @@ final class FixtureTests: XCTestCase {
         }
     }
 
+    func testNamesAreUniqueAndFindTheirFixture() {
+        // The features' lists are gathered by hand, so nothing else stops
+        // two fixtures sharing a name.
+        let names = Fixture.allCases.map(\.rawValue)
+        XCTAssertEqual(Set(names).count, names.count)
+        XCTAssertEqual(Fixture(rawValue: "goalMet"), .goalMet)
+        XCTAssertEqual("\(Fixture.goalMet)", "goalMet")
+        XCTAssertNil(Fixture(rawValue: "noSuchFixture"))
+    }
+
     func testDaysAreInOrderWithUniqueCommits() {
         for zone in zones {
             for fixture in Fixture.allCases {
@@ -108,6 +118,19 @@ final class SceneRegistryTests: XCTestCase {
         }
     }
 
+    func testAFixtureIsOnlyAddedToASceneThatExists() {
+        for set in SceneRegistry.sets {
+            for scene in set.alsoOn.keys {
+                XCTAssertNotNil(SceneRegistry.entry(named: scene), "No scene is named \(scene).")
+            }
+        }
+    }
+
+    func testASceneOpensFirstOnItsOwnFixture() {
+        // The first fixture is the one `-scene today` opens on.
+        XCTAssertEqual(SceneRegistry.entry(named: "today")?.fixtures.first, .firstDay)
+    }
+
     func testEveryFixtureIsOpenedBySomeScene() {
         let used = Set(SceneRegistry.all.flatMap(\.fixtures))
         XCTAssertEqual(used, Set(Fixture.allCases))
@@ -135,6 +158,8 @@ final class SceneRegistryTests: XCTestCase {
     func testTheManifestListsEveryPair() {
         let pairs = SceneRegistry.all.reduce(0) { $0 + $1.fixtures.count }
         XCTAssertEqual(SceneRegistry.manifest.count, pairs)
+        // A fixture a feature adds to a scene that already lists it would be there twice.
+        XCTAssertEqual(Set(SceneRegistry.manifest).count, pairs)
         XCTAssertTrue(SceneRegistry.manifest.contains("today/threeOfFive"))
     }
 }

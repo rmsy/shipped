@@ -81,6 +81,13 @@ struct PaymentProblemCard: View {
     }
 }
 
+extension TodayCardSources {
+    /// This feature's cards on Today.
+    @MainActor static let subscription: [Source] = [
+        PaymentProblemCard.offer,
+    ]
+}
+
 extension PaymentProblemCard {
     /// Today's offer: the card while the subscription has a payment problem
     /// whose card hasn't been put away.
