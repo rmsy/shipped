@@ -97,12 +97,22 @@ public struct WidgetInput: Equatable, Sendable {
     /// The last lock decision (`DeviceMarkers.lastLock`): it says whether
     /// setup is finished and whether the subscription ended.
     public var lastLock: LockOutcome?
+    /// The synced markers: the start-fresh one hides the days before it.
+    public var syncedMarkers: SyncedMarkers
 
-    public init(settings: UserSettings, days: [DayRecord], lastLock: LockOutcome?) {
+    public init(settings: UserSettings, days: [DayRecord], lastLock: LockOutcome?,
+                syncedMarkers: SyncedMarkers = SyncedMarkers()) {
         self.settings = settings
         self.days = days
         self.lastLock = lastLock
+        self.syncedMarkers = syncedMarkers
     }
+
+    /// The day records without those from before the user started fresh
+    /// (`StartFresh`): what the streak and the week are worked out from.
+    /// Today's own progress reads `days`, so it counts even when the day it
+    /// is falls before the marker, as after flying west: the lock counts it.
+    var visibleDays: [DayRecord] { StartFresh.visible(days, markers: syncedMarkers) }
 }
 
 /// A model and the moment a widget starts showing it.
@@ -147,7 +157,7 @@ extension WidgetModel {
         let record = input.days.first { $0.day == interval.day } ?? DayRecord(day: interval.day)
         let counted = try DayProgress.counted(record, settings: settings, timeZone: timeZone)
         let met = try DayProgress.isGoalMet(record, settings: settings, timeZone: timeZone)
-        let streak = Streaks.summary(days: input.days, today: interval.day, todayMet: met,
+        let streak = Streaks.summary(days: input.visibleDays, today: interval.day, todayMet: met,
                                      countingDays: settings.countingDays.value).current?.length ?? 0
         let recent = try DayProgress.countedCommits(record, settings: settings, timeZone: timeZone)
             .sorted { ($0.countedAt, $0.commit.id) > ($1.countedAt, $1.commit.id) }
@@ -194,6 +204,7 @@ extension WidgetInput {
             }
         }
         let markers: DeviceMarkers = try store.read(.deviceMarkers)
-        return WidgetInput(settings: settings, days: days, lastLock: markers.lastLock)
+        return WidgetInput(settings: settings, days: days, lastLock: markers.lastLock,
+                           syncedMarkers: try store.read(.syncedMarkers))
     }
 }

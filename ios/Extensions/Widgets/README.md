@@ -23,6 +23,7 @@ only: no network, no Firebase, no Sentry.
   latest counted commits, and whether it is a day off, setup isn't finished
   or the subscription ended. `WidgetWeek` adds the week holding today for
   This week, starting on the locale's first weekday as History does.
+  Days before the user started fresh are left out, as in the app.
   `WidgetInput.read(from:)` reads what they need, and
   `WidgetModel.timeline(_:from:timeZone:)` gives the entries for now and for
   when today ends, so a widget moves to the next day on time by itself.

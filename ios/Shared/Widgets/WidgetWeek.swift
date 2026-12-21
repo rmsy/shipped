@@ -14,7 +14,7 @@ public struct WidgetWeek: Equatable, Sendable {
             /// After today.
             case upcoming
             /// A past day with no record of how it ended, before Shipped
-            /// started or since.
+            /// started or since, or from before the user started fresh.
             case unrecorded
             /// A day that needed its goal, today included while it counts.
             case counting(counted: Int, goal: Int)
@@ -99,7 +99,7 @@ extension WidgetWeek {
             return WidgetWeek(days: [])
         }
         let lapsed = input.lastLock?.reason == .subscriptionEnded
-        let records = try input.days.map { record -> DayRecord in
+        let records = try input.visibleDays.map { record -> DayRecord in
             guard record.close == nil, record.day < today.day, record.day >= start else { return record }
             let ends = try DayBoundary.interval(of: record.day, dayEnd: input.settings.dayEnd.value,
                                                 timeZone: timeZone).end

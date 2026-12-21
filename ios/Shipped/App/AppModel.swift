@@ -23,6 +23,10 @@ final class AppModel {
     /// one read, or empty if none was.
     private(set) var loadError: Error?
 
+    /// The day records screens show: today's, and the earlier ones since
+    /// the user last started fresh (`StartFresh`), if they did.
+    /// `snapshot.days` still holds the hidden ones.
+    private(set) var days: [DayRecord] = []
     /// Today: its day key and when it starts and ends.
     private(set) var todayInterval: DayInterval?
     /// What kind of day today is, by `kind(of:settings:subscription:now:)`.
@@ -80,7 +84,6 @@ final class AppModel {
     var deviceMarkers: DeviceMarkers { snapshot.deviceMarkers }
     var syncedMarkers: SyncedMarkers { snapshot.syncedMarkers }
     var passUses: [PassUse] { snapshot.passUses }
-    var days: [DayRecord] { snapshot.days }
     /// Linked accounts, without removed ones.
     var accounts: [LinkedAccount] { snapshot.activeAccounts }
     /// The problem screen to show in place of the tabs, if any.
@@ -245,10 +248,15 @@ final class AppModel {
 
     private func derive() {
         let settings = snapshot.settings
-        let days = snapshot.days
         let interval = try? DayBoundary.day(containing: now, dayEnd: settings.dayEnd.value, timeZone: timeZone)
+        // Today shows even when it falls before the marker, as after flying
+        // west: the lock counts it.
+        let shown = snapshot.days.filter {
+            $0.day == interval?.day || !StartFresh.hides($0.day, markers: snapshot.syncedMarkers)
+        }
+        if shown != days { days = shown }
         let record = interval.map { interval in
-            days.last(where: { $0.day == interval.day }) ?? DayRecord(day: interval.day)
+            shown.last(where: { $0.day == interval.day }) ?? DayRecord(day: interval.day)
         }
         // A new day end moves the next tick.
         if interval?.end != todayInterval?.end { reschedule?() }
