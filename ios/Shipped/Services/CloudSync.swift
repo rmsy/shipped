@@ -3,7 +3,6 @@ import CloudKit
 import Foundation
 import Observation
 import os
-import Sentry
 import SharedKit
 import UIKit
 #if targetEnvironment(simulator)
@@ -423,7 +422,7 @@ extension CloudSync: CKSyncEngineDelegate {
             outcome = try replica.merge(pairs.map(\.0))
         } catch {
             log.error("merge: \(String(describing: error), privacy: .public)")
-            SentrySDK.capture(error: error)
+            captureError(error, while: "merging records from iCloud")
             refetchEverything()
             return
         }
@@ -483,7 +482,7 @@ extension CloudSync: CKSyncEngineDelegate {
             default:
                 let error = String(describing: failure.error)
                 log.error("saving \(id.recordName, privacy: .public): \(error, privacy: .public)")
-                SentrySDK.capture(error: failure.error)
+                captureError(failure.error, while: "saving a record to iCloud")
             }
         }
         merge(conflicts)

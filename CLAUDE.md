@@ -576,5 +576,9 @@ a command through; give Isaac the command.
   spans and failed-request events, because our paths carry push tokens, user
   IDs and repo names. Sentry may record crashes, app hangs, the errors and
   messages we capture, and traces without network spans; never request
-  headers, bodies or IP addresses. Keep URLs, tokens and repo names out of
-  what we pass to `SentrySDK.capture`.
+  headers, bodies or IP addresses.
+- **Report an error with `captureError(_:while:)`** (#414), in
+  `ios/Shipped/AppDelegate.swift`, never `SentrySDK.capture(error:)`, which
+  sends everything the error holds: failing URLs, file paths, repo names. Ours
+  sends the domain, the code and a fixed description. Keep URLs, tokens and
+  repo names out of `SentrySDK.capture(message:)` too.

@@ -63,6 +63,37 @@ func sentryOptions() -> Options {
     return options
 }
 
+/// Reports an error to Sentry. Never call `SentrySDK.capture(error:)`
+/// itself, which sends everything the error holds.
+func captureError(_ error: Error, while action: StaticString) {
+    SentrySDK.capture(error: sentryError(error, while: action))
+}
+
+/// What Sentry gets of an error (#414): its domain and code (for a Swift
+/// enum, its type and the number of its case), the same of the errors under
+/// it, and what we were doing, fixed in the source. Built from what may go
+/// rather than scrubbed of what may not, so a failing URL, a file path or a
+/// coding path that names a repo can't get through in a new kind of error.
+func sentryError(_ error: Error, while action: StaticString? = nil) -> NSError {
+    let error = error as NSError
+    var userInfo: [String: Any] = [:]
+    // Sentry shows the debug description as the error's title.
+    userInfo[NSDebugDescriptionErrorKey] = action?.description
+    if let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError {
+        userInfo[NSUnderlyingErrorKey] = sentryError(underlying)
+    }
+    return NSError(domain: error.domain, code: error.code, userInfo: userInfo)
+}
+
+/// What Sentry gets of a store problem: what happened to which file. Not
+/// why it couldn't be read, which quotes the file, repo names included.
+func sentryMessage(_ problem: StoreProblem) -> String {
+    switch problem.kind {
+    case .newerFormat: "SharedStore: \(problem.file) is from a newer version (format \(problem.format ?? 0))"
+    case .corrupt: "SharedStore: \(problem.file) was unreadable and set aside"
+    }
+}
+
 final class AppDelegate: NSObject, UIApplicationDelegate {
     let appState = AppState()
     private var storeProblemsObserver: NSObjectProtocol?
@@ -112,12 +143,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         do {
             store = try SharedStore.open()
         } catch {
-            SentrySDK.capture(error: error)
+            captureError(error, while: "opening the shared store")
             return
         }
         let report: @Sendable () -> Void = {
             for problem in (try? store.takeProblems()) ?? [] {
-                SentrySDK.capture(message: "SharedStore: \(problem)") { $0.setLevel(.error) }
+                SentrySDK.capture(message: sentryMessage(problem)) { $0.setLevel(.error) }
             }
         }
         storeProblemsObserver = NotificationCenter.default.addObserver(
