@@ -72,6 +72,10 @@ final class OnboardingNavigationTests: XCTestCase {
         XCTAssertFalse(OnboardingStep.connectGitHub.isSatisfied(by: snapshot(.gitHubNotConnected)))
     }
 
+    func testAnAccountTheAppIsInstalledNowhereForDoesNotCountAsConnected() {
+        XCTAssertFalse(OnboardingStep.connectGitHub.isSatisfied(by: snapshot(.appNotInstalled)))
+    }
+
     func testForwardAndBackWalkEveryStep() {
         let data = snapshot(.notSetUp)
         var step = OnboardingStep.distractions

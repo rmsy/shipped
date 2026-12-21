@@ -23,6 +23,7 @@ final class AccountRefreshTests: IngestTestCase {
     @discardableResult
     private func run(at time: String) async throws -> [GitHubUserID: AccountRefresh.Outcome] {
         let answer = answer, tokenError = tokenError
+        let now = try Counting.time(time)
         let refresh = AccountRefresh(accessToken: { _ in
             if let tokenError { throw tokenError }
             return "ghu_fresh"
@@ -30,8 +31,8 @@ final class AccountRefreshTests: IngestTestCase {
             XCTAssertEqual(request.githubToken, "ghu_fresh")
             asked?.record(account)
             return try answer.get()
-        }, tokens: tokens, keys: keys, store: store)
-        return await refresh.run(state: &state, now: try Counting.time(time))
+        }, tokens: tokens, keys: keys, store: store, decideLock: lockDecider(at: now))
+        return await refresh.run(state: &state, now: now)
     }
 
     func testRefreshPicksUpARenamedAccount() async throws {
@@ -107,6 +108,7 @@ final class AccountRefreshTests: IngestTestCase {
 
         XCTAssertEqual(outcomes, [Counting.isaac: .appNotInstalled])
         XCTAssertEqual(try account()?.state, .appNotInstalled)
+        XCTAssertEqual(try store.read(.deviceMarkers).lastLock?.reason, .notSetUp, "the lock decided again")
     }
 
     func testNoAnswerWhileRenewingTheTokenIsTriedAgainNextTime() async throws {

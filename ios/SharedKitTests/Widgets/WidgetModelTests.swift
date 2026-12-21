@@ -103,6 +103,8 @@ final class WidgetModelTests: XCTestCase {
         XCTAssertEqual(try model([], lock: nil, accounts: []).state, .notSetUp)
         let removed = try Counting.account(Counting.isaac, removedAt: try Counting.time("2026-12-10T00:00:00Z"))
         XCTAssertEqual(try model([], lock: nil, accounts: [removed]).state, .notSetUp)
+        let nowhere = try Counting.account(Counting.isaac, state: .appNotInstalled)
+        XCTAssertEqual(try model([], lock: nil, accounts: [nowhere]).state, .notSetUp)
         XCTAssertEqual(try model([try today(3)], lock: nil).state, .counting(counted: 3, goal: 5))
     }
 

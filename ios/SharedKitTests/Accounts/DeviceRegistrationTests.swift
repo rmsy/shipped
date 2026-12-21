@@ -25,7 +25,7 @@ final class DeviceRegistrationTests: IngestTestCase {
         }
     }
 
-    private func registration() -> DeviceRegistration {
+    private func registration(at now: Date) -> DeviceRegistration {
         let answer = answer
         return DeviceRegistration(register: { [sent] request in
             sent?.record(request)
@@ -33,13 +33,14 @@ final class DeviceRegistrationTests: IngestTestCase {
         }, unregister: { [unregistered] token in
             unregistered?.record(token)
             if case .failure(let error) = answer { throw error }
-        }, keys: keys, store: store)
+        }, keys: keys, store: store, decideLock: lockDecider(at: now))
     }
 
     @discardableResult
     private func run(_ trigger: DeviceRegistration.Trigger = .changed, at time: String,
                      environment: PushEnvironment = .sandbox) async throws -> DeviceRegistration.Outcome {
-        await registration().run(trigger, environment: environment, state: &state, now: try Counting.time(time))
+        let now = try Counting.time(time)
+        return await registration(at: now).run(trigger, environment: environment, state: &state, now: now)
     }
 
     // MARK: Sending
@@ -150,6 +151,7 @@ final class DeviceRegistrationTests: IngestTestCase {
 
         XCTAssertEqual(try account()?.state, .appNotInstalled)
         XCTAssertEqual(state.refused, [Counting.isaac: .appNotInstalled])
+        XCTAssertEqual(try store.read(.deviceMarkers).lastLock?.reason, .notSetUp, "the lock decided again")
         XCTAssertEqual(try DeviceRegistration.needingReauthorization(store.read(.settings), state: state,
                                                                     now: Counting.time("2026-12-16T12:00:00Z")),
                        [], "connecting GitHub, not reauthorizing, fixes it")

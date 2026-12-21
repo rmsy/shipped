@@ -93,6 +93,8 @@ public struct DeviceRegistration: Sendable {
     let unregister: @Sendable (String) async throws -> Void
     let keys: LinkKeyStoring
     let store: SharedStore
+    /// Decides the lock again after an account's state changed.
+    let decideLock: @Sendable (SharedStore) -> Void
 
     public init(client: WorkerClient, keys: LinkKeyStoring = LinkKeyStore(), store: SharedStore) {
         self.init(register: { try await client.register($0) }, unregister: { try await client.unregister(pushToken: $0) },
@@ -101,11 +103,13 @@ public struct DeviceRegistration: Sendable {
 
     init(register: @escaping @Sendable (RegisterRequest) async throws -> RegisterResponse,
          unregister: @escaping @Sendable (String) async throws -> Void,
-         keys: LinkKeyStoring, store: SharedStore) {
+         keys: LinkKeyStoring, store: SharedStore,
+         decideLock: @escaping @Sendable (SharedStore) -> Void = AccountChanges.decideLock) {
         self.register = register
         self.unregister = unregister
         self.keys = keys
         self.store = store
+        self.decideLock = decideLock
     }
 
     /// Registers if it is due, with the push environment this build
@@ -171,13 +175,17 @@ public struct DeviceRegistration: Sendable {
         // device. A key refused as unknown is this device's own matter
         // (`needingReauthorization`).
         let verdicts = refused.compactMapValues(\.accountState)
-        _ = try? store.write { transaction in
-            try transaction.update(.settings) { settings in
-                _ = AccountChanges.apply(reported, refused: verdicts, to: &settings, at: now)
+        let accountsChanged = try? store.write { transaction in
+            let changed = try transaction.update(.settings) { settings in
+                AccountChanges.apply(reported, refused: verdicts, to: &settings, at: now)
             }
             try transaction.update(.deviceSetup) { $0.pushEnvironment = environment }
             try Self.markRegistered(transaction, now: now)
+            return changed
         }
+        // An account's state can decide the lock: one installed nowhere
+        // counts as not connected.
+        if accountsChanged == true { decideLock(store) }
         succeeded(fingerprint, refused: refused, state: &state)
         return .registered
     }

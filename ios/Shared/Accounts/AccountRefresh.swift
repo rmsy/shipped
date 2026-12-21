@@ -37,6 +37,8 @@ public struct AccountRefresh: Sendable {
     let tokens: GitHubTokenStoring
     let keys: LinkKeyStoring
     let store: SharedStore
+    /// Decides the lock again after an account's state changed.
+    let decideLock: @Sendable (SharedStore) -> Void
 
     /// Refreshes with `client`, and each account's tokens through its own
     /// `TokenManager`, which renews them through the Worker.
@@ -49,12 +51,14 @@ public struct AccountRefresh: Sendable {
 
     init(accessToken: @escaping @Sendable (GitHubUserID) async throws -> String,
          refresh: @escaping @Sendable (GitHubUserID, RefreshRequest, LinkKey) async throws -> RefreshResponse,
-         tokens: GitHubTokenStoring, keys: LinkKeyStoring, store: SharedStore) {
+         tokens: GitHubTokenStoring, keys: LinkKeyStoring, store: SharedStore,
+         decideLock: @escaping @Sendable (SharedStore) -> Void = AccountChanges.decideLock) {
         self.accessToken = accessToken
         self.refresh = refresh
         self.tokens = tokens
         self.keys = keys
         self.store = store
+        self.decideLock = decideLock
     }
 
     /// Refreshes every account that is due, with a token and a key here.
@@ -103,9 +107,12 @@ public struct AccountRefresh: Sendable {
         } catch {
             return .failed
         }
-        _ = try? store.update(.settings) { settings in
+        let changed = try? store.update(.settings) { settings in
             AccountChanges.apply([reported], refused: [:], to: &settings, at: now)
         }
+        // An account's state can decide the lock: one installed nowhere
+        // counts as not connected.
+        if changed == true { decideLock(store) }
         return outcome
     }
 

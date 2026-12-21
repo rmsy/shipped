@@ -132,7 +132,8 @@ extension WidgetModel {
     /// Whether setup is finished and whether the subscription ended come
     /// from the last lock decision, which works them out at every entry
     /// point; widgets never decide those themselves. Until a decision was
-    /// ever made, having no linked GitHub account counts as not set up.
+    /// ever made, having no linked GitHub account the App is installed for
+    /// counts as not set up, as the lock counts it.
     /// Everything else comes from the records: a stale decision from an
     /// earlier day never hides today's progress.
     public static func make(_ input: WidgetInput, at now: Date, timeZone: TimeZone) throws -> WidgetModel {
@@ -148,7 +149,7 @@ extension WidgetModel {
             return model(.notSetUp)
         case .subscriptionEnded:
             return model(.subscriptionEnded)
-        case nil where !settings.accounts.contains(where: { $0.removedAt == nil }):
+        case nil where LockDecision.installedAccounts(settings).isEmpty:
             return model(.notSetUp)
         default:
             break

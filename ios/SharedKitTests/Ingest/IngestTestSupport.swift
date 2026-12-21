@@ -34,6 +34,16 @@ class IngestTestCase: StoreTestCase {
         try LockEnforcer.finishSetup(store: store, at: Counting.time("2026-11-01T00:00:00Z"))
     }
 
+    /// Decides the lock at `time` with the fake shield, as registration
+    /// and refresh do after an account's state changed.
+    func lockDecider(at time: Date) -> @Sendable (SharedStore) -> Void {
+        let shield = shield, scheduler = scheduler, zone: TimeZone = chicago
+        return { store in
+            _ = try? LockEnforcer.run(.settingsChanged, store: store, now: time, timeZone: zone, shield: shield,
+                                      scheduler: scheduler)
+        }
+    }
+
     // MARK: Building what arrives
 
     /// A commit pushed straight to the default branch at `time`.
