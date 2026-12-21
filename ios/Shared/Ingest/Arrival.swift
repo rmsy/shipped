@@ -95,6 +95,13 @@ enum Arrival {
 
 /// Account changes the Worker reports, applied to the synced settings.
 enum AccountChanges {
+    /// Decides the lock after registration or a refresh changed an
+    /// account: one installed nowhere counts as not connected. (A push and
+    /// the catch-up decide it themselves.)
+    static let decideLock: @Sendable (SharedStore) -> Void = { store in
+        _ = try? LockEnforcer.run(.settingsChanged, store: store)
+    }
+
     /// Applies `accounts`, and gives every `refused` one the state the
     /// Worker's refusal stands for. Only accounts already linked are changed,
     /// and a removed one stays removed. Returns whether anything changed.

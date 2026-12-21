@@ -43,11 +43,12 @@ enum OnboardingStep: String, CaseIterable, Codable, Hashable, Sendable {
     }
 
     /// Whether what the step asks for is already there, so it is skipped:
-    /// a GitHub account is linked, or Screen Time is allowed. Skipped
+    /// a GitHub account is connected (linked, with the App installed for it),
+    /// or Screen Time is allowed. Skipped
     /// steps are skipped going back too.
     func isSatisfied(by snapshot: AppSnapshot) -> Bool {
         switch self {
-        case .connectGitHub: return !snapshot.activeAccounts.isEmpty
+        case .connectGitHub: return !LinkedAccounts.installed(snapshot.settings).isEmpty
         case .screenTime: return snapshot.device?.screenTimeAllowed == true
         default: return false
         }
