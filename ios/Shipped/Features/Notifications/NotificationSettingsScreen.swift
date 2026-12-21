@@ -61,6 +61,7 @@ struct NotificationSettingsScreen: View {
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .edgeDemo()
         }
         .background(.canvas)
         .shippedAnimation(Motion.fade, value: saveFailed)

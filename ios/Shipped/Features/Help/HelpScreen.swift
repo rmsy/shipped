@@ -42,6 +42,7 @@ struct HelpScreen: View {
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .edgeDemo()
         }
         .background(.canvas)
         .testMarker("help")

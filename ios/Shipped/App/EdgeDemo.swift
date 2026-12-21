@@ -4,7 +4,12 @@
 //
 //   -edge none|material|system|navbar   the option (default none = main)
 //   -edgeStyle soft|hard                system only
-//   -edgeBar <pt>                       system only: the empty bar's height
+//   -edgeBar <pt>                       system only: the empty bar's height (default 0)
+//   -edgeContent small|clear|space|solid|...  system only: what the bar holds. It
+//                                       must be something iOS counts: a clear view
+//                                       draws no effect, a blank Text does
+//   -edgeMaterial bar|thin|regular|thick  material only (default ultra thin; .bar
+//                                       is a cream slab over the orange screen)
 //   -scrollTo <pt>                      scroll this far, 1 s after appearing
 //   -tab today|history|you  -push settings|goal|help|notifications|subscription
 import SwiftUI
@@ -21,7 +26,8 @@ enum EdgeDemo {
 
     static let option = value("-edge").flatMap(Option.init) ?? .none
     static let isSoft = value("-edgeStyle") != "hard"
-    static let barHeight = value("-edgeBar").flatMap(Double.init) ?? 1
+    static let barHeight = value("-edgeBar").flatMap(Double.init) ?? 0
+    static let barContent = value("-edgeContent") ?? "small"
     static let scrollTo = value("-scrollTo").flatMap(Double.init) ?? 0
     static let tab = value("-tab").flatMap(AppTab.init) ?? .today
     static var path: [Route] {
@@ -32,6 +38,15 @@ enum EdgeDemo {
         case "notifications": return [.settings, .notifications]
         case "subscription": return [.settings, .subscription]
         default: return []
+        }
+    }
+    static var material: AnyShapeStyle {
+        switch value("-edgeMaterial") {
+        case "thin": return AnyShapeStyle(.thinMaterial)
+        case "regular": return AnyShapeStyle(.regularMaterial)
+        case "thick": return AnyShapeStyle(.thickMaterial)
+        case "bar": return AnyShapeStyle(.bar)
+        default: return AnyShapeStyle(.ultraThinMaterial)
         }
     }
     static var navBar: Visibility { option == .navbar ? .visible : .hidden }
@@ -77,7 +92,7 @@ private struct EdgeDemoModifier: ViewModifier {
                 .overlay {
                     GeometryReader { proxy in
                         Rectangle()
-                            .fill(.bar)
+                            .fill(EdgeDemo.material)
                             .frame(height: proxy.safeAreaInsets.top)
                             .offset(y: -proxy.safeAreaInsets.top)
                             .opacity(isScrolled ? 1 : 0)
@@ -87,11 +102,31 @@ private struct EdgeDemoModifier: ViewModifier {
         case .system:
             if #available(iOS 26, *) {
                 scroll
-                    .safeAreaBar(edge: .top, spacing: 0) { Color.clear.frame(height: EdgeDemo.barHeight) }
+                    .safeAreaBar(edge: .top, spacing: 0) { EdgeDemoBar() }
                     .scrollEdgeEffectStyle(EdgeDemo.isSoft ? .soft : .hard, for: .top)
             } else {
                 scroll
             }
+        }
+    }
+}
+
+/// The bar `system` hangs the edge effect on.
+private struct EdgeDemoBar: View {
+    var body: some View {
+        content.frame(maxWidth: .infinity).frame(height: EdgeDemo.barHeight).accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var content: some View {
+        switch EdgeDemo.barContent {
+        case "space": Text(verbatim: " ")
+        case "small": Text(verbatim: " ").font(.system(size: 1))
+        case "text": Text(verbatim: "Shipped").opacity(0.011)
+        case "wide": Text(verbatim: String(repeating: "M", count: 60)).lineLimit(1).opacity(0.011)
+        case "fill": Rectangle().fill(.canvas).opacity(0.011)
+        case "solid": Rectangle().fill(.canvas)
+        case "button": Button { } label: { Color.clear }.disabled(true)
+        default: Color.clear
         }
     }
 }

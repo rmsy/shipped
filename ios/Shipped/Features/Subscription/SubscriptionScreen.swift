@@ -39,6 +39,7 @@ struct SubscriptionScreen: View {
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .edgeDemo()
         }
         .background(.canvas)
         .manageSubscriptionsSheet(isPresented: $showsManage)
