@@ -383,13 +383,15 @@ Non-secret config (`APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID`,
 `[vars]` and is committed, as are the two rate limiting bindings. Edit it
 directly, in both environments (see "Environments").
 
-Only true secrets go through `wrangler secret put`, once per environment:
+Only true secrets go through `wrangler secret put`, once per environment. For
+production, `--env=""` names the top level, as every production command does
+(see "Environments"):
 
 ```bash
-pnpm --filter worker exec wrangler secret put GITHUB_WEBHOOK_SECRET
-pnpm --filter worker exec wrangler secret put GITHUB_CLIENT_SECRET
-pnpm --filter worker exec wrangler secret put APNS_AUTH_KEY_P8   # paste the full .p8 PEM, BEGIN/END lines included
-pnpm --filter worker exec wrangler secret put EMAIL_HASH_KEY     # paste the output of: openssl rand -base64 32
+pnpm --filter worker exec wrangler secret put GITHUB_WEBHOOK_SECRET --env=""
+pnpm --filter worker exec wrangler secret put GITHUB_CLIENT_SECRET --env=""
+pnpm --filter worker exec wrangler secret put APNS_AUTH_KEY_P8 --env=""   # paste the full .p8 PEM, BEGIN/END lines included
+pnpm --filter worker exec wrangler secret put EMAIL_HASH_KEY --env=""     # paste the output of: openssl rand -base64 32
 ```
 
 `EMAIL_HASH_KEY` must be at least 32 characters; without it, connect and refresh
@@ -401,8 +403,10 @@ Builds from Xcode register as `sandbox` and TestFlight and App Store builds as
 
 ## Environments
 
-`wrangler.toml` has two. The top level is production; `--env staging` selects
-`[env.staging]`.
+`wrangler.toml` has two. The top level is production, and production's commands
+name it with `--env=""`; `--env staging` selects `[env.staging]`. With two
+environments, wrangler warns when a deploy names neither, so every command here
+names one.
 
 |                 | Production                            | Staging                                       |
 | --------------- | ------------------------------------- | --------------------------------------------- |
@@ -533,7 +537,7 @@ secret included. To try it on
 ### Tail logs
 
 ```bash
-pnpm --filter worker exec wrangler tail                 # production
+pnpm --filter worker exec wrangler tail --env=""        # production
 pnpm --filter worker exec wrangler tail --env staging   # staging
 ```
 
@@ -542,7 +546,7 @@ pnpm --filter worker exec wrangler tail --env staging   # staging
 | Script                    | What it does                                                 |
 | ------------------------- | ------------------------------------------------------------ |
 | `pnpm dev`                | `wrangler dev` (local Miniflare loop)                        |
-| `pnpm deploy:prod`        | `wrangler deploy` to production (Isaac only)                 |
+| `pnpm deploy:prod`        | `wrangler deploy --env=""` to production (Isaac only)        |
 | `pnpm deploy:staging`     | `wrangler deploy --env staging` to staging (Isaac only)      |
 | `pnpm db:migrate:local`   | Applies the migrations to the local database                 |
 | `pnpm db:migrate:prod`    | Applies the migrations to production's database (Isaac only) |
