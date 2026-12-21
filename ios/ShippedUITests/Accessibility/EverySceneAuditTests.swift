@@ -18,6 +18,9 @@ final class EverySceneAuditTests: XCTestCase {
         "UICTContentSizeCategoryAccessibilityXXXL",
     ]
 
+    /// The scenes `RecapSequence` draws.
+    private static let recapScenes: Set = ["recap", "afterTheGoal"]
+
     override func setUp() {
         // Report every finding on every scene, not only the first.
         continueAfterFailure = true
@@ -53,6 +56,9 @@ final class EverySceneAuditTests: XCTestCase {
                     stubs.append(pair.key)
                     break
                 }
+                if Self.recapScenes.contains(pair.scene) {
+                    waitForRecapToSettle(app, pair: pair, textSize: textSize)
+                }
                 XCTContext.runActivity(named: "Audit \(pair.key) at \(textSize)") { _ in
                     assertAccessible(app, scene: pair.scene)
                 }
@@ -81,6 +87,25 @@ final class EverySceneAuditTests: XCTestCase {
         let list = app.descendants(matching: .any)["scenes.manifest"]
         guard list.waitForExistence(timeout: 15), let value = list.value as? String else { return [] }
         return value.split(separator: " ").compactMap(ScenePair.init)
+    }
+
+    /// Waits until the recap has stopped moving. It plays by itself, then
+    /// fades in "Well done." and its buttons, and an audit that looks partway
+    /// through a fade fails their contrast (#421).
+    @MainActor
+    private func waitForRecapToSettle(_ app: XCUIApplication, pair: ScenePair, textSize: String) {
+        // Every page ends with one of these. They exist as soon as they
+        // start to fade in.
+        let button = app.buttons.matching(
+            NSPredicate(format: "identifier IN %@", ["recap.continue", "recap.done"])
+        ).firstMatch
+        guard button.waitForExistence(timeout: 15) else {
+            XCTFail("\(pair.key) never showed its buttons at \(textSize).")
+            return
+        }
+        // Longer than the fade (0.3 s) and than the streak page's number,
+        // which rolls over 1.25 s after the page opens.
+        Thread.sleep(forTimeInterval: 1.5)
     }
 
     @MainActor

@@ -116,10 +116,11 @@ accessibility audit (`performAccessibilityAudit`, every type) on every scene
 in `SceneRegistry`, on each of its fixtures, at the default text size and at
 the largest accessibility size. It reads the scenes from the `-scenes` list
 and opens each alone with `-scene`, so a new scene is audited without
-changing the test. A scene still showing its `ScreenStub` is skipped. The
-audit sees only what is on screen, and it can't judge whether VoiceOver
-reads a screen in a sensible order or says something useful: check that by
-hand.
+changing the test. A scene still showing its `ScreenStub` is skipped, and
+the recap's scenes are audited once they stop moving, since text partway
+through a fade fails contrast. The audit sees only what is on screen, and it
+can't judge whether VoiceOver reads a screen in a sensible order or says
+something useful: check that by hand.
 
 It takes minutes, so it isn't part of every pull request's checks: the
 `uitest` lane skips it, and the `audit` lane runs it and its own tests. A
