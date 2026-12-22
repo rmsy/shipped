@@ -45,7 +45,8 @@ lines in `SceneRegistry.swift`.
   save of settings or synced markers merges into what the store holds by
   each field's latest change (`Merge.settings`, `Merge.markers`); a device
   setup save is refused with `StoreSource.ChangedElsewhere` if the setup
-  changed since the last load, and the screen tries again. After
+  changed since the last load, and `model.changeDevice` tries again, so no
+  screen does. After
   each save it decides the lock again, and after a settings save it tells
   the Worker the device's state if that changed (`Ingest.reportState`).
 - **Routes.** `Route` names every pushed or presented screen. A screen opens

@@ -46,6 +46,20 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(model.goal, 7)
     }
 
+    func testARefusedDeviceSaveIsTriedAgainOnce() throws {
+        let once = RefusingSource(FakeStore(.threeOfFive), refusals: 1)
+        try AppModel(source: once).changeDevice { $0.notifyOnThisDevice = false }
+        XCTAssertEqual(once.saves, 2)
+        XCTAssertEqual(once.store.snapshot.device?.notifyOnThisDevice, false)
+
+        let twice = RefusingSource(FakeStore(.threeOfFive), refusals: 2)
+        XCTAssertThrowsError(try AppModel(source: twice).changeDevice { $0.notifyOnThisDevice = false }) { error in
+            XCTAssertTrue(error is StoreSource.ChangedElsewhere)
+        }
+        XCTAssertEqual(twice.saves, 2)
+        XCTAssertEqual(twice.store.snapshot.device?.notifyOnThisDevice, true)
+    }
+
     func testOnboardingStaysUntilItFinishes() throws {
         let store = FakeStore(.notSetUp)
         let model = AppModel(source: store)
@@ -396,6 +410,31 @@ private final class TickCounter {
         count += 1
         if count > limit { throw CancellationError() }
     }
+}
+
+/// A fixture whose first `refusals` saves are refused as stale.
+@MainActor
+private final class RefusingSource: AppDataSource {
+    let store: FakeStore
+    private var refusals: Int
+    private(set) var saves = 0
+    init(_ store: FakeStore, refusals: Int) {
+        self.store = store
+        self.refusals = refusals
+    }
+    var now: Date { store.now }
+    var timeZone: TimeZone { store.timeZone }
+    func load() throws -> AppSnapshot { try store.load() }
+    func save(_ change: StoreChange) throws {
+        saves += 1
+        guard refusals == 0 else {
+            refusals -= 1
+            throw StoreSource.ChangedElsewhere()
+        }
+        try store.save(change)
+    }
+    func changes() -> AsyncStream<Void> { store.changes() }
+    func refresh() async {}
 }
 
 /// Fails while `fails` is set, or always when it has no data.

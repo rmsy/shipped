@@ -53,6 +53,9 @@ shield up or takes it down. It runs in the app and in the
   it), the run works it out the same way, or opens it again if it is today. A day that closed and
   is today again (a later day end, or a move west) loses its close and
   closes again when it ends by the new day end.
+- **Asking before saving.** A screen that says what a change would do to the
+  lock asks `LockFacts.outcome`, and never builds a `LockInput` of its own: two
+  builders drift, and the screen then promises a lock that never comes (#273).
 - **The shield** (`LockShield`, `ManagedSettingsShield`) shields the picked
   apps, categories, web domains and web categories in the store named
   `me.isaacmoore.shipped.shield`. Shipped itself is never shielded, and

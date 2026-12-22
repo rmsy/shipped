@@ -13,16 +13,16 @@ changed on another device shows at once.
 - **Saving.** Each page edits a copy and saves it with Done
   (`SettingsDoneButton`), which closes the page, or keeps it open with a
   line saying it couldn't save; going back leaves the setting as it was.
-  A page saves one setting with `model.setSetting(\.goal, to:)`, which
-  goes through `model.changeSettings`; that stamps each change with the source's clock
+  A page saves one setting with `model.setSetting(\.goal, to:)`
+  (`SettingsEdit.swift`), which stamps the change with the source's clock
   so the latest change wins across devices, and the picks with
-  `model.changeDevice` (`SettingsEdit.swift`). The store merges a settings
+  `model.changeDevice` (`AppModel`). The store merges a settings
   save into what it holds by each setting's latest change (`Merge.settings`),
   so a change made elsewhere since the model read them (another device
   through iCloud, a push) stays. The picks carry no change time: if the
   device setup changed since the model read it, the store refuses the stale
-  copy, and the model reads it again and applies the change once more on
-  top.
+  copy, and `changeDevice` reads it again and applies the change once more
+  on top.
   The store runs the lock decision on every save (`LockEnforcer.run` with
   `.settingsChanged`), so a change takes effect at once, today included,
   and a new day end registers the day-end schedule again.
@@ -30,10 +30,8 @@ changed on another device shows at once.
   the change locks apps that are open now (the goal raised past today's
   count, today turned back on, a day end that moves "now" into a day whose
   goal isn't met, new picks on a phone whose old ones couldn't be read).
-  It runs the lock's own `LockDecision` on the state before and after
+  It asks the lock what it would decide before and after
   (`model.settingLocksAgain(\.goal, to:)`), and Done gets a line saying so.
-  It builds the lock's input itself, from the model, so it can differ from
-  what the store's run decides in rare cases (picks that read back empty).
 - **Daily goal** puts a minus and a plus either side of the number. At
   accessibility text sizes they move below it, so "5 commits a day" has
   the full width and breaks only between words (#400).

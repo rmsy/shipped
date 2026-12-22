@@ -3,6 +3,7 @@
 #if DEBUG
 import Foundation
 import FamilyControls
+import ManagedSettings
 import SharedKit
 
 /// Named data for opening any screen without the rest of the app: the scene
@@ -124,6 +125,20 @@ private struct FixtureBuilder {
         "Rename the settings model",
         "Cache the repo list",
     ]
+
+    /// One app category, so the lock has something to lock. Screen Time's
+    /// picker gives real tokens; this one stands for no category, but reads
+    /// back as one.
+    private static let picks: Data = {
+        do {
+            let token = Data(#"{"data":"c2hpcHBlZA=="}"#.utf8)
+            var selection = FamilyActivitySelection()
+            selection.categoryTokens = [try JSONDecoder().decode(ActivityCategoryToken.self, from: token)]
+            return try LockPicks.data(from: selection)
+        } catch {
+            preconditionFailure("The fixtures' picks can't be made: \(error)")
+        }
+    }()
 
     func snapshot(for fixture: Fixture) -> AppSnapshot {
         switch fixture {
@@ -294,6 +309,7 @@ private struct FixtureBuilder {
 
         case .appsUnreadable:
             var snapshot = setUp(today: 3, history: history(missed: [14]))
+            snapshot.device?.appSelection = Data("not picks".utf8)
             snapshot.deviceMarkers.lastLock = LockOutcome(reason: .appsUnreadable)
             return snapshot
 
@@ -324,7 +340,7 @@ private struct FixtureBuilder {
         settings.accounts = [account(Self.mona, "mona", connectedBy: connectedBy)]
 
         var device = DeviceSetup(deviceID: Self.thisDevice, screenTimeAllowed: true)
-        device.appSelection = try? JSONEncoder().encode(FamilyActivitySelection())
+        device.appSelection = Self.picks
         device.notifyOnThisDevice = true
 
         var markers = DeviceMarkers()
