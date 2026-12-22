@@ -122,8 +122,6 @@ targets:
       - package: Firebase
         product: FirebaseAnalytics
       - package: Firebase
-        product: FirebasePerformance
-      - package: Firebase
         product: FirebaseRemoteConfig
       - package: Firebase
         product: FirebaseAppCheck
