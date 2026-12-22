@@ -5,6 +5,9 @@ import CryptoKit
 /// What this device last registered with the Worker and how it went. The
 /// app keeps it on this device; it never syncs.
 public struct RegistrationState: Codable, Equatable, Sendable {
+    /// The Worker all of this is about. `nil`, from a build that didn't
+    /// keep it, is production: every build talked to it then.
+    public var worker: BackendEnvironment?
     /// A hash of the push token, environment and keys the Worker last
     /// accepted, so the same registration isn't sent twice.
     public var registered: String?
@@ -39,7 +42,8 @@ public enum RegistrationFailure: Codable, Equatable, Sendable {
 /// Registers this device with the Worker for the accounts it holds keys
 /// for, so their commits reach it as pushes. It registers whenever the
 /// push token, the set of keys or the push environment changed, and at
-/// app open at most once a day. A failure is tried again with backoff.
+/// app open at most once a day. A failure is tried again with backoff. On
+/// a device that moved to another Worker, it starts over with that one.
 ///
 /// Each run reads the store and the keychain, and changes `state`, which
 /// the caller keeps.
@@ -91,6 +95,7 @@ public struct DeviceRegistration: Sendable {
 
     let register: @Sendable (RegisterRequest) async throws -> RegisterResponse
     let unregister: @Sendable (String) async throws -> Void
+    let worker: BackendEnvironment
     let keys: LinkKeyStoring
     let store: SharedStore
     /// Decides the lock again after an account's state changed.
@@ -103,10 +108,11 @@ public struct DeviceRegistration: Sendable {
 
     init(register: @escaping @Sendable (RegisterRequest) async throws -> RegisterResponse,
          unregister: @escaping @Sendable (String) async throws -> Void,
-         keys: LinkKeyStoring, store: SharedStore,
+         worker: BackendEnvironment = .current, keys: LinkKeyStoring, store: SharedStore,
          decideLock: @escaping @Sendable (SharedStore) -> Void = AccountChanges.decideLock) {
         self.register = register
         self.unregister = unregister
+        self.worker = worker
         self.keys = keys
         self.store = store
         self.decideLock = decideLock
@@ -116,6 +122,7 @@ public struct DeviceRegistration: Sendable {
     /// really uses.
     public func run(_ trigger: Trigger, environment: PushEnvironment, state: inout RegistrationState,
                     now: Date) async -> Outcome {
+        guard Self.startOver(&state, with: worker, store: store) else { return .notReady }
         guard let settings = try? store.read(.settings), let device = try? store.read(.deviceSetup),
               let markers = try? store.read(.deviceMarkers), let pushToken = device.pushToken,
               let held = try? keys.allKeys() else {
@@ -188,6 +195,36 @@ public struct DeviceRegistration: Sendable {
         if accountsChanged == true { decideLock(store) }
         succeeded(fingerprint, refused: refused, state: &state)
         return .registered
+    }
+
+    /// Forgets what another Worker answered, if `state` is about one: the
+    /// device moved between a Debug build and a TestFlight or App Store
+    /// build. What the store keeps of its answers goes too, so this Worker
+    /// is asked for its whole log and told this device's state. False if
+    /// the store can't be written: tried again at the next run.
+    ///
+    /// Every run does this, but the app does it at launch, and keeps
+    /// `state`, before a catch-up can start: one running beside it would
+    /// ask this Worker from the other's place in the log.
+    @discardableResult
+    public static func startOver(_ state: inout RegistrationState, with worker: BackendEnvironment = .current,
+                                 store: SharedStore) -> Bool {
+        if (state.worker ?? .production) != worker {
+            do {
+                try store.update(.deviceMarkers) { markers in
+                    markers.lastCatchUpAt = nil
+                    markers.logAsOf = nil
+                    markers.lastRegisteredAt = nil
+                    markers.registrationError = nil
+                    markers.reportedState = nil
+                }
+            } catch {
+                return false
+            }
+            state = RegistrationState()
+        }
+        state.worker = worker
+        return true
     }
 
     private static func markRegistered(_ transaction: StoreTransaction, now: Date) throws {

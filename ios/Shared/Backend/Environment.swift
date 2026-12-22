@@ -2,28 +2,25 @@
 import Foundation
 
 /// Which Worker and GitHub App a build talks to. Debug builds (from Xcode)
-/// are to use staging, Release builds (TestFlight and the App Store)
-/// production, so a build in development never reaches real users' data.
-/// Until `debugBuildsUseStaging` is on, every build uses production. The
-/// Worker's half is `[env.staging]` in `worker/wrangler.toml`;
-/// `worker/README.md`, "Environments", has both.
+/// use staging, Release builds (TestFlight and the App Store) production,
+/// so a build in development never reaches real users' data. The Worker's
+/// half is `[env.staging]` in `worker/wrangler.toml`; `worker/README.md`,
+/// "Environments", has both.
 ///
 /// Not named `Environment`, which would hide SwiftUI's in every file that
 /// imports both.
-public enum BackendEnvironment: String, CaseIterable, Sendable {
+public enum BackendEnvironment: String, CaseIterable, Codable, Sendable {
     case production
     case staging
 
     /// This build's.
     public static let current = forBuild(debug: isDebugBuild)
 
-    /// Whether Debug builds talk to staging yet. Off until staging keeps its
-    /// own keychain items and registration: a Debug build shares the
-    /// keychain, and iCloud Keychain, with TestFlight and App Store builds,
-    /// so a staging link key would replace production's on every device.
-    public static let debugBuildsUseStaging = false
+    /// Whether Debug builds talk to staging. Off, they use production, like
+    /// a Release build.
+    public static let debugBuildsUseStaging = true
 
-    /// Staging for a Debug build (once `debugBuildsUseStaging` is on),
+    /// Staging for a Debug build (while `debugBuildsUseStaging` is on),
     /// production for a Release build.
     public static func forBuild(debug: Bool, stagingOn: Bool = debugBuildsUseStaging) -> BackendEnvironment {
         debug && stagingOn ? .staging : .production
@@ -47,6 +44,18 @@ public enum BackendEnvironment: String, CaseIterable, Sendable {
             // "Shipped Staging", created December 21, 2026 (worker/README.md,
             // "Setting up staging"), installed only on test repos.
             GitHubAppIdentity(slug: "shipped-staging", clientID: "Iv23liqygDlQfseykyl5")
+        }
+    }
+
+    /// The keychain service that holds this environment's items of
+    /// `service`: production's is `service` itself. A Debug build shares the
+    /// keychain, and iCloud Keychain, with TestFlight and App Store builds,
+    /// so under one name a staging link key would replace production's on
+    /// every device.
+    func keychainService(_ service: String) -> String {
+        switch self {
+        case .production: service
+        case .staging: service + ".staging"
         }
     }
 

@@ -14,13 +14,17 @@ public protocol LinkKeyStoring: Sendable {
 /// which Shipped's server can't read, and the extensions can read them.
 /// One item per account, named by its numeric ID.
 public struct LinkKeyStore: LinkKeyStoring {
-    public static let service = "me.isaacmoore.shipped.link-keys"
+    /// Production's keychain service; staging's is named after it
+    /// (`BackendEnvironment.keychainService`).
+    static let service = "me.isaacmoore.shipped.link-keys"
 
     let items: KeychainItems
 
     /// `accessGroup` is `nil` only in tests, which run unsigned.
-    public init(accessGroup: String? = KeychainItems.sharedAccessGroup) {
-        items = KeychainItems(service: Self.service, accessGroup: accessGroup, reach: .synced)
+    public init(environment: BackendEnvironment = .current,
+                accessGroup: String? = KeychainItems.sharedAccessGroup) {
+        items = KeychainItems(service: environment.keychainService(Self.service), accessGroup: accessGroup,
+                              reach: .synced)
     }
 
     public func key(for account: GitHubUserID) throws -> LinkKey? {

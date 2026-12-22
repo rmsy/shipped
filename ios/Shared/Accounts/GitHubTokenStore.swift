@@ -15,13 +15,17 @@ public protocol GitHubTokenStoring: Sendable {
 /// keychain as this-device-only items: never synced, and not restored to
 /// another device. A device gets its own by connecting or reauthorizing.
 public struct GitHubTokenStore: GitHubTokenStoring {
-    public static let service = "me.isaacmoore.shipped.github-tokens"
+    /// Production's keychain service; staging's is named after it
+    /// (`BackendEnvironment.keychainService`).
+    static let service = "me.isaacmoore.shipped.github-tokens"
 
     let items: KeychainItems
 
     /// `accessGroup` is `nil` only in tests, which run unsigned.
-    public init(accessGroup: String? = KeychainItems.sharedAccessGroup) {
-        items = KeychainItems(service: Self.service, accessGroup: accessGroup, reach: .thisDevice)
+    public init(environment: BackendEnvironment = .current,
+                accessGroup: String? = KeychainItems.sharedAccessGroup) {
+        items = KeychainItems(service: environment.keychainService(Self.service), accessGroup: accessGroup,
+                              reach: .thisDevice)
     }
 
     public func storage(for account: GitHubUserID) -> TokenStorage {

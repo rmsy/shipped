@@ -14,8 +14,8 @@ import Security
 /// `KeychainReadBackTests`, in ShippedTests, which runs inside the app.
 final class KeychainTests: XCTestCase {
     private let account: GitHubUserID = 406_387
-    private let keys = LinkKeyStore(accessGroup: nil)
-    private let tokens = GitHubTokenStore(accessGroup: nil)
+    private let keys = LinkKeyStore(environment: .production, accessGroup: nil)
+    private let tokens = GitHubTokenStore(environment: .production, accessGroup: nil)
 
     private func isTrue(_ value: Any?) -> Bool {
         (value as? Bool) == true || (value as? NSNumber)?.boolValue == true
@@ -38,6 +38,23 @@ final class KeychainTests: XCTestCase {
         XCTAssertEqual(attributes[kSecAttrAccessible as String] as? String,
                        kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String)
         XCTAssertEqual(attributes[kSecAttrService as String] as? String, GitHubTokenStore.service)
+    }
+
+    /// Production's names are on users' devices: changing one would lose
+    /// their keys and tokens.
+    func testStagingsItemsAreKeptApartFromProductions() {
+        XCTAssertEqual(LinkKeyStore(environment: .production).items.service, "me.isaacmoore.shipped.link-keys")
+        XCTAssertEqual(LinkKeyStore(environment: .staging).items.service, "me.isaacmoore.shipped.link-keys.staging")
+        XCTAssertEqual(GitHubTokenStore(environment: .production).items.service, "me.isaacmoore.shipped.github-tokens")
+        XCTAssertEqual(GitHubTokenStore(environment: .staging).items.service,
+                       "me.isaacmoore.shipped.github-tokens.staging")
+    }
+
+    func testABuildUsesItsOwnEnvironmentsItems() {
+        XCTAssertEqual(LinkKeyStore().items.service,
+                       LinkKeyStore(environment: .current).items.service)
+        XCTAssertEqual(GitHubTokenStore().items.service,
+                       GitHubTokenStore(environment: .current).items.service)
     }
 
     func testThe01DeleteLooksForEvery01Item() {
