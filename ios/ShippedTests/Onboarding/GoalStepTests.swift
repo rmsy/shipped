@@ -106,6 +106,7 @@ final class GoalStepTests: XCTestCase {
         XCTAssertEqual(history.days, [2, 0])
     }
 
+    /// Either way there is nothing to show, but only silence is asked again.
     @MainActor
     func testNoCommitsOrNoAnswerIsNoHistory() async {
         for answer in [nil, [], [0, 0, 0]] as [[Int]?] {
@@ -113,6 +114,8 @@ final class GoalStepTests: XCTestCase {
             history.read()
             await settle(history)
             XCTAssertNil(history.days)
+            history.read()
+            XCTAssertEqual(history.isReading, answer == nil)
         }
     }
 
@@ -153,16 +156,21 @@ final class GoalStepTests: XCTestCase {
 
     // MARK: The days that count
 
-    func testTheLastDayStaysOn() {
-        XCTAssertEqual(CountingDaysRules.toggled(.monday, in: [.monday, .friday]), [.friday])
-        XCTAssertEqual(CountingDaysRules.toggled(.friday, in: [.friday]), [.friday])
-        XCTAssertEqual(CountingDaysRules.toggled(.sunday, in: [.friday]), [.friday, .sunday])
+    func testTheLastDayStaysOn() throws {
+        func toggled(_ day: Weekday, in days: Set<Weekday>) throws -> Set<Weekday> {
+            CountingDaysRules.toggled(day, in: try XCTUnwrap(CountingDays(days))).days
+        }
+        XCTAssertEqual(try toggled(.monday, in: [.monday, .friday]), [.friday])
+        XCTAssertEqual(try toggled(.friday, in: [.friday]), [.friday])
+        XCTAssertEqual(try toggled(.sunday, in: [.friday]), [.friday, .sunday])
     }
 
     func testASweepTurnsEachDayItReachesOnce() {
         var sweep = WeekSweep(from: 2)
         XCTAssertEqual(sweep.move(to: 2), [], "Still a tap")
+        XCTAssertFalse(sweep.hasMoved)
         XCTAssertEqual(sweep.move(to: 5), [2, 3, 4, 5], "Skipped days included")
+        XCTAssertTrue(sweep.hasMoved)
         XCTAssertEqual(sweep.move(to: 3), [], "Back over the same days")
         XCTAssertEqual(sweep.move(to: 0), [1, 0])
     }

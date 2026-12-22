@@ -11,19 +11,17 @@ struct PromiseStep: View {
     @Environment(AppModel.self) private var model
     @Environment(\.onboarding) private var onboarding
 
-    @State private var signature = Signature()
+    @State private var signature: Signature
     @State private var initials = ""
     @State private var isTyping = false
     @State private var isMade = false
-    /// Signed from the start, for a scene.
-    private let startsSigned: Bool
 
     /// How long the promise stands before the flow goes on, as in the
     /// prototype.
     private static let pause: Duration = .milliseconds(900)
 
-    init(startsSigned: Bool = false) {
-        self.startsSigned = startsSigned
+    init(signature: Signature = Signature()) {
+        _signature = State(initialValue: signature)
     }
 
     private var isSigned: Bool {
@@ -32,12 +30,11 @@ struct PromiseStep: View {
 
     var body: some View {
         OnboardingScaffold { size in
-            let scale = DailyGoalStep.scale(for: size)
+            let scale = GoalPageScale.scale(for: size)
             VStack(spacing: 0) {
                 PromiseWords(goal: model.goal, scale: scale)
                 Spacer(minLength: Spacing.s)
-                SignatureField(signature: $signature, initials: $initials, isTyping: isTyping,
-                               startsSigned: startsSigned)
+                SignatureField(signature: $signature, initials: $initials, isTyping: isTyping)
                     .frame(height: 170 * scale)
                     .allowsHitTesting(!isMade)
                 Spacer(minLength: Spacing.s)
@@ -123,7 +120,6 @@ private struct SignatureField: View {
     @Binding var signature: Signature
     @Binding var initials: String
     let isTyping: Bool
-    let startsSigned: Bool
 
     @Environment(\.onboardingSurface) private var surface
     @FocusState private var isFocused: Bool
@@ -159,10 +155,7 @@ private struct SignatureField: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
         .gesture(writing)
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
-            self.size = size
-            if startsSigned, signature.isEmpty { signature = .drawn(in: size) }
-        }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(signature.isSigned
             ? Text("Signature", tableName: "OnboardingGoal",
@@ -303,7 +296,7 @@ private struct PromiseButton: View {
     OnboardingStepHost(.promise).onFixture(.threeOfFive, inNavigationStack: false)
 }
 #Preview("Promise, signed") {
-    OnboardingStepHost(.promise) { PromiseStep(startsSigned: true) }
+    OnboardingStepHost(.promise) { PromiseStep(signature: .sample) }
         .onFixture(.threeOfFive, inNavigationStack: false)
 }
 #endif

@@ -20,8 +20,9 @@ struct DailyGoalStep: View {
         let history = ownHistory ?? model.goalHistory
         let position = moved ?? Double(GoalStepRules.initialGoal(model.settings.goal))
         let goal = GoalDialMath.goal(at: position)
+        let dial = Binding(get: { position }, set: { moved = $0 })
         OnboardingScaffold { size in
-            let scale = Self.scale(for: size)
+            let scale = GoalPageScale.scale(for: size)
             let showsHistory = history.days != nil || history.isReading
             VStack(spacing: 0) {
                 // Alone, the number sits in the middle.
@@ -31,7 +32,7 @@ struct DailyGoalStep: View {
                     .shippedFont(.title)
                     .foregroundStyle(surface.primaryText)
                     .accessibilityAddTraits(.isHeader)
-                GoalDial(position: Binding(get: { position }, set: { moved = $0 }), goal: goal, scale: scale)
+                GoalDial(position: dial, scale: scale)
                 if showsHistory {
                     Spacer(minLength: Spacing.l)
                     // Space is kept while the days are read, so the number
@@ -39,11 +40,8 @@ struct DailyGoalStep: View {
                     ZStack(alignment: .top) {
                         GoalHistoryView.placeholder(scale: scale)
                         if let days = history.days {
-                            GoalHistoryView(
-                                days: days, goal: goal,
-                                position: Binding(get: { position }, set: { moved = $0 }), scale: scale
-                            )
-                            .shippedTransition(.rise)
+                            GoalHistoryView(days: days, position: dial, scale: scale)
+                                .shippedTransition(.rise)
                         }
                     }
                 }
@@ -65,15 +63,6 @@ struct DailyGoalStep: View {
         .onAppear { history.read() }
     }
 
-    /// Points per reference point: the prototype's phone, or smaller where
-    /// the page is narrower or short.
-    static func scale(for size: CGSize) -> CGFloat {
-        let byWidth = size.width / GoalDialMath.referenceWidth
-        // The prototype's page between its header and its button.
-        let byHeight = size.height / 620
-        return min(byWidth, max(0.6, min(byHeight, 1)))
-    }
-
     /// Always stamped now, the goal it started on included: it is the
     /// user's own choice, and wins over another device's default. If it
     /// can't be saved, the step stays and Continue tries again.
@@ -90,7 +79,6 @@ struct DailyGoalStep: View {
 /// adjustable element.
 private struct GoalDial: View {
     @Binding var position: Double
-    let goal: Int
     let scale: CGFloat
 
     /// The drag under way: where the dial was, and whether it is sideways.
@@ -100,6 +88,8 @@ private struct GoalDial: View {
     /// takes the drag over too.
     @GestureState private var isDragging = false
     @State private var width: CGFloat = 0
+
+    private var goal: Int { GoalDialMath.goal(at: position) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -131,10 +121,7 @@ private struct GoalDial: View {
             }
         }
         .accessibilityIdentifier("goal.dial")
-        .onChange(of: isDragging) { _, isDragging in
-            // A drag cut short never lands: settle where it is.
-            if !isDragging, position != position.rounded() { move(to: goal) }
-        }
+        .settling($position, isDragging: isDragging)
     }
 
     /// The words under the number, without it: "commits a day".
@@ -221,11 +208,22 @@ private struct LevelLabel: View {
     }
 }
 
+private extension View {
+    /// Moves the dial to a whole goal once a drag ends on none, as one cut
+    /// short does: it never lands.
+    func settling(_ position: Binding<Double>, isDragging: Bool) -> some View {
+        onChange(of: isDragging) { _, isDragging in
+            let goal = Double(GoalDialMath.goal(at: position.wrappedValue))
+            guard !isDragging, position.wrappedValue != goal else { return }
+            withShippedAnimation(Motion.select) { position.wrappedValue = goal }
+        }
+    }
+}
+
 /// The last 28 days as bars, the goal as a line across them that can be
 /// dragged too, and how many days would have met it.
 private struct GoalHistoryView: View {
     let days: [Int]
-    let goal: Int
     @Binding var position: Double
     let scale: CGFloat
 
@@ -235,6 +233,8 @@ private struct GoalHistoryView: View {
     @GestureState private var isDragging = false
 
     private static let chartHeight: CGFloat = 116
+
+    private var goal: Int { GoalDialMath.goal(at: position) }
 
     var body: some View {
         VStack(spacing: Spacing.m) {
@@ -268,16 +268,7 @@ private struct GoalHistoryView: View {
 
     private var chart: some View {
         let chart = GoalChartScale(days: days, height: Self.chartHeight * scale)
-        return HStack(alignment: .bottom, spacing: 0) {
-            ForEach(Array(days.enumerated()), id: \.offset) { _, commits in
-                Capsule()
-                    .fill(commits >= goal ? Color.brand : Color.surfaceRaised)
-                    .frame(maxWidth: 9)
-                    .frame(height: chart.barHeight(commits))
-                    .frame(maxWidth: .infinity)
-            }
-        }
-        .frame(height: chart.height, alignment: .bottom)
+        return GoalBars(days: days, goal: goal, chart: chart)
         .overlay(alignment: .bottom) {
             GoalLine(isHeld: isDragging)
                 .offset(y: -chart.lineHeight(position))
@@ -288,11 +279,7 @@ private struct GoalHistoryView: View {
         // At accessibility sizes the page scrolls, and a finger here means
         // to scroll it.
         .gesture(raising(chart), including: dynamicTypeSize.isAccessibilitySize ? .none : .all)
-        .onChange(of: isDragging) { _, isDragging in
-            if !isDragging, position != position.rounded() {
-                withShippedAnimation(Motion.select) { position = Double(goal) }
-            }
-        }
+        .settling($position, isDragging: isDragging)
     }
 
     private func raising(_ chart: GoalChartScale) -> some Gesture {
@@ -304,6 +291,27 @@ private struct GoalHistoryView: View {
                 position = chart.position(from: drag.start, raisedBy: -value.translation.height)
             }
             .onEnded { _ in drag = nil }
+    }
+}
+
+/// A bar a day, orange where the day met the goal. Apart from the line, so
+/// it draws again only when the goal changes.
+private struct GoalBars: View {
+    let days: [Int]
+    let goal: Int
+    let chart: GoalChartScale
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 0) {
+            ForEach(Array(days.enumerated()), id: \.offset) { _, commits in
+                Capsule()
+                    .fill(commits >= goal ? Color.brand : Color.surfaceRaised)
+                    .frame(maxWidth: 9)
+                    .frame(height: chart.barHeight(commits))
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .frame(height: chart.height, alignment: .bottom)
     }
 }
 

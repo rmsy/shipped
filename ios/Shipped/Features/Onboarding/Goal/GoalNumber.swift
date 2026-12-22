@@ -46,6 +46,25 @@ struct NumberOutline {
     }
 }
 
+/// The outlines a dial has drawn: they are asked for on every frame while
+/// it moves.
+@MainActor
+private final class NumberOutlines {
+    private var kept: [Int: NumberOutline] = [:]
+    private var locale: Locale?
+
+    func outline(of number: Int, locale: Locale) -> NumberOutline {
+        if self.locale != locale {
+            kept = [:]
+            self.locale = locale
+        }
+        if let outline = kept[number] { return outline }
+        let outline = NumberOutline(number, locale: locale)
+        kept[number] = outline
+        return outline
+    }
+}
+
 /// One number, as large as fits.
 struct GoalNumber: Shape {
     let goal: Int
@@ -69,6 +88,7 @@ struct GoalDialNumbers: View, Animatable {
     let scale: CGFloat
 
     @Environment(\.locale) private var locale
+    @State private var outlines = NumberOutlines()
 
     /// How tall the middle number is, in reference points: one digit, and
     /// two or more, which also have to fit across.
@@ -117,8 +137,9 @@ struct GoalDialNumbers: View, Animatable {
             let right = GoalDialMath.lens(distance + 0.5)
             let space = right - left
             let opacity = 1 - GoalDialMath.ease((abs(distance) - 1.17) / 0.68)
-            let outline = NumberOutline(value, locale: locale)
-            guard opacity > 0, outline.width > 0 else { return nil }
+            guard opacity > 0 else { return nil }
+            let outline = outlines.outline(of: value, locale: locale)
+            guard outline.width > 0 else { return nil }
             let height = (value < 10 ? Self.oneDigit : Self.moreDigits) * space / slot
             let fitted = min(height / outline.height, space * Self.fill / outline.width)
             return Number(

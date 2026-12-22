@@ -43,7 +43,7 @@ enum SceneRegistry {
             OnboardingStepHost(.promise)
         },
         SceneEntry("onboardingPromiseSigned", ticket: 110, fixtures: [.threeOfFive], inNavigationStack: false) {
-            OnboardingStepHost(.promise) { PromiseStep(startsSigned: true) }
+            OnboardingStepHost(.promise) { PromiseStep(signature: .sample) }
         },
         SceneEntry("onboardingDays", ticket: 110, fixtures: [.notSetUp], inNavigationStack: false) {
             OnboardingStepHost(.countingDays)

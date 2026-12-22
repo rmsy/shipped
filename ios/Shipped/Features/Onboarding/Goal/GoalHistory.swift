@@ -17,30 +17,32 @@ final class GoalHistory {
     /// show: GitHub couldn't say, or there were no commits.
     private(set) var days: [Int]?
     /// Whether an answer is still to come.
-    private(set) var isReading = false
+    var isReading: Bool { reading != nil }
 
     @ObservationIgnored private let source: Source
-    @ObservationIgnored private var reading: Task<Void, Never>?
+    private var reading: Task<Void, Never>?
+    /// Whether GitHub answered, with no commits too.
+    @ObservationIgnored private var hasAnswer = false
 
     init(source: @escaping Source) {
         self.source = source
     }
 
-    /// Reads the days unless they are here or on their way. `again` reads
-    /// them afresh, as when an account was just connected.
+    /// Reads the days unless GitHub answered already or is about to. `again`
+    /// reads them afresh, as when an account was just connected.
     func read(again: Bool = false) {
         if again {
             reading?.cancel()
             reading = nil
             days = nil
+            hasAnswer = false
         }
-        guard days == nil, reading == nil else { return }
-        isReading = true
+        guard !hasAnswer, reading == nil else { return }
         reading = Task {
             let found = await source()
             guard !Task.isCancelled else { return }
             days = found.flatMap { days in days.contains { $0 > 0 } ? days : nil }
-            isReading = false
+            hasAnswer = found != nil
             reading = nil
         }
     }

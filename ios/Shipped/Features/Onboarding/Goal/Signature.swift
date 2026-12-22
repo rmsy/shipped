@@ -73,34 +73,49 @@ struct Signature: Equatable {
     }
 }
 
+#if DEBUG
+extension Signature {
+    /// Signed from the start, for a scene: the pad on the prototype's phone.
+    static let sample = Signature.drawn(in: CGSize(width: 342, height: 170))
+}
+#endif
+
 /// The ink, in the foreground style: a smooth curve through each stroke's
-/// points.
+/// points. Curves of about the same width are drawn as one path, so a long
+/// signature costs no more to draw than a short one.
 struct SignatureInk: View {
     let signature: Signature
 
     var body: some View {
         Canvas { context, _ in
+            var dots = Path()
+            var curves: [Int: Path] = [:]
             for stroke in signature.strokes {
                 guard var from = stroke.first else { continue }
-                let dot = CGRect(x: from.x - from.radius, y: from.y - from.radius,
-                                 width: 2 * from.radius, height: 2 * from.radius)
-                context.fill(Path(ellipseIn: dot), with: .foreground)
+                dots.addEllipse(in: CGRect(x: from.x - from.radius, y: from.y - from.radius,
+                                           width: 2 * from.radius, height: 2 * from.radius))
                 for index in stroke.indices.dropFirst() {
                     // Curves meet halfway between points, so they join
                     // without corners.
                     let through = stroke[index]
                     let to = index == stroke.count - 1 ? through : Self.middle(through, stroke[index + 1])
-                    var curve = Path()
-                    curve.move(to: CGPoint(x: from.x, y: from.y))
-                    curve.addQuadCurve(to: CGPoint(x: to.x, y: to.y),
-                                       control: CGPoint(x: through.x, y: through.y))
-                    context.stroke(curve, with: .foreground,
-                                   style: StrokeStyle(lineWidth: from.radius + to.radius, lineCap: .round))
+                    let width = Int(((from.radius + to.radius) * Self.widthsPerPoint).rounded())
+                    curves[width, default: Path()].move(to: CGPoint(x: from.x, y: from.y))
+                    curves[width, default: Path()].addQuadCurve(
+                        to: CGPoint(x: to.x, y: to.y), control: CGPoint(x: through.x, y: through.y))
                     from = to
                 }
             }
+            context.fill(dots, with: .foreground)
+            for (width, path) in curves {
+                let style = StrokeStyle(lineWidth: CGFloat(width) / Self.widthsPerPoint, lineCap: .round)
+                context.stroke(path, with: .foreground, style: style)
+            }
         }
     }
+
+    /// Widths are drawn to a tenth of a point.
+    private static let widthsPerPoint: CGFloat = 10
 
     private static func middle(_ a: Signature.Point, _ b: Signature.Point) -> Signature.Point {
         Signature.Point(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, radius: (a.radius + b.radius) / 2)

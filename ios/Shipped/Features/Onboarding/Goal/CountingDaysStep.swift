@@ -11,10 +11,10 @@ struct CountingDaysStep: View {
     @Environment(\.onboardingSurface) private var surface
 
     /// The days being picked; nil until one changes.
-    @State private var picked: Set<Weekday>?
+    @State private var picked: CountingDays?
 
     var body: some View {
-        let days = picked ?? model.settings.countingDays.value.days
+        let days = picked ?? model.settings.countingDays.value
         SetupScaffold(title: Text("Which days count?", tableName: "OnboardingGoal",
                                   comment: "Which days count step's headline.")) { size in
             Text("Your apps lock on these days. Days off are part of the plan, and your streak skips them.",
@@ -24,9 +24,9 @@ struct CountingDaysStep: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, Spacing.m)
             Spacer(minLength: Spacing.l)
-            WeekPicker(days: Binding(get: { days }, set: { picked = $0 }), width: size.width - 2 * Spacing.screen)
+            WeekPicker(counting: Binding(get: { days }, set: { picked = $0 }), width: size.width - 2 * Spacing.screen)
             Spacer(minLength: Spacing.l)
-            WeekSummary(count: days.count)
+            WeekSummary(count: days.days.count)
         } buttons: {
             Button { save(days) } label: {
                 Text("Continue", tableName: "OnboardingGoal",
@@ -41,10 +41,9 @@ struct CountingDaysStep: View {
     /// Always stamped now, Monday to Friday left as they were included, as
     /// the goal is. If they can't be saved, the step stays and Continue
     /// tries again.
-    private func save(_ days: Set<Weekday>) {
-        guard let counting = CountingDays(days) else { return }
+    private func save(_ days: CountingDays) {
         do {
-            try model.changeSettings { settings, now in settings.countingDays = Stamped(counting, changedAt: now) }
+            try model.changeSettings { settings, now in settings.countingDays = Stamped(days, changedAt: now) }
         } catch { return }
         onboarding.finish()
     }
@@ -54,18 +53,19 @@ struct CountingDaysStep: View {
 /// for a day that counts and lie flat for a day off. At accessibility text
 /// sizes the buttons grow, four to a row, and the dots make way.
 private struct WeekPicker: View {
-    @Binding var days: Set<Weekday>
+    @Binding var counting: CountingDays
     let width: CGFloat
 
     @Environment(\.calendar) private var calendar
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var ripple: DotRipple?
-    /// The swipe under way, once it has left the day it started on. While
-    /// there is one, the button it started on ignores the finger's lift.
-    @State private var sweep: WeekSweep?
-    @State private var sweepStart: CGPoint?
-    @State private var hasSwept = false
+    /// The swipe under way. Once it has left the day it started on, that
+    /// day's button ignores the finger's lift.
+    @State private var swipe: (start: CGPoint, sweep: WeekSweep)?
+    /// Set while a finger swipes; SwiftUI resets it when the page's scroll
+    /// takes the swipe over too.
+    @GestureState private var isSwiping = false
 
     /// Four to a row fit on the narrowest iPhone.
     private static let largeButton: CGFloat = 64
@@ -95,6 +95,10 @@ private struct WeekPicker: View {
                 }
             }
             .simultaneousGesture(swiping(week))
+            .onChange(of: isSwiping) { _, isSwiping in
+                // After the button under the finger has heard it lift.
+                if !isSwiping { Task { @MainActor in swipe = nil } }
+            }
         }
     }
 
@@ -102,7 +106,7 @@ private struct WeekPicker: View {
     private func dots(_ week: [Weekday]) -> some View {
         let span = DotLayouts.weekCenter(6) - DotLayouts.weekCenter(0)
         let scale = max(0, width - Size.minimumHitTarget) / span
-        let shape = DotShape.week(days: week.map(days.contains))
+        let shape = DotShape.week(days: week.map(counting.days.contains))
         let height = shape.referenceHeight * scale
         return Color.clear
             .frame(height: height)
@@ -114,9 +118,9 @@ private struct WeekPicker: View {
 
     /// `bar` is the day's place in the dots, if they show.
     private func button(_ day: Weekday, size: CGFloat, bar: Int?) -> some View {
-        let isOn = days.contains(day)
+        let isOn = counting.days.contains(day)
         return Button {
-            if !hasSwept { toggle([day], bar: bar) }
+            if swipe?.sweep.hasMoved != true { toggle([day], bar: bar) }
         } label: {
             Text(verbatim: SettingsSummary.name(of: day, in: calendar.veryShortStandaloneWeekdaySymbols))
                 .shippedFont(.eyebrow)
@@ -132,7 +136,7 @@ private struct WeekPicker: View {
         }
         .buttonStyle(.plain)
         // The last day on stays on: at least one day counts.
-        .disabled(isOn && days.count == 1)
+        .disabled(isOn && counting.days.count == 1)
         .accessibilityLabel(Text(verbatim: SettingsSummary.name(of: day, in: calendar.standaloneWeekdaySymbols)))
         .accessibilityAddTraits(isOn ? .isSelected : [])
         .accessibilityIdentifier("days.\(day.rawValue)")
@@ -140,32 +144,25 @@ private struct WeekPicker: View {
     }
 
     private func toggle(_ changed: [Weekday], bar: Int?) {
-        days = changed.reduce(days) { CountingDaysRules.toggled($1, in: $0) }
+        counting = changed.reduce(counting) { CountingDaysRules.toggled($1, in: $0) }
         if let bar { ripple = .day(bar) }
     }
 
     /// Swiping turns each day the finger reaches on or off once.
     private func swiping(_ week: [Weekday]) -> some Gesture {
         DragGesture(minimumDistance: 8)
+            .updating($isSwiping) { _, isSwiping, _ in isSwiping = true }
             .onChanged { value in
                 func index(_ point: CGPoint) -> Int {
                     WeekSweep.index(at: point.x, width: width, size: Size.minimumHitTarget)
                 }
-                if sweepStart != value.startLocation {
-                    sweepStart = value.startLocation
-                    sweep = WeekSweep(from: index(value.startLocation))
+                if swipe?.start != value.startLocation {
+                    swipe = (value.startLocation, WeekSweep(from: index(value.startLocation)))
                 }
                 // Off the row, as when scrolling the page, nothing changes.
                 guard (-Spacing.m...Size.minimumHitTarget + Spacing.m).contains(value.location.y),
-                      let reached = sweep?.move(to: index(value.location)), let last = reached.last else { return }
-                hasSwept = true
+                      let reached = swipe?.sweep.move(to: index(value.location)), let last = reached.last else { return }
                 toggle(reached.map { week[$0] }, bar: last)
-            }
-            .onEnded { _ in
-                sweep = nil
-                sweepStart = nil
-                // After the button under the finger has heard it lift.
-                Task { @MainActor in hasSwept = false }
             }
     }
 }

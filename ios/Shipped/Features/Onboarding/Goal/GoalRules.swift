@@ -36,12 +36,24 @@ enum GoalLevel: Int, CaseIterable {
     }
 }
 
+/// The size steps 6 and 7 draw their large numbers and drawings at.
+enum GoalPageScale {
+    /// The prototype's page between its header and its button.
+    private static let referenceHeight: CGFloat = 620
+
+    /// Points per reference point for a page of `size`: 1 on the
+    /// prototype's phone, less where the page is narrower or short.
+    static func scale(for size: CGSize) -> CGFloat {
+        let byWidth = size.width / DotLayouts.referenceWidth
+        let byHeight = size.height / referenceHeight
+        return min(byWidth, max(0.6, min(byHeight, 1)))
+    }
+}
+
 /// The goal dial: numbers in a row under a lens that makes the middle one
 /// large. A position is a goal, with fractions while it moves.
 enum GoalDialMath {
     static let range = CommitGoal.range
-    /// The prototype's phone, which its distances are measured on.
-    static let referenceWidth: CGFloat = 390
     /// How far a finger moves the dial by one, in reference points.
     static let pointsPerCommit: CGFloat = 143
     /// How fast a throw slows down.
@@ -128,10 +140,10 @@ struct GoalChartScale: Equatable {
 
 /// Step 8's days: a tap turns one on or off, but the last one stays on.
 enum CountingDaysRules {
-    static func toggled(_ day: Weekday, in days: Set<Weekday>) -> Set<Weekday> {
-        var changed = days
-        if changed.remove(day) == nil { changed.insert(day) }
-        return changed.isEmpty ? days : changed
+    static func toggled(_ day: Weekday, in counting: CountingDays) -> CountingDays {
+        var days = counting.days
+        if days.remove(day) == nil { days.insert(day) }
+        return CountingDays(days) ?? counting
     }
 }
 
@@ -143,6 +155,9 @@ struct WeekSweep: Equatable {
     private var visited: Set<Int> = []
 
     init(from index: Int) { last = index }
+
+    /// Whether the finger left the day it started on.
+    var hasMoved: Bool { !visited.isEmpty }
 
     /// The days reached by moving to `index`, those a quick finger skipped
     /// included, in the order it passed them.
