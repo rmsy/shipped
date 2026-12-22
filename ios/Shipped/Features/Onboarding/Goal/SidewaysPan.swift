@@ -2,10 +2,11 @@
 import SwiftUI
 import UIKit
 
-/// A finger moving sideways on a page that scrolls: the goal's dial, the
-/// days, and the signature at accessibility text sizes. One that sets off up
-/// or down is the page's, and scrolls it from here too. UIKit's pan, since a
-/// `DragGesture` keeps the page from scrolling whichever way it goes.
+/// A finger moving sideways on a page that scrolls: the goal's dial, and the
+/// signature at accessibility text sizes. One that sets off up or down is
+/// the page's, and scrolls it from here too. UIKit's pan, since a
+/// `DragGesture` keeps the page from scrolling whichever way it goes. Not for
+/// a row of buttons, which take the finger before it.
 struct SidewaysPan: UIGestureRecognizerRepresentable {
     enum Phase {
         case began, moved
