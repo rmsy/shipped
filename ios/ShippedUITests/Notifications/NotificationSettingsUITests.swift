@@ -67,10 +67,13 @@ final class NotificationSettingsUITests: XCTestCase {
         app.switches["notifications.thisDevice"]
     }
 
-    /// Taps the switch itself, at the row's trailing end.
+    /// Presses the switch itself, at the row's trailing end. Held, because
+    /// a switch ignores a touch that lifts before the app has handled it for
+    /// 10 ms: a tap lasts about 70 ms, so a busy simulator can lose it.
+    /// Pressed only once, so a change the screen drops still fails the test.
     @MainActor
     private func flip(_ toggle: XCUIElement) {
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).press(forDuration: 0.5)
     }
 
     @MainActor
