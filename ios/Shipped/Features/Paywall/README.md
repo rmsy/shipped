@@ -84,10 +84,12 @@ one after another, so a removal never lands before an add already under way.
 It is scheduled only with notifications allowed, and scheduling never asks:
 with permission not granted nothing is scheduled. The service tries again
 each time the app becomes active (notifications allowed in Settings) and
-when the paywall's 12c step gets permission. That step asks through
-`NotificationService.askForTrialReminder()`, which never changes the
-notification choice (#313); `TrialReminder` only reads what iOS allows. A new launch on the same trial
-schedules it once more, replacing the one before (same identifier).
+when the reminder's step (12c) gets permission. That step, here and on
+"Subscription ended", calls `PaywallModel.allowReminder(asking:)`, which
+asks through `NotificationService.askForTrialReminder()` (#429) and so
+never changes the notification choice; `TrialReminder` only reads what iOS
+allows. A new launch on the same trial schedules it once more, replacing
+the one before (same identifier).
 
 ## The paywall
 

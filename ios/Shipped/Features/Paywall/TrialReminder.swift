@@ -5,9 +5,9 @@ import Foundation
 import UserNotifications
 
 /// Schedules and cancels the trial reminder, and reads whether iOS lets it
-/// show. Nothing here asks iOS: the reminder's step asks through
-/// `NotificationService.askForTrialReminder()`. Its parts are closures so
-/// tests and fixtures can stand in for the notification center.
+/// show. Nothing here asks iOS: `PaywallModel.allowReminder(asking:)` does.
+/// Its parts are closures so tests and fixtures can stand in for the
+/// notification center.
 struct TrialReminder: Sendable {
     typealias Permission = NotificationPermission
 
@@ -16,10 +16,6 @@ struct TrialReminder: Sendable {
     static let identifier = "me.isaacmoore.shipped.trialReminder"
 
     var permission: @MainActor @Sendable () async -> Permission
-    /// True if notifications are allowed now, once the reminder's step has
-    /// been answered. The step asks through the notification service
-    /// first (`PaywallScreen`), so the live one only reads.
-    var askPermission: @MainActor @Sendable () async -> Bool
     /// Replaces any reminder with one at `date` saying `body`.
     var add: @MainActor @Sendable (_ date: Date, _ body: String) async -> Void
     var cancel: @MainActor @Sendable () -> Void
@@ -44,20 +40,10 @@ struct TrialReminder: Sendable {
 }
 
 extension TrialReminder {
-    /// Reads the permission from `system`, as the notification service
-    /// does, and asks nothing; `add` and `cancel` as given.
-    static func reading(_ system: @escaping @MainActor @Sendable () -> NotificationSystem,
-                        add: @escaping @MainActor @Sendable (_ date: Date, _ body: String) async -> Void,
-                        cancel: @escaping @MainActor @Sendable () -> Void) -> TrialReminder {
-        TrialReminder(permission: { await system().permission() },
-                      askPermission: { await system().permission() == .allowed },
-                      add: add, cancel: cancel)
-    }
-
     /// Through the notification center, reading the permission from the
     /// notification service's system.
-    static let live = TrialReminder.reading(
-        { LiveNotificationSystem.shared },
+    static let live = TrialReminder(
+        permission: { await LiveNotificationSystem.shared.permission() },
         add: { date, body in
             let content = UNMutableNotificationContent()
             content.body = body
@@ -95,9 +81,9 @@ extension TrialReminder {
     }
 
     #if DEBUG
-    /// Answers `permission`, grants any ask, and schedules nothing.
+    /// Answers `permission` and schedules nothing.
     static func fixed(_ permission: Permission) -> TrialReminder {
-        TrialReminder(permission: { permission }, askPermission: { true }, add: { _, _ in }, cancel: {})
+        TrialReminder(permission: { permission }, add: { _, _ in }, cancel: {})
     }
     #endif
 }

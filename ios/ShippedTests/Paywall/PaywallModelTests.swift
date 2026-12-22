@@ -32,6 +32,11 @@ final class PaywallModelTests: XCTestCase {
         return model
     }
 
+    /// The service the reminder's step asks through, over the center's iOS.
+    private func notifications() -> NotificationService {
+        NotificationService(model: AppModel(source: FakeStore(.threeOfFive)), system: center.system)
+    }
+
     private var trial: SubscriptionState {
         SubscriptionState(status: .trial, expiresAt: now.addingTimeInterval(7 * 86_400), checkedAt: now)
     }
@@ -53,21 +58,21 @@ final class PaywallModelTests: XCTestCase {
         XCTAssertEqual(recorded, [trial])
         XCTAssertTrue(center.scheduled.isEmpty, "The service schedules it")
 
-        let allowed = await model.allowReminder()
+        let allowed = await model.allowReminder(asking: notifications())
         XCTAssertEqual(allowed, .finish)
-        XCTAssertEqual(center.asks, 1)
+        XCTAssertEqual(center.system.asks, 1)
         XCTAssertEqual(reminds, 1, "Allowed: the service schedules it now")
         XCTAssertFalse(model.isAskingForReminder)
     }
 
     func testDecliningOnTheReminderStepStillFinishes() async {
         backend.outcome = .purchased(trial)
-        center.grants = false
+        center = FakeCenter(answer: false)
         let model = await makeModel()
         _ = await model.subscribe(choice: .never)
-        let next = await model.allowReminder()
+        let next = await model.allowReminder(asking: notifications())
         XCTAssertEqual(next, .finish)
-        XCTAssertEqual(center.asks, 1)
+        XCTAssertEqual(center.system.asks, 1)
         XCTAssertEqual(reminds, 0)
     }
 
@@ -75,13 +80,13 @@ final class PaywallModelTests: XCTestCase {
         backend.outcome = .purchased(trial)
         for (permission, choice) in [(TrialReminder.Permission.allowed, NotificationChoice.never),
                                      (.denied, .never), (.notAsked, .bigMoments), (.notAsked, .everyCommit)] {
-            center.permission = permission
+            center = FakeCenter(permission)
             let model = await makeModel()
             let next = await model.subscribe(choice: choice)
             XCTAssertEqual(next, .finish, "\(permission), \(choice)")
+            XCTAssertEqual(center.system.asks, 0, "\(permission), \(choice)")
+            XCTAssertTrue(center.scheduled.isEmpty, "\(permission), \(choice)")
         }
-        XCTAssertEqual(center.asks, 0)
-        XCTAssertTrue(center.scheduled.isEmpty)
         XCTAssertEqual(reminds, 0)
     }
 
@@ -90,7 +95,7 @@ final class PaywallModelTests: XCTestCase {
         let model = await makeModel()
         _ = await model.subscribe(choice: .never)
         XCTAssertEqual(model.skipReminder(), .finish)
-        XCTAssertEqual(center.asks, 0)
+        XCTAssertEqual(center.system.asks, 0)
     }
 
     func testBackFromTheReminderShowsThePaywall() async {
@@ -195,7 +200,7 @@ final class PaywallModelTests: XCTestCase {
         XCTAssertEqual(after, .stay)
         XCTAssertFalse(model.isAskingForReminder)
         XCTAssertTrue(center.scheduled.isEmpty)
-        XCTAssertEqual(center.asks, 0)
+        XCTAssertEqual(center.system.asks, 0)
         XCTAssertEqual(recorded, [trial])
     }
 
@@ -275,7 +280,7 @@ final class PaywallModelTests: XCTestCase {
         let after = await model.followApproval { .never }
         XCTAssertEqual(after, .stay)
         XCTAssertFalse(model.isAskingForReminder)
-        XCTAssertEqual(center.asks, 0)
+        XCTAssertEqual(center.system.asks, 0)
     }
 
     func testStateChangesWithoutAPendingPurchaseDoNothing() async {
@@ -395,22 +400,20 @@ private final class FakeBackend: PurchaseBackend {
     }
 }
 
-/// Stands in for the notification center.
+/// Stands in for the notification center: what iOS allows, scripted, and
+/// what was scheduled.
 @MainActor
 private final class FakeCenter {
-    var permission: TrialReminder.Permission = .notAsked
-    /// What iOS answers when asked.
-    var grants = true
-    private(set) var asks = 0
+    let system: ScriptedNotificationSystem
     private(set) var scheduled: [(date: Date, body: String)] = []
+
+    init(_ permission: NotificationPermission = .notAsked, answer: Bool = true) {
+        system = ScriptedNotificationSystem(permission, answer: answer)
+    }
 
     var reminder: TrialReminder {
         TrialReminder(
-            permission: { [unowned self] in self.permission },
-            askPermission: { [unowned self] in
-                self.asks += 1
-                return self.grants
-            },
+            permission: { [system] in await system.permission() },
             add: { [unowned self] date, body in self.scheduled.append((date, body)) },
             cancel: {}
         )
