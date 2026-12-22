@@ -100,7 +100,7 @@ final class SettingsSummaryTests: XCTestCase {
         XCTAssertEqual(String(localized: "\(0) of \(1) repos", table: "Settings"), "0 of 1 repo")
     }
 
-    func testThePassAndSubscriptionValues() {
+    func testThePassValues() {
         let now = Date(timeIntervalSinceReferenceDate: 0)
         XCTAssertEqual(SettingsSummary.pass(.available), .oneLeft)
         let use = PassUse(week: DayKey(year: 2000, month: 12, day: 25)!, startedAt: now,
@@ -108,46 +108,54 @@ final class SettingsSummaryTests: XCTestCase {
         XCTAssertEqual(SettingsSummary.pass(.running(use)), .running)
         XCTAssertEqual(SettingsSummary.pass(.used(use, nextAt: now)), .noneLeft)
         XCTAssertNil(SettingsSummary.pass(nil))
-
-        func status(
-            _ status: SubscriptionState.Status, graceEnds: Date? = nil
-        ) -> SettingsSummary.Subscription? {
-            SettingsSummary.subscription(
-                SubscriptionState(status: status, gracePeriodEndsAt: graceEnds, checkedAt: now), plan: nil, now: now)
-        }
-        XCTAssertEqual(status(.trial), .trial)
-        XCTAssertEqual(status(.active), .active)
-        // A failed renewal is a problem through the grace period, and ended
-        // after it, as the lock decides (#124's ruling).
-        XCTAssertEqual(status(.gracePeriod, graceEnds: now.addingTimeInterval(3600)), .paymentProblem)
-        XCTAssertEqual(status(.gracePeriod, graceEnds: now.addingTimeInterval(-1)), .ended)
-        XCTAssertEqual(status(.billingRetry), .ended)
-        XCTAssertEqual(status(.expired), .ended)
-        XCTAssertNil(status(.none))
-        XCTAssertNil(SettingsSummary.subscription(nil, plan: nil, now: now))
     }
 
-    func testThePlanShowsWhileTheSubscriptionWorks() {
+    /// Each standing's row value, with and without a plan (#345).
+    func testTheRowReadsEachStanding() {
+        let day = Date(timeIntervalSinceReferenceDate: 86_400)
+        func row(_ standing: SubscriptionStanding, _ plan: CurrentPlan? = nil) -> SettingsSummary.Subscription? {
+            SettingsSummary.subscription(standing, plan: plan)
+        }
+        // Before the App Store answers: the row's title alone.
+        XCTAssertNil(row(.unknown, .yearly))
+        // A trial or a subscription with an end date shows its plan once
+        // known. A lifetime plan there isn't lifetime access: the page
+        // shows no plan either.
+        let running: [(SubscriptionStanding, SettingsSummary.Subscription)] = [
+            (.trial(endsAt: day), .trial), (.active(paidThrough: day), .active),
+        ]
+        for (standing, unnamed) in running {
+            XCTAssertEqual(row(standing, .yearly), .plan(.yearly), "\(standing)")
+            XCTAssertEqual(row(standing, .monthly), .plan(.monthly), "\(standing)")
+            XCTAssertEqual(row(standing), unnamed, "\(standing)")
+            XCTAssertEqual(row(standing, .lifetime), unnamed, "\(standing)")
+        }
+        // Lifetime access reads as such, and a payment problem and an end
+        // say so, whatever the plan.
+        for plan in [nil, CurrentPlan.lifetime, .yearly, .monthly] {
+            let name = String(describing: plan)
+            XCTAssertEqual(row(.lifetime, plan), .plan(.lifetime), name)
+            XCTAssertEqual(row(.paymentProblem(accessEndsAt: day), plan), .paymentProblem, name)
+            XCTAssertEqual(row(.ended(at: day, stillRetrying: true), plan), .ended, name)
+        }
+    }
+
+    /// From the stored state, the row reads the page's standing: what
+    /// `SubscriptionTests` checks of the standing holds for the row.
+    func testTheRowFollowsTheStoredState() {
         let now = Date(timeIntervalSinceReferenceDate: 0)
-        func row(_ status: SubscriptionState.Status, _ plan: CurrentPlan?,
-                 graceEnds: Date? = nil) -> SettingsSummary.Subscription? {
-            SettingsSummary.subscription(
-                SubscriptionState(status: status, gracePeriodEndsAt: graceEnds, checkedAt: now), plan: plan, now: now)
+        func row(_ status: SubscriptionState.Status, expires: Date? = nil) -> SettingsSummary.Subscription? {
+            SettingsSummary.subscription(SubscriptionState(status: status, expiresAt: expires, checkedAt: now),
+                                         plan: .yearly, now: now)
         }
-        for plan in [CurrentPlan.yearly, .monthly, .lifetime] {
-            XCTAssertEqual(row(.trial, plan), .plan(plan), "\(plan)")
-            XCTAssertEqual(row(.active, plan), .plan(plan), "\(plan)")
-            // A payment problem and an end say so over the plan.
-            XCTAssertEqual(row(.gracePeriod, plan, graceEnds: now.addingTimeInterval(3600)), .paymentProblem, "\(plan)")
-            XCTAssertEqual(row(.gracePeriod, plan, graceEnds: now.addingTimeInterval(-1)), .ended, "\(plan)")
-            XCTAssertEqual(row(.billingRetry, plan), .ended, "\(plan)")
-            XCTAssertEqual(row(.expired, plan), .ended, "\(plan)")
-            XCTAssertNil(row(.none, plan), "\(plan)")
-            XCTAssertNil(SettingsSummary.subscription(nil, plan: plan, now: now), "\(plan)")
-        }
-        // A plan not known yet: how it stands, as before.
-        XCTAssertEqual(row(.trial, nil), .trial)
-        XCTAssertEqual(row(.active, nil), .active)
+        XCTAssertNil(SettingsSummary.subscription(nil, plan: .yearly, now: now))
+        XCTAssertEqual(row(.active, expires: now.addingTimeInterval(3600)), .plan(.yearly))
+        // Active with no end date is lifetime access, as on the page.
+        XCTAssertEqual(row(.active), .plan(.lifetime))
+        // Billing retry and never subscribed have ended, as the page and
+        // the app say.
+        XCTAssertEqual(row(.billingRetry), .ended)
+        XCTAssertEqual(row(.none), .ended)
     }
 
     func testTheDayEndIsATimeOnTodaysDate() throws {

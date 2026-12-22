@@ -54,12 +54,15 @@ changed on another device shows at once.
   ("12 of 14 repos"), by counting's own rule (`Filters.includes`), so a
   repo switched back on inside an org that is off counts. It shows no value
   while the list is empty, before any device has read it from GitHub.
-  **Subscription** shows the plan ("Yearly", "Monthly",
-  "Lifetime", from `AppModel.plan`) during a trial or while active, and
-  how it stands ("Free trial", "Active") while the plan isn't known.
-  Whether it has ended comes from the lock's `SubscriptionLapse`: a failed
-  renewal reads "Payment problem" through Apple's grace period and "Ended"
-  after it or in billing retry (#124), whatever the plan.
+  **Subscription** reads the same `SubscriptionStanding` as the
+  Subscription page (#345), so the two always agree. During a trial or
+  while active it shows the plan ("Yearly", "Monthly", from
+  `AppModel.plan`), or how it stands ("Free trial", "Active") while the
+  plan isn't known. Lifetime access reads "Lifetime", plan known or not. A
+  failed renewal reads "Payment problem" through Apple's grace period and
+  "Ended" after it or in billing retry (the lock's `SubscriptionLapse`,
+  #124), whatever the plan, and never subscribed reads "Ended" too. It
+  shows no value before the App Store has answered.
 - **The iCloud note** follows iCloud sync's status (`AppModel.iCloudStatus`,
   from `CloudSyncStatusModel`), mapped by `ICloudNote(_:)`: signed out or
   restricted reads "off" and full reads "full", each with a button to iOS
