@@ -32,6 +32,7 @@ struct OnboardingScaffold<Content: View, Buttons: View>: View {
                 .padding(.top, Spacing.l)
                 .padding(.bottom, bottomPadding(pinned: pinned))
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
+                .fadesUnderStatusBar(inset: proxy.safeAreaInsets.top)
             }
             .scrollBounceBehavior(.basedOnSize)
         }

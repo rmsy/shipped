@@ -73,6 +73,7 @@ struct TodayPage<Content: View>: View {
         GeometryReader { proxy in
             ScrollView {
                 content(proxy.size.height)
+                    .fadesUnderStatusBar(inset: proxy.safeAreaInsets.top)
             }
             .scrollBounceBehavior(.basedOnSize)
         }

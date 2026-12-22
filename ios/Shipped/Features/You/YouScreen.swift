@@ -31,6 +31,7 @@ struct YouScreen: View {
                 .padding(.horizontal, Spacing.screen)
                 .padding(.vertical, Spacing.l)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
+                .fadesUnderStatusBar(inset: proxy.safeAreaInsets.top)
             }
         }
         .background(.canvas)
