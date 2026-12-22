@@ -102,7 +102,7 @@ private struct GoalDial: View {
                 .simultaneousGesture(dragging)
                 // The neighbours reach the screen's edges.
                 .padding(.horizontal, -Spacing.screen)
-            Text(verbatim: Self.unit(goal))
+            Text(verbatim: GoalWords.unit(goal))
                 .shippedFont(.title)
                 .foregroundStyle(.textPrimary)
             LevelLabel(level: GoalLevel(goal: goal))
@@ -124,12 +124,6 @@ private struct GoalDial: View {
         }
         .accessibilityIdentifier("goal.dial")
         .settling($position, isDragging: isDragging)
-    }
-
-    /// The words under the number, without it: "commits a day".
-    static func unit(_ goal: Int) -> String {
-        String(localized: "goal unit \(goal)", table: "OnboardingGoal",
-               comment: "Daily goal step: the words under the large number, which is the goal, as 'commits a day'. The number itself isn't in the text; use it only for the plural.")
     }
 
     static func words(_ goal: Int) -> String {

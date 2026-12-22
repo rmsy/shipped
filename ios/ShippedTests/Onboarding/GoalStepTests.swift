@@ -199,16 +199,9 @@ final class GoalStepTests: XCTestCase {
 
     // MARK: Words and the mark
 
-    /// The words under the large number leave the number out, and still
-    /// follow it.
     func testTheWordsUnderTheNumberFollowIt() {
-        func words(_ key: String.LocalizationValue) -> String {
-            String(localized: key, table: "OnboardingGoal", locale: Locale(identifier: "en"))
-        }
-        XCTAssertEqual(words("goal unit \(1)"), "commit a day")
-        XCTAssertEqual(words("goal unit \(5)"), "commits a day")
-        XCTAssertEqual(words("promise unit \(1)"), "commit a day.")
-        XCTAssertEqual(words("promise unit \(100)"), "commits a day.")
+        XCTAssertEqual([1, 2, 100].map(GoalWords.unit), ["commit a day", "commits a day", "commits a day"])
+        XCTAssertEqual([1, 2, 100].map(GoalWords.promiseUnit), ["commit a day.", "commits a day.", "commits a day."])
     }
 
     func testTheGitHubMarkDraws() throws {

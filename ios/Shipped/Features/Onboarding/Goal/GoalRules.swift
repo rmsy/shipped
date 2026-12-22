@@ -22,6 +22,28 @@ enum GoalStepRules {
     }
 }
 
+/// The words under a large number, which is drawn apart from them. A string
+/// catalog's plural must hold its number, so each has a string for 1 and one
+/// for the rest.
+enum GoalWords {
+    static func unit(_ goal: Int) -> String {
+        goal == 1
+            ? String(localized: "commit a day", table: "OnboardingGoal",
+                     comment: "Daily goal step: the words under the large number when the goal is 1, as '1 commit a day'.")
+            : String(localized: "commits a day", table: "OnboardingGoal",
+                     comment: "Daily goal step: the words under the large number when the goal is 2 or more, as '5 commits a day'.")
+    }
+
+    /// The same, ending the promise's sentence.
+    static func promiseUnit(_ goal: Int) -> String {
+        goal == 1
+            ? String(localized: "commit a day.", table: "OnboardingGoal",
+                     comment: "Promise step: the words under the large number when the goal is 1, ending the sentence 'I promise to ship 1 commit a day.'")
+            : String(localized: "commits a day.", table: "OnboardingGoal",
+                     comment: "Promise step: the words under the large number when the goal is 2 or more, ending the sentence 'I promise to ship 5 commits a day.'")
+    }
+}
+
 /// How hard a goal is, in the prototype's four words.
 enum GoalLevel: Int, CaseIterable {
     case casual, regular, serious, intense

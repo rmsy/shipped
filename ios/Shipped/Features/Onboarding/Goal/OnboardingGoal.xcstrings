@@ -85,6 +85,18 @@
     "Commit" : {
       "comment" : "Connect GitHub step: VoiceOver's name for the picture of a commit (a ring on a line) in dots."
     },
+    "commit a day" : {
+      "comment" : "Daily goal step: the words under the large number when the goal is 1, as '1 commit a day'."
+    },
+    "commit a day." : {
+      "comment" : "Promise step: the words under the large number when the goal is 1, ending the sentence 'I promise to ship 1 commit a day.'"
+    },
+    "commits a day" : {
+      "comment" : "Daily goal step: the words under the large number when the goal is 2 or more, as '5 commits a day'."
+    },
+    "commits a day." : {
+      "comment" : "Promise step: the words under the large number when the goal is 2 or more, ending the sentence 'I promise to ship 5 commits a day.'"
+    },
     "Connect GitHub" : {
       "comment" : "Connect GitHub step: the button that connects a GitHub account."
     },
@@ -99,29 +111,6 @@
     },
     "Draw signature" : {
       "comment" : "Promise step: VoiceOver's name for the button that goes back to signing with a finger."
-    },
-    "goal unit %lld" : {
-      "comment" : "Daily goal step: the words under the large number, which is the goal, as 'commits a day'. The number itself isn't in the text; use it only for the plural.",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "commit a day"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "commits a day"
-                }
-              }
-            }
-          }
-        }
-      }
     },
     "I promise" : {
       "comment" : "Promise step: the button that makes the promise, once it is signed."
@@ -163,29 +152,6 @@
     },
     "Promise made" : {
       "comment" : "Promise step: for a moment after 'I promise', under the signature."
-    },
-    "promise unit %lld" : {
-      "comment" : "Promise step: the words under the large number, ending the sentence, as 'commits a day.' The number itself isn't in the text; use it only for the plural.",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "commit a day."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "commits a day."
-                }
-              }
-            }
-          }
-        }
-      }
     },
     "Regular" : {
       "comment" : "Daily goal step: how hard a goal of 3 or 4 commits a day is."

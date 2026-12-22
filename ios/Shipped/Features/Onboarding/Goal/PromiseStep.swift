@@ -95,7 +95,7 @@ private struct PromiseWords: View {
                 .fill(surface.accent)
                 .frame(height: (goal < 10 ? 199 : 160) * scale)
                 .padding(.vertical, Spacing.xs)
-            Text(verbatim: Self.unit(goal))
+            Text(verbatim: GoalWords.promiseUnit(goal))
                 .shippedFont(.title)
                 .foregroundStyle(surface.primaryText)
         }
@@ -106,11 +106,6 @@ private struct PromiseWords: View {
                                  comment: "Promise step: the promise as VoiceOver reads it, with the goal."))
         .accessibilityAddTraits(.isHeader)
         .accessibilityIdentifier("promise.words")
-    }
-
-    private static func unit(_ goal: Int) -> String {
-        String(localized: "promise unit \(goal)", table: "OnboardingGoal",
-               comment: "Promise step: the words under the large number, ending the sentence, as 'commits a day.' The number itself isn't in the text; use it only for the plural.")
     }
 }
 
