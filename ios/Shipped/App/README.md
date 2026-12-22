@@ -113,3 +113,13 @@ accessibility size in dark, in seconds, so a new line is tested without
 changing the test. The UI tests in `ShippedUITests/Scenes/` launch the app
 only a few times: one scene alone, a simulated commit on it, and each first
 screen.
+
+## Hosting unit tests
+
+`ShippedTests` runs inside the app. `Main` (`ShippedApp.swift`) then starts
+`UnitTestHost`, an empty app, in place of `ShippedApp`: `AppDelegate` is never
+made, and nothing opens the shared store, reads the keychain, calls the Worker
+or changes the lock beside the tests. So a test run leaves what a simulator's
+Shipped holds alone, but for what a test itself does. A test sets up whatever
+it needs from the launch, Firebase included. `UnitTestHost.isRunning` is the
+one place that says so. UI tests launch the real app.

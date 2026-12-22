@@ -29,13 +29,12 @@ private let appCheckAuthorizer: RequestAuthorizer = { req in
     }
 }
 
-/// Starts Sentry only in the app on a real device, outside tests. CI
-/// runs only on simulators, so nothing it runs can reach Sentry.
+/// Starts Sentry only in the app on a real device. CI runs only on
+/// simulators, so nothing it runs can reach Sentry.
 private func startSentry() {
     #if targetEnvironment(simulator)
     return
     #else
-    guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
     SentrySDK.start(options: sentryOptions())
     #endif
 }
@@ -94,6 +93,8 @@ func sentryMessage(_ problem: StoreProblem) -> String {
     }
 }
 
+/// Starts the app's services. Never made while the app hosts unit tests
+/// (`UnitTestHost`), so nothing here has to check for them.
 final class AppDelegate: NSObject, UIApplicationDelegate {
     let appState = AppState()
     private var storeProblemsObserver: NSObjectProtocol?
@@ -112,11 +113,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         let worker = WorkerClient(baseURL: BackendEnvironment.current.workerURL, authorizer: appCheckAuthorizer)
         Ingest.client = worker
         // Registers this device for its accounts' commits, and keeps their
-        // tokens fresh. Not in tests or on fixture data, which have no
-        // accounts of their own.
-        if LaunchOptions.current == .normal, ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
-            PushRegistration.shared.start(client: worker)
-        }
+        // tokens fresh. Not on fixture data, which has no accounts of its own.
+        if LaunchOptions.current == .normal { PushRegistration.shared.start(client: worker) }
 
         reportStoreProblems()
         CloudSync.shared.start()
