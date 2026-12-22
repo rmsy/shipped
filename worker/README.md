@@ -132,7 +132,7 @@ Keychain brought it.
 messages. A commit is in it if it arrived or landed in the last 7 days. Rows
 for the same commit and several accounts are merged as the contract merges
 commits: earliest times, highest weight, every account, and its co-authors.
-With `since`, only rows written at or after it are sent; the device passes the
+With `since`, only commits with a row written at or after it are sent; the device passes the
 last answer's `asOf`. `asOf` is 5 minutes before the answer, because a writer
 stamps `written_at` before its row is committed and visible: the overlap makes
 the next catch-up ask for such a row again, and the device's merge makes the
@@ -143,6 +143,14 @@ The shield's button calls it from an extension with about 6 MB of memory. With
 about 120 KB of JSON, and about 7 KB gzipped (measured by `test/log.test.ts`;
 Cloudflare compresses it for clients that accept gzip, as URLSession does). A
 catch-up with `since` carries only what is new.
+
+**One commit in two repos** (#546), such as a fork and its upstream, has a row for each, with that repo's own branch and landing.
+The contract has one entry per commit, naming one repo, so the log and the push merge the rows by the rule the app merges two versions of a commit by (`mergeRows`).
+Two entries would be wrong for the app as it is: it files each on its own day, so under "Any branch" a commit pushed to a fork on Monday and merged upstream on Wednesday would count on both.
+What the one entry can't do is let a phone judge each repo by itself.
+A phone that counts only the upstream under "Any branch" counts the commit on the day it reached the fork.
+One that counts only the fork loses it once it lands upstream, even after it counted that day.
+That needs the other repos on the wire, which is a contract change.
 
 ### Counting
 
@@ -195,14 +203,9 @@ catch-up never disagrees with it.
     reads as alone, and so gets the pull request's weight.
   - Both are single batches, so a pull request and its push arriving at the
     same moment still meet.
-  - **Only the pull request's repo** (#416). A commit ID is 12 characters, so
-    a commit in another repo can share it. Matching, the pending row and its
-    deletion, the raise and the spread all look only at rows of the pull
-    request's repo (by name, any case), so the other commit's rows are never
-    changed or sent by it. The log holds one row per account and ID, though:
-    when the author already has a row of the ID in another repo, that row is
-    left alone and the pull request credits no one, and a push that writes a
-    row for an account replaces that account's pending row in any repo.
+  - **Only the pull request's repo** (#416).
+    A commit ID is 12 characters, so another repo's commit can share it, and the same commit can be in both.
+    Matching, the pending row and its deletion, the raise and the spread all look only at rows of the pull request's repo (by name, any case), so another repo's rows are never changed by it.
 - **Commits that didn't count**: when the pusher is a linked account and a new
   commit's author email matches no GitHub account (the push names no username
   for it), the pusher's devices are told how many, with up to three of the
@@ -228,9 +231,9 @@ catch-up never disagrees with it.
   notice if it hears the pusher. A row the delivery left as it was (the log
   already had it, or it is another account's commit whose ID starts the same)
   sends nothing, so a device hears of a delivery only when its own log
-  changed, as a catch-up with `since` would (#417). The write answers which
-  rows it inserted or changed (`RETURNING`), so a row another delivery wrote
-  in the same second is not taken for this one's. Each commit is merged from
+  changed (#417).
+  The write reads the rows before and after in its own batch, so a row another delivery wrote in the same second is not taken for this one's, and a new row that leaves the account's entry as it was, such as a landed commit reaching a fork, sends nothing either.
+  Each commit is merged from
   the log rows of the device's own accounts only, as `GET /log` merges them,
   so its repo, branches, times, weight, `accounts` and `coAuthors` are what
   those rows say. Another account's row of the same commit ID can name a
@@ -324,25 +327,31 @@ A removal applies only while the row still holds the token that was pushed to.
 ## What the Worker keeps
 
 The schema is `migrations/0002_v1.sql`, plus an index in
-`migrations/0003_commit_log_commit_id.sql`. Times are Unix seconds. Nothing
+`migrations/0003_commit_log_commit_id.sql` and the log with the repo in its key in
+`migrations/0005_commit_sightings.sql`. Times are Unix seconds. Nothing
 here is a GitHub token, a link key, an email address, a commit message, a
 filter or a goal.
 
-| Table                   | What it holds                                                                                                                                                                                |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `accounts`              | GitHub user ID (the key), current username, state (`active` or `needsReconnect`). A removed account has no row                                                                               |
-| `link_keys`             | SHA-256 of each of the account's link keys                                                                                                                                                   |
-| `account_emails`        | Keyed hashes of the account's verified emails, for matching co-authors                                                                                                                       |
-| `account_installations` | The App installations GitHub confirmed the account can reach                                                                                                                                 |
-| `devices`               | Device ID, push token, push environment, push mode, "goal met until", commits left                                                                                                           |
-| `device_accounts`       | Which devices hear which accounts' commits                                                                                                                                                   |
-| `commit_log`            | 7 days of counted commits, one row per commit and account: repo, branches, both arrival times, weight, squash, co-author or not. Also a merged pull request's pending squash, until its push |
+| Table                   | What it holds                                                                                                                                                                                      |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `accounts`              | GitHub user ID (the key), current username, state (`active` or `needsReconnect`). A removed account has no row                                                                                     |
+| `link_keys`             | SHA-256 of each of the account's link keys                                                                                                                                                         |
+| `account_emails`        | Keyed hashes of the account's verified emails, for matching co-authors                                                                                                                             |
+| `account_installations` | The App installations GitHub confirmed the account can reach                                                                                                                                       |
+| `devices`               | Device ID, push token, push environment, push mode, "goal met until", commits left                                                                                                                 |
+| `device_accounts`       | Which devices hear which accounts' commits                                                                                                                                                         |
+| `commit_sightings`      | 7 days of counted commits, one row per commit, account and repo: repo, branches, both arrival times, weight, squash, co-author or not. Also a merged pull request's pending squash, until its push |
 
 The 0.1 `devices` rows are dropped by the migration, not kept.
 
-`commit_log` is indexed by commit ID as well as by its key (account and commit
-ID), so the webhook finds a commit's rows for every account without reading the
+`commit_sightings` is indexed by commit ID as well as by its key (account, commit
+ID and repo), so the webhook finds a commit's rows for every account without reading the
 whole log (#309).
+
+`commit_log` is the log from before the repo was in its key (#546).
+Nothing here names it: it stays for the Worker deployed before, which writes it between the migration and the deploy and after a rollback, and triggers keep the two tables in step.
+Nothing new is copied back to it, so after a rollback a catch-up lacks what this version wrote.
+A later migration drops it, with the triggers on both tables, once no version that writes it could be rolled back to.
 
 ## The GitHub App
 

@@ -421,7 +421,7 @@ describe("leaving an org or a repo", () => {
     });
     expect(pushes.some((s) => s.token === octoPhone)).toBe(false);
     const { results } = await env.DB.prepare(
-      `SELECT account_id FROM commit_log`,
+      `SELECT account_id FROM commit_sightings`,
     ).all<{ account_id: number }>();
     expect(results).toEqual([{ account_id: ORG_ADMIN }]);
   });
