@@ -214,7 +214,7 @@ private struct PaywallOffer: View {
             VStack(spacing: 0) {
                 ForEach(model.offers) { offer in
                     if offer.plan != model.offers.first?.plan { PaywallRule() }
-                    PlanRow(offer: offer, isSelected: offer.plan == model.selectedOffer?.plan) {
+                    PlanRow(offer: offer, isSelected: offer.plan == model.selectedOffer?.plan, idPrefix: "paywall") {
                         model.select(offer.plan)
                     }
                 }
@@ -238,7 +238,7 @@ private struct PaywallOffer: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
             mainButton
-            PaywallLinks(isBusy: model.isBusy) { act { await model.restore() } }
+            PaywallLinks(isBusy: model.isBusy, idPrefix: "paywall") { act { await model.restore() } }
         }
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -303,10 +303,34 @@ private struct PaywallFeatures: View {
     }
 }
 
-/// One plan: its radio, name, trial and billed price.
-private struct PlanRow: View {
+/// One plan: its radio, name and billed price, and on the paywall its
+/// trial. Selected shows a filled check, not only a colour. "Subscription
+/// ended" draws the compact form, as its board does: no trial line, and the
+/// price smaller and fainter.
+struct PlanRow: View {
+    enum Style {
+        /// The paywall's: the board's 66-point row, with the trial.
+        case full
+        /// "Subscription ended"'s.
+        case compact
+
+        var showsTrial: Bool { self == .full }
+        /// The name and the price line up on their baselines in the compact
+        /// row, and both sit centred in the taller one.
+        var alignment: VerticalAlignment { self == .full ? .center : .firstTextBaseline }
+        var priceFont: ShippedTextStyle { self == .full ? .emphasis : .footnote }
+        var priceIsSecondary: Bool { self == .compact }
+        /// The compact row gets its height from padding, the full one from
+        /// the board's row height.
+        var verticalPadding: CGFloat { self == .full ? 0 : Spacing.m }
+    }
+
     let offer: PlanOffer
     let isSelected: Bool
+    let style: Style
+    /// The screen's part of the accessibility identifier: "paywall" gives
+    /// `paywall.plan.yearly`.
+    let idPrefix: String
     let select: () -> Void
 
     @Environment(\.onboardingSurface) private var surface
@@ -314,18 +338,27 @@ private struct PlanRow: View {
     /// The board's 66-point row.
     @ScaledMetric(relativeTo: .headline) private var rowHeight: CGFloat = 66
 
+    init(offer: PlanOffer, isSelected: Bool, style: Style = .full, idPrefix: String,
+         select: @escaping () -> Void) {
+        self.offer = offer
+        self.isSelected = isSelected
+        self.style = style
+        self.idPrefix = idPrefix
+        self.select = select
+    }
+
     var body: some View {
         Button(action: select) {
             HStack(alignment: .center, spacing: Spacing.m) {
                 radio
                 let layout = dynamicTypeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xxs))
-                    : AnyLayout(HStackLayout(alignment: .center, spacing: Spacing.s))
+                    : AnyLayout(HStackLayout(alignment: style.alignment, spacing: Spacing.s))
                 layout {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: PaywallText.name(offer.plan))
                             .shippedFont(.emphasis)
-                        if let trial = offer.trial {
+                        if style.showsTrial, let trial = offer.trial {
                             Text(verbatim: PaywallText.trialLength(trial))
                                 .shippedFont(.detail)
                                 .foregroundStyle(surface.secondaryText)
@@ -333,19 +366,22 @@ private struct PlanRow: View {
                     }
                     if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: Spacing.s) }
                     Text(verbatim: PaywallText.billed(offer))
-                        .shippedFont(.emphasis)
+                        .shippedFont(style.priceFont)
+                        .foregroundStyle(style.priceIsSecondary ? surface.secondaryText : surface.primaryText)
                         .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
             .foregroundStyle(surface.primaryText)
-            .frame(maxWidth: .infinity, minHeight: max(rowHeight, Size.minimumHitTarget), alignment: .leading)
+            .padding(.vertical, style.verticalPadding)
+            .frame(maxWidth: .infinity, minHeight: max(style == .full ? rowHeight : 0, Size.minimumHitTarget),
+                   alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityIdentifier("paywall.plan.\(offer.plan.rawValue)")
+        .accessibilityIdentifier("\(idPrefix).plan.\(offer.plan.rawValue)")
     }
 
     /// A ring, or the filled circle with a check: the shape changes as well
@@ -361,9 +397,13 @@ private struct PlanRow: View {
     }
 }
 
-/// Restore, Terms and Privacy, under the button.
-private struct PaywallLinks: View {
+/// Restore, Terms and Privacy, under the button: in a row, or one above
+/// the other when they don't fit.
+struct PaywallLinks: View {
     let isBusy: Bool
+    /// The screen's part of the accessibility identifiers: "paywall" gives
+    /// `paywall.restore`.
+    let idPrefix: String
     let restore: () -> Void
 
     @Environment(\.onboardingSurface) private var surface
@@ -377,35 +417,21 @@ private struct PaywallLinks: View {
     }
 
     @ViewBuilder private func links(dots: Bool) -> some View {
-        Button(action: restore) {
-            label(Text("Restore", tableName: "Paywall", comment: "Paywall: restores a subscription bought before."))
-        }
-        .disabled(isBusy)
-        .accessibilityLabel(Text("Restore purchases", tableName: "Paywall",
-                                 comment: "VoiceOver: the paywall's Restore link."))
-        .accessibilityIdentifier("paywall.restore")
+        RestoreLink(isBusy: isBusy, color: surface.secondaryText, identifier: "\(idPrefix).restore", restore: restore)
         if dots { dot }
         Link(destination: PaywallLinks.terms) {
-            label(Text("Terms", tableName: "Paywall", comment: "Paywall: opens the Terms of Use."))
+            SmallLinkLabel(Text("Terms", tableName: "Paywall", comment: "Paywall and Subscription ended: opens the Terms of Use."),
+                           color: surface.secondaryText)
         }
-        .accessibilityLabel(Text("Terms of Use", tableName: "Paywall", comment: "VoiceOver: the paywall's Terms link."))
-        .accessibilityIdentifier("paywall.terms")
+        .accessibilityLabel(Text("Terms of Use", tableName: "Paywall", comment: "VoiceOver: the Terms link."))
+        .accessibilityIdentifier("\(idPrefix).terms")
         if dots { dot }
         Link(destination: PaywallLinks.privacy) {
-            label(Text("Privacy", tableName: "Paywall", comment: "Paywall: opens the Privacy Policy."))
+            SmallLinkLabel(Text("Privacy", tableName: "Paywall", comment: "Paywall and Subscription ended: opens the Privacy Policy."),
+                           color: surface.secondaryText)
         }
-        .accessibilityLabel(Text("Privacy Policy", tableName: "Paywall", comment: "VoiceOver: the paywall's Privacy link."))
-        .accessibilityIdentifier("paywall.privacy")
-    }
-
-    private func label(_ text: Text) -> some View {
-        text
-            .underline()
-            .shippedFont(.footnote)
-            .foregroundStyle(surface.secondaryText)
-            .padding(.horizontal, Spacing.s)
-            .frame(minWidth: Size.minimumHitTarget, minHeight: Size.minimumHitTarget)
-            .contentShape(Rectangle())
+        .accessibilityLabel(Text("Privacy Policy", tableName: "Paywall", comment: "VoiceOver: the Privacy link."))
+        .accessibilityIdentifier("\(idPrefix).privacy")
     }
 
     private var dot: some View {
@@ -416,10 +442,53 @@ private struct PaywallLinks: View {
     }
 
     /// Apple's standard Terms of Use until Shipped has its own page (#42).
+    /// The app's one copy of the address.
     static let terms = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
-    /// Where #42 puts the privacy policy. Production's site in every build:
-    /// it is a public page, not a call to the Worker.
+    /// Where #42 puts the privacy policy, the app's one copy of the
+    /// address. Production's site in every build: it is a public page, not
+    /// a call to the Worker.
     static let privacy = BackendEnvironment.production.workerURL.appendingPathComponent("privacy")
+}
+
+/// Restore, as a small underlined link: under the paywall's and
+/// "Subscription ended"'s buttons, and on Settings › Subscription.
+struct RestoreLink: View {
+    let isBusy: Bool
+    let color: Color
+    let identifier: String
+    let restore: () -> Void
+
+    var body: some View {
+        Button(action: restore) {
+            SmallLinkLabel(Text("Restore", tableName: "Paywall", comment: "Restores a subscription bought before."),
+                           color: color)
+        }
+        .buttonStyle(.plain)
+        .disabled(isBusy)
+        .accessibilityLabel(Text("Restore purchases", tableName: "Paywall", comment: "VoiceOver: the Restore link."))
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+/// A small underlined link's label, at least 44 points each way.
+private struct SmallLinkLabel: View {
+    let text: Text
+    let color: Color
+
+    init(_ text: Text, color: Color) {
+        self.text = text
+        self.color = color
+    }
+
+    var body: some View {
+        text
+            .underline()
+            .shippedFont(.footnote)
+            .foregroundStyle(color)
+            .padding(.horizontal, Spacing.s)
+            .frame(minWidth: Size.minimumHitTarget, minHeight: Size.minimumHitTarget)
+            .contentShape(Rectangle())
+    }
 }
 
 /// A button label with the boards' arrow at its end.
@@ -438,8 +507,9 @@ struct ArrowLabel: View {
     }
 }
 
-/// The boards' rule between rows on orange: the text's colour, faint.
-private struct PaywallRule: View {
+/// The boards' rule between rows on orange: the text's colour, faint. The
+/// paywall's and "Subscription ended"'s.
+struct PaywallRule: View {
     @Environment(\.onboardingSurface) private var surface
 
     var body: some View {

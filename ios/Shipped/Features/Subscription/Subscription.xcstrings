@@ -37,18 +37,6 @@
     "Plan" : {
       "comment" : "Subscription page: the row naming the plan."
     },
-    "Privacy" : {
-      "comment" : "Subscription ended: opens the Privacy Policy."
-    },
-    "Privacy Policy" : {
-      "comment" : "VoiceOver: the Privacy link."
-    },
-    "Restore" : {
-      "comment" : "Restores a subscription bought before."
-    },
-    "Restore purchases" : {
-      "comment" : "VoiceOver: the Restore link."
-    },
     "Resubscribe" : {
       "comment" : "Subscription ended: the button that buys the selected plan."
     },
@@ -69,12 +57,6 @@
     },
     "Subscription ended" : {
       "comment" : "Subscription ended: the label at the top of the screen."
-    },
-    "Terms" : {
-      "comment" : "Subscription ended: opens the Terms of Use."
-    },
-    "Terms of Use" : {
-      "comment" : "VoiceOver: the Terms link."
     },
     "Trial ends" : {
       "comment" : "Subscription page: the row with the day the free trial ends."

@@ -176,32 +176,6 @@ struct SubscriptionText {
                comment: "Subscription page: opens Apple's Manage Subscriptions sheet.")
     }
 
-    // MARK: Links
-
-    static var restore: String {
-        String(localized: "Restore", table: "Subscription", comment: "Restores a subscription bought before.")
-    }
-
-    static var restoreLabel: String {
-        String(localized: "Restore purchases", table: "Subscription", comment: "VoiceOver: the Restore link.")
-    }
-
-    static var terms: String {
-        String(localized: "Terms", table: "Subscription", comment: "Subscription ended: opens the Terms of Use.")
-    }
-
-    static var termsLabel: String {
-        String(localized: "Terms of Use", table: "Subscription", comment: "VoiceOver: the Terms link.")
-    }
-
-    static var privacy: String {
-        String(localized: "Privacy", table: "Subscription", comment: "Subscription ended: opens the Privacy Policy.")
-    }
-
-    static var privacyLabel: String {
-        String(localized: "Privacy Policy", table: "Subscription", comment: "VoiceOver: the Privacy link.")
-    }
-
     static var working: String {
         String(localized: "Working", table: "Subscription",
                comment: "VoiceOver: on a button while a purchase or restore runs.")
