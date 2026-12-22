@@ -234,7 +234,7 @@ private struct SignatureTools: View {
             Button { isTyping.toggle() } label: {
                 Image(systemName: isTyping ? "signature" : "keyboard")
                     .shippedFont(.emphasis)
-                    .frame(minWidth: Size.minimumHitTarget, minHeight: Size.minimumHitTarget)
+                    .frame(minWidth: Size.minimumHitTarget, minHeight: Size.minimumHitTarget, alignment: .leading)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel(isTyping
@@ -249,7 +249,7 @@ private struct SignatureTools: View {
                     Text("Clear", tableName: "OnboardingGoal",
                          comment: "Promise step: removes the signature, to start over.")
                         .shippedFont(.eyebrow)
-                        .frame(minWidth: Size.minimumHitTarget, minHeight: Size.minimumHitTarget)
+                        .frame(minWidth: Size.minimumHitTarget, minHeight: Size.minimumHitTarget, alignment: .trailing)
                         .contentShape(Rectangle())
                 }
                 .accessibilityIdentifier("promise.clear")

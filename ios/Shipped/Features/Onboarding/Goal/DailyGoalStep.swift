@@ -310,7 +310,8 @@ private struct GoalLine: View {
             grip
             Dashes()
                 .stroke(style: StrokeStyle(lineWidth: isHeld ? 2 : 1.5, lineCap: .round, dash: [2, 4]))
-                .frame(height: 0)
+                // Not 0: SwiftUI draws nothing of a shape with no height.
+                .frame(height: 2)
             grip
         }
         .foregroundStyle(.textPrimary)
