@@ -21,18 +21,38 @@ struct PassRing<Content: View>: View {
                 .trim(from: 0, to: min(max(fraction, 0), 1))
                 .stroke(.brand, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-            VStack(spacing: Spacing.xs) {
-                content
-            }
-            .foregroundStyle(.textPrimary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.4)
-            .padding(lineWidth + Spacing.l)
+            PassRingLines { content }
+                .padding(lineWidth + Spacing.l)
         }
         .padding(lineWidth / 2)
         .frame(maxWidth: side)
         .aspectRatio(1, contentMode: .fit)
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// The lines in the middle of the ring. A line too wide for the ring wraps
+/// between its words, and shrinks only when a word is still too wide.
+struct PassRingLines<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        VStack(spacing: Spacing.xs) {
+            content
+        }
+        .foregroundStyle(.textPrimary)
+        .multilineTextAlignment(.center)
+        .lineLimit(2)
+        .minimumScaleFactor(Self.minimumScale(at: dynamicTypeSize))
+    }
+
+    /// How far a line may shrink: a `footnote` line, the ring's smallest,
+    /// stops at the size of `axisLabel`, the design system's smallest style.
+    static func minimumScale(at size: DynamicTypeSize) -> CGFloat {
+        let category = UIContentSizeCategory(size)
+        return ShippedTextStyle.axisLabel.pointSize(at: category) / ShippedTextStyle.footnote.pointSize(at: category)
     }
 }
 
