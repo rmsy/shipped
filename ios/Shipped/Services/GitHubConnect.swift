@@ -174,9 +174,17 @@ struct GitHubConnect {
             // key nobody holds (#317). None if GitHub or the keychain can't
             // say: the Worker then makes a new key, as it always did.
             let account = try? await signedInUser(signedIn.accessToken)
-            let held = account.flatMap { try? keys.key(for: $0) }
-            let response = try await connectAccount(ConnectRequest(githubToken: signedIn.accessToken),
-                                                    held.map { [$0] } ?? [])
+            // Linking again an account the settings mark removed: the Worker
+            // finishes that removal first, so a key a device that hasn't
+            // caught up still holds can't remove it again (#419). No key goes
+            // with it: this link gets a new one.
+            var afterRemoval = false
+            if let account, let settings = try? store().read(.settings) {
+                afterRemoval = LinkedAccounts.removedAt(account, in: settings) != nil
+            }
+            let held = afterRemoval ? nil : account.flatMap { try? keys.key(for: $0) }
+            let request = ConnectRequest(githubToken: signedIn.accessToken, afterRemoval: afterRemoval ? true : nil)
+            let response = try await connectAccount(request, held.map { [$0] } ?? [])
             // A new key: this device had none for the account that worked.
             if let key = response.linkKey {
                 return try await save(response.account, key: key, tokens: signedIn)

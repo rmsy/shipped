@@ -1,0 +1,4 @@
+{
+  "githubToken": "example-github-user-token",
+  "afterRemoval": true
+}

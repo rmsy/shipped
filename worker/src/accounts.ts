@@ -2,7 +2,8 @@
  * Linked GitHub accounts (#89): connect, refresh and remove.
  *
  *   POST   /accounts/connect       GitHub user token → account + new link key,
- *                                   unless the device holds one already
+ *                                   unless the device holds one already; after
+ *                                   a removal, the old account goes first
  *   POST   /accounts/:id/refresh   fresh user token + link key → account
  *   DELETE /accounts/:id           link key → 204; every trace of it is gone
  *
@@ -76,15 +77,21 @@ accounts.post("/connect", async (c) => {
   const { user } = github;
   if (github.installationIds.length === 0) return refuseUninstalled(c, user.id);
 
+  // Linked again after a removal on the user's devices (#419): finish that
+  // removal first, so every older key stops working, even one a device that
+  // hasn't caught up still holds, and a held key can't stand in for a new one.
+  const afterRemoval = body.data.afterRemoval ?? false;
   const now = unixNow();
   const linkKey = newLinkKey();
   const [keyHash, heldHashes, hashes] = await Promise.all([
     hashLinkKey(linkKey),
-    Promise.all(held.map(hashLinkKey)),
+    Promise.all((afterRemoval ? [] : held).map(hashLinkKey)),
     hashEmails(c.env, github.emails),
   ]);
   const db = c.env.DB;
-  const [, keyAdded] = await db.batch([
+  const removal = afterRemoval ? removeAccountStatements(db, user.id) : [];
+  const results = await db.batch([
+    ...removal,
     // Connecting again keeps the account's other keys working, and clears a
     // "needs reconnecting" mark: GitHub has just vouched for it again.
     db
@@ -100,6 +107,7 @@ accounts.post("/connect", async (c) => {
     insertKeyUnlessHeld(db, user.id, keyHash, heldHashes, now),
     ...replaceGitHubRows(db, user.id, github.installationIds, hashes),
   ]);
+  const keyAdded = results[removal.length + 1];
 
   const response: ConnectResponse = keyAdded?.meta.changes
     ? { account: active(user), linkKey }
@@ -244,12 +252,20 @@ export const ACCOUNT_TABLES = [
  * links, installations, email hashes and log rows.
  */
 async function removeAccount(db: D1Database, id: number): Promise<void> {
-  await db.batch([
+  await db.batch(removeAccountStatements(db, id));
+}
+
+/** The statements that remove the account, for a batch of their own or a connect's. */
+function removeAccountStatements(
+  db: D1Database,
+  id: number,
+): D1PreparedStatement[] {
+  return [
     ...ACCOUNT_TABLES.map((t) =>
       db.prepare(`DELETE FROM ${t} WHERE account_id = ?1`).bind(id),
     ),
     db.prepare("DELETE FROM accounts WHERE id = ?1").bind(id),
-  ]);
+  ];
 }
 
 /**

@@ -77,4 +77,20 @@ final class LinkedAccountsTests: XCTestCase {
         XCTAssertFalse(LinkedAccounts.removed(1, at: now, in: &settings), "already removed")
         XCTAssertFalse(LinkedAccounts.removed(3, at: now, in: &settings), "never linked")
     }
+
+    func testRemovedAtIsTheRemovalOfAnAccountNotLinkedAgain() throws {
+        var settings = UserSettings.initial
+        let linked = try Counting.time("2026-12-17T09:00:00Z"), removed = try Counting.time("2026-12-17T10:00:00Z")
+        LinkedAccounts.connected(WireAccount(id: 1, login: "octo", state: .active), by: phone, at: linked,
+                                 in: &settings)
+        XCTAssertNil(LinkedAccounts.removedAt(1, in: settings), "linked")
+        XCTAssertNil(LinkedAccounts.removedAt(2, in: settings), "never linked")
+
+        LinkedAccounts.removed(1, at: removed, in: &settings)
+        XCTAssertEqual(LinkedAccounts.removedAt(1, in: settings), removed)
+
+        LinkedAccounts.connected(WireAccount(id: 1, login: "octo", state: .active), by: ipad,
+                                 at: try Counting.time("2026-12-17T11:00:00Z"), in: &settings)
+        XCTAssertNil(LinkedAccounts.removedAt(1, in: settings), "linked again")
+    }
 }

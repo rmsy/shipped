@@ -20,6 +20,12 @@ public enum LinkedAccounts {
         linked(settings).first { $0.id == account }
     }
 
+    /// When `account` was removed, if the settings mark it removed now (and
+    /// not linked again since).
+    public static func removedAt(_ account: GitHubUserID, in settings: UserSettings) -> Date? {
+        settings.accounts.first { $0.id == account }?.removedAt
+    }
+
     /// Records the account a connect answered with, connected by `device`,
     /// and returns its entry. A new account, or one removed before, is
     /// linked from `now` by this device. An account already linked keeps

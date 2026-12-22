@@ -88,11 +88,11 @@ seen is kept in the app's own defaults (`RemovalState`), with a hash of the key,
 never the key, and saved before the Worker is called. A removal whose time moved
 (two devices' removals merging) stays the same removal.
 
-Not covered: a device whose settings haven't caught up with the account being
-linked again elsewhere, and that still holds a key the Worker accepts (the old key,
-when its first try failed, or linking again kept it), deletes the account linked
-again. Its devices are then offered to reauthorize it. Only the Worker can tell
-(#419).
+Linking a removed account again (#419): `GitHubConnect` connects with
+`afterRemoval` and no key, so the Worker finishes the removal first and every older
+key stops working. A device whose settings haven't caught up can then only try an
+old key, which the Worker refuses (`badLinkKey`, done). What's left: such a device
+that already holds the new key and is still behind a day later.
 
 At launch, `PushRegistration` also deletes 0.1's single GitHub token pair, which
 nothing reads now.

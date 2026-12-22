@@ -102,7 +102,7 @@ key in the `Shipped-Link-Keys` header.
 
 | Call                         | Body                                                                                           | Answer                                                                                                                             |
 | ---------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /accounts/connect`     | `githubToken` from Shipped's own sign-in, and optionally the link keys the device holds        | `account`, and a new `linkKey` unless one of the keys sent is already the account's. No key is ever revoked                        |
+| `POST /accounts/connect`     | `githubToken` from Shipped's own sign-in, optionally `afterRemoval`, and the link keys held    | `account`, and a new `linkKey` unless one of the keys sent is already the account's. No key is ever revoked                        |
 | `POST /accounts/:id/refresh` | `githubToken`, with the link key                                                               | `account`, with its current username                                                                                               |
 | `DELETE /accounts/:id`       | None, with the link key                                                                        | 204. Every key, link and log row of the account is gone                                                                            |
 | `POST /device/register`      | `deviceId`, `pushToken` (hex), `environment` (`production` or `sandbox`), `linkKeys` (1 to 10) | `results`: one per key, in order: `linked` with its account, or `refused` with `badLinkKey`, `needsReconnect` or `appNotInstalled` |
@@ -117,6 +117,12 @@ already works on the device leaves no unused key behind (#317). Without the
 header, or with no key of that account in it, the answer has a new key: a
 device that has none, or whose key stopped working, gets one, and the account's
 other keys keep working.
+
+`afterRemoval: true` says the device's settings mark the account removed, and it
+is being linked again (#419). The Worker finishes that removal first, as
+`DELETE /accounts/:id` would, then links the account anew, ignoring the keys
+sent: the answer always has a new key, and every older key stops working. An
+older Worker ignores the field and answers as without it.
 
 `deviceId` is a random UUID the device makes once and never syncs, so a new push
 token replaces the device's old one. `pushMode` is the notification choice

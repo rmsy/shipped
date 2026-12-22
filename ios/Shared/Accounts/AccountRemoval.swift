@@ -176,12 +176,7 @@ extension AccountRemoval {
     /// at `removedAt`.
     private func stillRemoved(_ account: GitHubUserID, at removedAt: Date) -> Bool {
         guard let settings = try? store.read(.settings) else { return false }
-        return Self.removedAt(account, in: settings) == removedAt
-    }
-
-    /// When `account` was removed, if the settings mark it removed now.
-    static func removedAt(_ account: GitHubUserID, in settings: UserSettings) -> Date? {
-        settings.accounts.first { $0.id == account }?.removedAt
+        return LinkedAccounts.removedAt(account, in: settings) == removedAt
     }
 
     /// The removals in `settings` and the key held here for each. A removal

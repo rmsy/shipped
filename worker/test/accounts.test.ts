@@ -178,8 +178,15 @@ async function call(
   );
 }
 
-function connect(token = TOKEN, keys?: string): Promise<Response> {
-  const body = { githubToken: token };
+function connect(
+  token = TOKEN,
+  keys?: string,
+  afterRemoval?: boolean,
+): Promise<Response> {
+  const body =
+    afterRemoval === undefined
+      ? { githubToken: token }
+      : { githubToken: token, afterRemoval };
   return call(
     "POST",
     "/accounts/connect",
@@ -212,6 +219,23 @@ async function connected(fake: FakeGitHub = {}, keys?: string) {
   const body = await connectAnswer(fake, keys);
   expect(body.linkKey).toBeDefined();
   return { ...body, linkKey: body.linkKey ?? "" };
+}
+
+/** A device linked to the account, and one log row for it. */
+async function seedDeviceAndLog(accountId: number, deviceId: string) {
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO devices (device_id, push_token, environment, created_at, updated_at)
+       VALUES (?1, ?2, 'production', 0, 0)`,
+    ).bind(deviceId, deviceId.replace(/-/g, "").padEnd(64, "a")),
+    env.DB.prepare(
+      "INSERT INTO device_accounts (device_id, account_id) VALUES (?1, ?2)",
+    ).bind(deviceId, accountId),
+    env.DB.prepare(
+      `INSERT INTO commit_log (account_id, commit_id, repo, branch, default_branch, received_at, written_at)
+       VALUES (?1, 'abcdef012345', 'octo-shipper/hello-world', 'main', 'main', 0, 0)`,
+    ).bind(accountId),
+  ]);
 }
 
 // --- Reading the database -----------------------------------------------------
@@ -440,6 +464,92 @@ describe("POST /accounts/connect", () => {
       connectLimit.allow = false;
       expect((await refresh(5550001, linkKey)).status).toBe(200);
       expect(connectLimit.keys).toHaveLength(1);
+    });
+  });
+
+  describe("after a removal on the user's devices (#419)", () => {
+    it("finishes the removal first: every older key stops working, and the new one works", async () => {
+      const first = await connected();
+      const second = await connected();
+      await seedDeviceAndLog(5550001, "0f8fad5b-d9cb-469f-a165-70867728950e");
+
+      fakeGitHub({});
+      const res = await connect(TOKEN, undefined, true);
+      expect(res.status).toBe(200);
+      const body = connectResponseSchema.parse(await res.json());
+      expect(body.linkKey).toBeDefined();
+      expect(await count("link_keys", 5550001)).toBe(1);
+      expect(await count("device_accounts", 5550001)).toBe(0);
+      expect(await count("commit_log", 5550001)).toBe(0);
+      expect(await count("account_installations", 5550001)).toBe(2);
+      expect(await rows("SELECT * FROM devices")).toHaveLength(1);
+
+      fakeGitHub({});
+      await expectError(
+        await refresh(5550001, first.linkKey),
+        401,
+        "badLinkKey",
+      );
+      await expectError(
+        await refresh(5550001, second.linkKey),
+        401,
+        "badLinkKey",
+      );
+      expect((await refresh(5550001, body.linkKey ?? "")).status).toBe(200);
+    });
+
+    it("makes a new key even when the device sends the account's old one", async () => {
+      const { linkKey } = await connected();
+      fakeGitHub({});
+      const res = await connect(TOKEN, linkKey, true);
+      const body = connectResponseSchema.parse(await res.json());
+      expect(body.linkKey).toBeDefined();
+      expect(body.linkKey).not.toBe(linkKey);
+
+      fakeGitHub({});
+      await expectError(await refresh(5550001, linkKey), 401, "badLinkKey");
+    });
+
+    it("links an account the Worker no longer knows like any connect", async () => {
+      fakeGitHub({});
+      const res = await connect(TOKEN, undefined, true);
+      expect(res.status).toBe(200);
+      expect(
+        connectResponseSchema.parse(await res.json()).linkKey,
+      ).toBeDefined();
+      expect(await count("link_keys", 5550001)).toBe(1);
+    });
+
+    it("leaves other accounts alone", async () => {
+      const other = await connected({
+        user: { id: 5550002, login: "repo-owner" },
+      });
+      await connected();
+      fakeGitHub({});
+      expect((await connect(TOKEN, undefined, true)).status).toBe(200);
+
+      fakeGitHub({ user: { id: 5550002, login: "repo-owner" } });
+      expect((await refresh(5550002, other.linkKey)).status).toBe(200);
+    });
+
+    it("removes nothing when GitHub refuses the token", async () => {
+      const { linkKey } = await connected();
+      fakeGitHub(FROM_ANOTHER_APP);
+      expect((await connect(TOKEN, undefined, true)).status).not.toBe(200);
+      expect(await count("link_keys", 5550001)).toBe(1);
+
+      fakeGitHub({});
+      expect((await refresh(5550001, linkKey)).status).toBe(200);
+    });
+
+    it("keeps the older keys when false, as without it", async () => {
+      const { linkKey } = await connected();
+      fakeGitHub({});
+      const res = await connect(TOKEN, linkKey, false);
+      expect(
+        connectResponseSchema.parse(await res.json()).linkKey,
+      ).toBeUndefined();
+      expect(await count("link_keys", 5550001)).toBe(1);
     });
   });
 
@@ -833,22 +943,6 @@ describe("POST /accounts/:id/refresh", () => {
 // --- Remove -------------------------------------------------------------------
 
 describe("DELETE /accounts/:id", () => {
-  async function seedDeviceAndLog(accountId: number, deviceId: string) {
-    await env.DB.batch([
-      env.DB.prepare(
-        `INSERT INTO devices (device_id, push_token, environment, created_at, updated_at)
-         VALUES (?1, ?2, 'production', 0, 0)`,
-      ).bind(deviceId, deviceId.replace(/-/g, "").padEnd(64, "a")),
-      env.DB.prepare(
-        "INSERT INTO device_accounts (device_id, account_id) VALUES (?1, ?2)",
-      ).bind(deviceId, accountId),
-      env.DB.prepare(
-        `INSERT INTO commit_log (account_id, commit_id, repo, branch, default_branch, received_at, written_at)
-         VALUES (?1, 'abcdef012345', 'octo-shipper/hello-world', 'main', 'main', 0, 0)`,
-      ).bind(accountId),
-    ]);
-  }
-
   it("deletes every key, link, installation, email hash and log row, and the key stops working", async () => {
     const first = await connected();
     const second = await connected();

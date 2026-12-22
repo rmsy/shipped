@@ -92,6 +92,13 @@ final class GitHubConnectTests: XCTestCase {
         }
     }
 
+    /// Marks Isaac's account removed, as another device would.
+    private func removeIsaac() throws {
+        try store.update(.settings) { settings in
+            _ = LinkedAccounts.removed(isaac.id, at: Date(timeIntervalSince1970: 1_790_000_100), in: &settings)
+        }
+    }
+
     // MARK: Connect
 
     func testConnectInstallsTheAppThenSignsInAndLinksTheAccount() async throws {
@@ -234,6 +241,45 @@ final class GitHubConnectTests: XCTestCase {
         guard case .connected = outcome else { return XCTFail("expected connected, got \(outcome)") }
         XCTAssertEqual(try keys.key(for: isaac.id), try key("a"))
         XCTAssertEqual(keysChanged, 1)
+    }
+
+    func testLinkingARemovedAccountAgainFinishesTheRemovalAndTakesANewKey() async throws {
+        try link(isaac)
+        try removeIsaac()
+        try keys.save(try key("z"), for: isaac.id)
+
+        let outcome = await connect().connect()
+
+        guard case .connected(let entry) = outcome else { return XCTFail("expected connected, got \(outcome)") }
+        XCTAssertEqual(worker.connected, [ConnectRequest(githubToken: "ghu_the-code", afterRemoval: true)])
+        XCTAssertEqual(worker.connectKeys, [[]], "the old key doesn't stand in for a new one")
+        XCTAssertNil(entry.removedAt)
+        XCTAssertEqual(entry.linkedAt, now)
+        XCTAssertEqual(try keys.key(for: isaac.id), try key("a"))
+        XCTAssertEqual(keysChanged, 1)
+    }
+
+    func testLinkingARemovedAccountAgainNeedsANewKey() async throws {
+        try link(isaac)
+        try removeIsaac()
+        try keys.save(try key("z"), for: isaac.id)
+        connectAnswer = .success(ConnectResponse(account: isaac, linkKey: nil))
+
+        let outcome = await connect().connect()
+
+        XCTAssertEqual(outcome, .failed(.notSaved))
+        XCTAssertNotNil(try settings().accounts.first?.removedAt)
+    }
+
+    func testOnlyARemovedAccountIsLinkedAfterItsRemoval() async throws {
+        try link(isaac)
+        _ = await connect().connect()
+        try removeIsaac()
+        signedInAs = .failure(URLError(.notConnectedToInternet))
+        _ = await connect().connect()
+
+        XCTAssertEqual(worker.connected.map(\.afterRemoval), [nil, nil],
+                       "linked, then removed but GitHub couldn't say who signed in")
     }
 
     func testConnectSendsOnlyTheSignedInAccountsKey() async throws {

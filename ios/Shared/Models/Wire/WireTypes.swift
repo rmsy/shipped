@@ -195,8 +195,15 @@ public struct LogResponse: Codable, Equatable, Sendable {
 /// The link keys the device holds may go in the header (#317).
 public struct ConnectRequest: Codable, Equatable, Sendable {
     public var githubToken: String
+    /// True when the device's settings mark the account removed: the Worker
+    /// finishes that removal first, so every older key stops working, then
+    /// links it anew with a new key (#419). Left out otherwise.
+    public var afterRemoval: Bool?
 
-    public init(githubToken: String) { self.githubToken = githubToken }
+    public init(githubToken: String, afterRemoval: Bool? = nil) {
+        self.githubToken = githubToken
+        self.afterRemoval = afterRemoval
+    }
 }
 
 public struct ConnectResponse: Codable, Equatable, Sendable {

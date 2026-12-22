@@ -302,6 +302,12 @@ export const logResponseSchema = z.object({
  */
 export const connectRequestSchema = z.object({
   githubToken: z.string().min(1),
+  /**
+   * The device's settings mark the account removed: the removal is finished
+   * first, so every older key stops working, and the account is linked anew
+   * with a new key (#419).
+   */
+  afterRemoval: z.boolean().optional(),
 });
 
 /**
