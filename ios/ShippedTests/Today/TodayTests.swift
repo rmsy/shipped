@@ -225,44 +225,24 @@ final class FillStageLayoutTests: XCTestCase {
     }
 }
 
-/// When Today's lines may promise that meeting the goal opens the apps:
-/// only while the lock's last decision has them shut, or open for the
-/// goal itself (#410).
+/// Today's lines read the lock's last decision (#410). When that has the
+/// apps already open is SharedKit's rule, tested in `AppsAlreadyOpenTests`.
 @MainActor
 final class TodayLinesTests: XCTestCase {
-    private let now = Date(timeIntervalSince1970: 1_797_516_000) // 2026-12-17 14:00 GMT
+    private let zone = TimeZone(identifier: "America/Chicago") ?? .gmt
 
-    func testAppsOpenForAnotherReasonAreAlreadyOpen() {
-        for reason in LockReason.allCases where !reason.isLocked && reason != .goalMet {
-            XCTAssertTrue(open(LockOutcome(reason: reason)), "\(reason)")
-            XCTAssertTrue(open(LockOutcome(reason: reason, until: now.addingTimeInterval(60))), "\(reason)")
-        }
+    func testTheLinesReadTheLocksLastDecisionAtTheModelsTime() {
+        let now = Fixture.now(in: zone)
+        XCTAssertTrue(appsAlreadyOpen(LockOutcome(reason: .passRunning, until: now.addingTimeInterval(60))))
+        XCTAssertFalse(appsAlreadyOpen(LockOutcome(reason: .passRunning, until: now)))
+        XCTAssertFalse(appsAlreadyOpen(nil), "no decision yet")
     }
 
-    func testLockedOrOpenForTheGoalPromisesTheApps() {
-        XCTAssertFalse(open(nil), "no decision yet")
-        XCTAssertFalse(open(LockOutcome(reason: .goalNotMet, until: now.addingTimeInterval(3600))))
-        XCTAssertFalse(open(LockOutcome(reason: .reconnect, until: now.addingTimeInterval(3600))))
-        XCTAssertFalse(open(LockOutcome(reason: .goalMet, until: now.addingTimeInterval(3600))))
-    }
-
-    func testADecisionThatRanOutSaysNothingAboutNow() {
-        XCTAssertFalse(open(LockOutcome(reason: .passRunning, until: now)))
-        XCTAssertFalse(open(LockOutcome(reason: .dayOff, until: now.addingTimeInterval(-60))))
-    }
-
-    func testUnreadablePicksLeaveTheAppsOpen() {
-        let zone = TimeZone(identifier: "America/Chicago") ?? .gmt
-        func reading(_ fixture: Fixture) -> Bool {
-            let model = AppModel(source: FakeStore(fixture, timeZone: zone))
-            return TodayLinesView.appsAlreadyOpen(lastLock: model.deviceMarkers.lastLock, now: model.now)
-        }
-        XCTAssertTrue(reading(.appsUnreadable))
-        XCTAssertFalse(reading(.threeOfFive))
-    }
-
-    private func open(_ lastLock: LockOutcome?) -> Bool {
-        TodayLinesView.appsAlreadyOpen(lastLock: lastLock, now: now)
+    private func appsAlreadyOpen(_ lastLock: LockOutcome?) -> Bool {
+        let now = Fixture.now(in: zone)
+        var snapshot = Fixture.threeOfFive.snapshot(now: now, timeZone: zone)
+        snapshot.deviceMarkers.lastLock = lastLock
+        return TodayLinesView.appsAlreadyOpen(AppModel(source: FakeStore(snapshot, now: now, timeZone: zone)))
     }
 }
 

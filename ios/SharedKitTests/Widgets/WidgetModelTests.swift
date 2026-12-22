@@ -199,15 +199,8 @@ final class WidgetModelTests: XCTestCase {
                        "nothing waits for a goal that is met")
     }
 
-    func testAnEndedPassSaysNothingAboutNow() throws {
-        XCTAssertFalse(try appsAlreadyOpen(LockOutcome(reason: .passRunning, until: try thursday())))
-    }
-
-    func testWithNoPassTheGoalOpensTheApps() throws {
-        XCTAssertFalse(try appsAlreadyOpen(nil), "no decision yet")
-        for reason in [LockReason.goalNotMet, .reconnect, .goalMet] {
-            XCTAssertFalse(try appsAlreadyOpen(LockOutcome(reason: reason, until: try thursdayEnds())), "\(reason)")
-        }
+    func testBeforeAnyLockDecisionTheAppsAreNotAlreadyOpen() throws {
+        XCTAssertFalse(try appsAlreadyOpen(nil))
     }
 
     func testTimelineTurnsBackWhenThePassEnds() throws {

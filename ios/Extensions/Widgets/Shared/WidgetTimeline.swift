@@ -3,10 +3,10 @@ import WidgetKit
 import SharedKit
 
 /// The timeline rule every widget follows, Lock Screen and Home Screen
-/// alike: one entry for now and one for when today ends, then ask again
-/// within the hour. A write that changes what the widgets show reloads them
-/// sooner (`WidgetRefresh`). When the store can't be read, one entry with no
-/// model, and another try soon.
+/// alike: one entry for now, one for when today ends and one for when a
+/// running emergency pass ends, then ask again within the hour. A write that
+/// changes what the widgets show reloads them sooner (`WidgetRefresh`). When
+/// the store can't be read, one entry with no model, and another try soon.
 enum WidgetTimeline {
     /// How soon to try again after the store couldn't be read.
     private static let retryAfter: TimeInterval = 15 * 60
