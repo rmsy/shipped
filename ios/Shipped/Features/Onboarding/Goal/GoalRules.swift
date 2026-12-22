@@ -22,25 +22,27 @@ enum GoalStepRules {
     }
 }
 
-/// The words under a large number, which is drawn apart from them. A string
-/// catalog's plural must hold its number, so each has a string for 1 and one
-/// for the rest.
+/// The goal in words, and the words alone for under a large number, which is
+/// drawn apart from them.
 enum GoalWords {
-    static func unit(_ goal: Int) -> String {
-        goal == 1
-            ? String(localized: "commit a day", table: "OnboardingGoal",
-                     comment: "Daily goal step: the words under the large number when the goal is 1, as '1 commit a day'.")
-            : String(localized: "commits a day", table: "OnboardingGoal",
-                     comment: "Daily goal step: the words under the large number when the goal is 2 or more, as '5 commits a day'.")
+    static func whole(_ goal: Int) -> String {
+        String(localized: "\(goal) commits a day", table: "OnboardingGoal",
+               comment: "Daily goal step: the goal in words, as '5 commits a day'. On screen the number is drawn large above the words, so it reads best first or last.")
     }
 
-    /// The same, ending the promise's sentence.
+    /// "commits a day".
+    static func unit(_ goal: Int) -> String { without(goal, whole(goal)) }
+
+    /// "commits a day.", ending the promise's sentence.
     static func promiseUnit(_ goal: Int) -> String {
-        goal == 1
-            ? String(localized: "commit a day.", table: "OnboardingGoal",
-                     comment: "Promise step: the words under the large number when the goal is 1, ending the sentence 'I promise to ship 1 commit a day.'")
-            : String(localized: "commits a day.", table: "OnboardingGoal",
-                     comment: "Promise step: the words under the large number when the goal is 2 or more, ending the sentence 'I promise to ship 5 commits a day.'")
+        without(goal, String(localized: "\(goal) commits a day.", table: "OnboardingGoal",
+                             comment: "Promise step: ends the sentence 'I promise to ship 5 commits a day.' The number is drawn large above the words, so it reads best first."))
+    }
+
+    /// A plural has to hold its number, so the number comes out afterwards.
+    private static func without(_ number: Int, _ words: String) -> String {
+        guard let digits = words.range(of: number.formatted()) else { return words }
+        return words.replacingCharacters(in: digits, with: "").trimmingCharacters(in: .whitespaces)
     }
 }
 

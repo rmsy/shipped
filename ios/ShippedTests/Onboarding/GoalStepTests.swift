@@ -200,6 +200,8 @@ final class GoalStepTests: XCTestCase {
     // MARK: Words and the mark
 
     func testTheWordsUnderTheNumberFollowIt() {
+        XCTAssertEqual([1, 2, 100].map(GoalWords.whole),
+                       ["1 commit a day", "2 commits a day", "100 commits a day"])
         XCTAssertEqual([1, 2, 100].map(GoalWords.unit), ["commit a day", "commits a day", "commits a day"])
         XCTAssertEqual([1, 2, 100].map(GoalWords.promiseUnit), ["commit a day.", "commits a day.", "commits a day."])
     }

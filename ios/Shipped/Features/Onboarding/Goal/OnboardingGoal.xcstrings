@@ -5,7 +5,7 @@
       "comment" : "Daily goal step: VoiceOver's value for the number, as '5 commits a day, Serious'."
     },
     "%lld commits a day" : {
-      "comment" : "Daily goal step: the goal in words for VoiceOver, as '5 commits a day'.",
+      "comment" : "Daily goal step: the goal in words, as '5 commits a day'. On screen the number is drawn large above the words, so it reads best first or last.",
       "localizations" : {
         "en" : {
           "variations" : {
@@ -20,6 +20,29 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "%lld commits a day"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld commits a day." : {
+      "comment" : "Promise step: ends the sentence 'I promise to ship 5 commits a day.' The number is drawn large above the words, so it reads best first.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld commit a day."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld commits a day."
                 }
               }
             }
@@ -84,18 +107,6 @@
     },
     "Commit" : {
       "comment" : "Connect GitHub step: VoiceOver's name for the picture of a commit (a ring on a line) in dots."
-    },
-    "commit a day" : {
-      "comment" : "Daily goal step: the words under the large number when the goal is 1, as '1 commit a day'."
-    },
-    "commit a day." : {
-      "comment" : "Promise step: the words under the large number when the goal is 1, ending the sentence 'I promise to ship 1 commit a day.'"
-    },
-    "commits a day" : {
-      "comment" : "Daily goal step: the words under the large number when the goal is 2 or more, as '5 commits a day'."
-    },
-    "commits a day." : {
-      "comment" : "Promise step: the words under the large number when the goal is 2 or more, ending the sentence 'I promise to ship 5 commits a day.'"
     },
     "Connect GitHub" : {
       "comment" : "Connect GitHub step: the button that connects a GitHub account."

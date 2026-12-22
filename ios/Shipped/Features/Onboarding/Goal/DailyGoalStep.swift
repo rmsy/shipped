@@ -112,7 +112,7 @@ private struct GoalDial: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Daily goal", tableName: "OnboardingGoal",
                                  comment: "Daily goal step: VoiceOver's name for the number that is dragged."))
-        .accessibilityValue(Text("\(Self.words(goal)), \(LevelLabel.name(GoalLevel(goal: goal)))",
+        .accessibilityValue(Text("\(GoalWords.whole(goal)), \(LevelLabel.name(GoalLevel(goal: goal)))",
                                  tableName: "OnboardingGoal",
                                  comment: "Daily goal step: VoiceOver's value for the number, as '5 commits a day, Serious'."))
         .accessibilityAdjustableAction { direction in
@@ -124,11 +124,6 @@ private struct GoalDial: View {
         }
         .accessibilityIdentifier("goal.dial")
         .settling($position, isDragging: isDragging)
-    }
-
-    static func words(_ goal: Int) -> String {
-        String(localized: "\(goal) commits a day", table: "OnboardingGoal",
-               comment: "Daily goal step: the goal in words for VoiceOver, as '5 commits a day'.")
     }
 
     private var dragging: some Gesture {
