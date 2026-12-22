@@ -92,8 +92,8 @@ final class StoreSource: AppDataSource {
     ///   stamped then, wins over the older value, and what changed elsewhere
     ///   since the load wins over the screen's stale copy.
     /// - Device setup carries no change times, so it is replaced only if it
-    ///   is as loaded; otherwise this throws `ChangedElsewhere`, the model
-    ///   reloads and the screen can try again.
+    ///   is as loaded; otherwise this throws `ChangedElsewhere`, and the
+    ///   model reloads and tries once more (`AppModel.changeDevice`).
     func save(_ change: StoreChange) throws {
         switch change {
         case .settings(let settings):

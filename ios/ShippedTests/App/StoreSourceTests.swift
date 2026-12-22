@@ -109,6 +109,19 @@ final class StoreSourceTests: XCTestCase {
         XCTAssertEqual(try store.read(.deviceSetup), fresh)
     }
 
+    func testTheModelTriesARefusedDeviceSaveAgainOnAFreshCopy() throws {
+        let (source, store) = try makeSource()
+        let model = AppModel(source: source)
+        // The push token arrives after the model read the setup.
+        try store.update(.deviceSetup) { $0.pushToken = "ab" }
+        try model.changeDevice { $0.screenTimeAllowed = true }
+
+        let saved = try store.read(.deviceSetup)
+        XCTAssertTrue(saved.screenTimeAllowed)
+        XCTAssertEqual(saved.pushToken, "ab")
+        XCTAssertEqual(model.device, saved)
+    }
+
     func testASettingsSaveKeepsAChangeMadeSinceTheLoad() throws {
         let (source, store) = try makeSource()
         let snapshot = try source.load()

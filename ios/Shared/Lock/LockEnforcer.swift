@@ -98,31 +98,28 @@ public enum LockEnforcer {
             let settings = try transaction.read(.settings)
             let subscription = try transaction.read(.subscription)
             let today = try DayBoundary.day(containing: now, dayEnd: settings.dayEnd.value, timeZone: timeZone).day
-            var device = try transaction.read(.deviceSetup)
-            let picks = device.appSelection.map(shield.read)
-            // Picks that read back empty are no picks: not set up.
-            if picks == .empty { device.appSelection = nil }
-            let appsReadable = picks != .unreadable
-            let setupFinished = try transaction.read(.lockState).setupFinishedAt != nil
+            let facts = LockFacts(settings: settings, subscription: subscription,
+                                  device: try transaction.read(.deviceSetup),
+                                  passUses: try transaction.read(.passUses),
+                                  setupFinished: try transaction.read(.lockState).setupFinishedAt != nil,
+                                  readPicks: shield.read)
 
             // Before closing days, so a day that ended under the new day
             // end closes by it. A failure doesn't stop the decision; the
             // next run files again.
             _ = try? DayRefiler.refileIfMoved(transaction, settings: settings, timeZone: timeZone, now: now)
-            if LockDecision.setupProblem(device: device, appsReadable: appsReadable, settings: settings,
-                                         setupFinished: setupFinished) != .notSetUp {
+            // Closing days leaves today's record alone, so the input holds.
+            let input = try facts.input(now: now, timeZone: timeZone) { try transaction.read(.day($0)) }
+            if LockDecision.setupProblem(device: input.device, appsReadable: input.appsReadable, settings: settings,
+                                         setupFinished: facts.setupFinished) != .notSetUp {
                 // A failure here doesn't stop the decision; the next run
                 // tries again.
                 _ = try? DayCloser.closeEndedDays(transaction, store: store, settings: settings,
                                                   subscription: subscription, today: today, timeZone: timeZone,
                                                   now: now)
             }
-            let outcome = try LockDecision.decide(LockInput(
-                now: now, timeZone: timeZone, device: device, appsReadable: appsReadable, settings: settings,
-                today: try transaction.read(.day(today)), subscription: subscription,
-                passUses: try transaction.read(.passUses)
-            ), setupFinished: setupFinished)
-            shield.apply(locked: outcome.isLocked, picks: device.appSelection)
+            let outcome = try LockDecision.decide(input, setupFinished: facts.setupFinished)
+            shield.apply(locked: outcome.isLocked, picks: input.device.appSelection)
             try transaction.update(.deviceMarkers) { $0.lastLock = outcome }
             return (outcome, settings.dayEnd.value)
         }

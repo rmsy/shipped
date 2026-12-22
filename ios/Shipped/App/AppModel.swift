@@ -117,6 +117,31 @@ final class AppModel {
         reload()
     }
 
+    /// Changes this device's setup, such as the picked apps, and saves it.
+    /// The setup carries no change times to merge by, so the store refuses
+    /// a copy that something else changed since the model read it
+    /// (`StoreSource.ChangedElsewhere`): then this reads it again and
+    /// applies the change once more on top, so no screen has to. Any other
+    /// failure, or a second refusal, is thrown.
+    func changeDevice(_ change: (inout DeviceSetup) -> Void) throws {
+        do {
+            try save(.device(changed(change)))
+        } catch is StoreSource.ChangedElsewhere {
+            reload()
+            try save(.device(changed(change)))
+        }
+    }
+
+    /// The device's setup is made on first launch; nothing can change it
+    /// before.
+    struct NoDeviceSetup: Error {}
+
+    private func changed(_ change: (inout DeviceSetup) -> Void) throws -> DeviceSetup {
+        guard var device else { throw NoDeviceSetup() }
+        change(&device)
+        return device
+    }
+
     /// Onboarding or the second-device flow is done: show what the data
     /// says, which is the tabs.
     func finishSetup() throws {

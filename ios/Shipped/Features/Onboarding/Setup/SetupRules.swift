@@ -58,15 +58,10 @@ enum NotificationStepRules {
 }
 
 extension AppModel {
-    /// Changes this device's setup and saves it. If something else wrote
-    /// it since the last load, reads it again and tries once more, so a
-    /// stale copy never undoes that write.
+    /// Changes this device's setup and saves it, on a fresh copy if
+    /// something else changed it since the last load (`changeDevice`).
     func updateDevice(_ change: (inout DeviceSetup) -> Void) throws {
-        try retryingOnce {
-            guard var device = self.device else { throw SetupSaveError.noDevice }
-            change(&device)
-            try save(.device(device))
-        }
+        try changeDevice(change)
     }
 
     /// Changes the synced settings and saves them. The store merges the
@@ -77,19 +72,4 @@ extension AppModel {
         change(&settings)
         try save(.settings(settings))
     }
-
-    private func retryingOnce(_ attempt: () throws -> Void) throws {
-        do {
-            try attempt()
-        } catch is StoreSource.ChangedElsewhere {
-            reload()
-            try attempt()
-        }
-    }
-}
-
-enum SetupSaveError: Error {
-    /// This device's setup isn't there yet; the store makes it on first
-    /// open.
-    case noDevice
 }

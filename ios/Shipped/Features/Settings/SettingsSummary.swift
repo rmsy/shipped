@@ -63,11 +63,11 @@ enum SettingsSummary {
     }
 
     static func decodeSelection(_ data: Data?) -> FamilyActivitySelection? {
-        data.flatMap { try? JSONDecoder().decode(FamilyActivitySelection.self, from: $0) }
+        data.flatMap(LockPicks.selection(from:))
     }
 
     static func encodeSelection(_ selection: FamilyActivitySelection) throws -> Data {
-        try JSONEncoder().encode(selection)
+        try LockPicks.data(from: selection)
     }
 
     /// How many of the listed repos count, by the rule counting uses
