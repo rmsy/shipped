@@ -235,7 +235,7 @@ async function logFor(accounts: number[]) {
 
 async function rowCount(): Promise<number> {
   const row = await env.DB.prepare(
-    `SELECT count(*) AS n FROM commit_log`,
+    `SELECT count(*) AS n FROM commit_sightings`,
   ).first<{ n: number }>();
   return row?.n ?? 0;
 }
@@ -356,7 +356,7 @@ describe("POST /github/webhook: who a commit counts for", () => {
     mockApns();
     await deliver("push", pushBody([{ id: sha(1), message: "A secret plan" }]));
     const dump = JSON.stringify(
-      (await env.DB.prepare(`SELECT * FROM commit_log`).all()).results,
+      (await env.DB.prepare(`SELECT * FROM commit_sightings`).all()).results,
     );
     expect(dump).not.toContain("secret");
   });
@@ -449,7 +449,7 @@ describe("POST /github/webhook: who a commit counts for", () => {
     });
     expect(push?.payload.commits.map((c) => c.id)).toEqual([id12(3)]);
     const dump = JSON.stringify(
-      (await env.DB.prepare(`SELECT * FROM commit_log`).all()).results,
+      (await env.DB.prepare(`SELECT * FROM commit_sightings`).all()).results,
     );
     expect(dump).not.toContain("laptop");
   });
@@ -749,7 +749,7 @@ describe("POST /github/webhook: squash merges", () => {
       { id: SQUASH_ID, weight: 1, squash: false },
     ]);
     const pending = await env.DB.prepare(
-      `SELECT count(*) AS n FROM commit_log WHERE received_at = ?1`,
+      `SELECT count(*) AS n FROM commit_sightings WHERE received_at = ?1`,
     )
       .bind(PENDING_SQUASH)
       .first<{ n: number }>();
@@ -888,18 +888,23 @@ describe("the daily job", () => {
       receivedAt: number,
       landedAt: number | null,
       writtenAt: number,
+      repo = REPO,
     ) =>
       env.DB.prepare(
-        `INSERT INTO commit_log (account_id, commit_id, repo, branch, default_branch,
+        `INSERT INTO commit_sightings (account_id, commit_id, repo, branch, default_branch,
            received_at, landed_at, weight, squash, co_author, written_at)
          VALUES (?1, ?2, ?3, 'feature', 'main', ?4, ?5, 1, 0, 0, ?6)`,
-      ).bind(OCTO, id, REPO, receivedAt, landedAt, writtenAt);
+      ).bind(OCTO, id, repo, receivedAt, landedAt, writtenAt);
     await env.DB.batch([
       row(id12(1), old, null, old), // gone
       row(id12(2), old, now - 60, now - 60), // pushed long ago, landed today: kept
       row(id12(3), now - 60, null, now - 60), // kept
       row(id12(4), PENDING_SQUASH, null, old), // an unclaimed squash: gone
       row(id12(5), PENDING_SQUASH, null, now - 60), // a recent one: kept
+      // Pushed to a fork long ago, landed here today: both kept, since the
+      // log still says when it was first pushed.
+      row(id12(6), old, null, old, "octo-shipper/fork"),
+      row(id12(6), now - 60, now - 60, now - 60),
     ]);
 
     await app.scheduled(
@@ -912,12 +917,14 @@ describe("the daily job", () => {
     );
 
     const { results } = await env.DB.prepare(
-      `SELECT commit_id FROM commit_log ORDER BY commit_id`,
+      `SELECT commit_id FROM commit_sightings ORDER BY commit_id`,
     ).all<{ commit_id: string }>();
     expect(results.map((r) => r.commit_id)).toEqual([
       id12(2),
       id12(3),
       id12(5),
+      id12(6),
+      id12(6),
     ]);
   });
 });

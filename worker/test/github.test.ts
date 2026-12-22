@@ -253,26 +253,27 @@ describe("each device's push, from its own accounts' rows", () => {
     );
   }
 
-  const octoPrivate = () =>
+  /** Octo's push of his own commit, always the same one. */
+  const octoPush = (
+    repo: string,
+    branch: string,
+    message = "Greet the user by name",
+  ) =>
     push({
       sha: SHA,
-      repo: "octo-shipper/private-plans",
-      branch: "secret-launch",
-      sender: { id: OCTO, login: "octo-shipper" },
-      author: "octo-shipper",
-      message: "Draft the launch",
-    });
-
-  /** Octo's squash merge of his pull request (`squashPr`), pushed by him. */
-  const octoSquash = (message = "Greet the user by name (#12)") =>
-    push({
-      sha: SHA,
-      repo: "Octo-Shipper/Hello-World",
-      branch: "main",
+      repo,
+      branch,
       sender: { id: OCTO, login: "octo-shipper" },
       author: "octo-shipper",
       message,
     });
+
+  const octoPrivate = () =>
+    octoPush("octo-shipper/private-plans", "secret-launch", "Draft the launch");
+
+  /** Octo's squash merge of his pull request (`squashPr`), pushed by him. */
+  const octoSquash = (message = "Greet the user by name (#12)") =>
+    octoPush("Octo-Shipper/Hello-World", "main", message);
 
   /**
    * Another repo's commit whose ID starts as the squash's does, pushed by
@@ -334,12 +335,14 @@ describe("each device's push, from its own accounts' rows", () => {
       logged,
     ]);
 
-    // Octo's phone hears his own row, as it was.
+    // Octo's phone hears both of his rows as one commit, in the repo it
+    // landed in, since when he first pushed it.
     expect(sent.get(octoPhone)?.commits).toMatchObject([
       {
-        repo: "octo-shipper/private-plans",
-        branch: "secret-launch",
+        repo: "mona-pair/hello-fork",
+        branch: "main",
         receivedAt: T,
+        landedAt: T + 60,
         accounts: [OCTO],
         coAuthors: [],
       },
@@ -492,6 +495,131 @@ describe("each device's push, from its own accounts' rows", () => {
     ).toBeNull();
   });
 
+  describe("one commit pushed to two repos (#546)", () => {
+    const FORK = "octo-shipper/hello-world";
+    const UPSTREAM = "hello-org/hello-world";
+
+    /** The log's rows of the commit: repo, branch, arrival, landing. */
+    async function sightings() {
+      const { results } = await env.DB.prepare(
+        `SELECT repo, branch, received_at, landed_at FROM commit_sightings
+          ORDER BY received_at`,
+      ).all<{
+        repo: string;
+        branch: string;
+        received_at: number;
+        landed_at: number | null;
+      }>();
+      return results.map((r) => [r.repo, r.branch, r.received_at, r.landed_at]);
+    }
+
+    const DAY = 86400;
+
+    it("pushed to a fork, then landed upstream: a row for each, sent once as the upstream's", async () => {
+      const { octoPhone } = await seed();
+      await deliverPush(octoPush(FORK, "feat"), T);
+      const sent = await deliverPush(octoPush(UPSTREAM, "main"), T + 2 * DAY);
+
+      expect(await sightings()).toEqual([
+        [FORK, "feat", T, null],
+        [UPSTREAM, "main", T + 2 * DAY, T + 2 * DAY],
+      ]);
+      // One entry, with the day it was first pushed: a phone that counts
+      // both repos counts it once, on one day, under either branch rule.
+      const entry = {
+        id: "f77695ae7ad3",
+        repo: UPSTREAM,
+        branch: "main",
+        defaultBranch: "main",
+        receivedAt: T,
+        landedAt: T + 2 * DAY,
+        weight: 1,
+        squash: false,
+        accounts: [OCTO],
+        coAuthors: [],
+      };
+      expect(sent.get(octoPhone)?.commits).toEqual([
+        { ...entry, message: "Greet the user by name" },
+      ]);
+      const now = T + 2 * DAY + 60;
+      expect(await readLog(env.DB, { accountIds: [OCTO], now })).toEqual([
+        entry,
+      ]);
+      // A catch-up since the day between, when only the upstream's row was
+      // written, says the same.
+      await env.DB.prepare(
+        `UPDATE commit_sightings SET written_at = received_at`,
+      ).run();
+      expect(
+        await readLog(env.DB, { accountIds: [OCTO], since: T + DAY, now }),
+      ).toEqual([entry]);
+    });
+
+    it("landed upstream, then the fork synced: its row lands, and nothing new to send", async () => {
+      await seed();
+      await deliverPush(octoPush(FORK, "feat"), T);
+      await deliverPush(octoPush(UPSTREAM, "main"), T + DAY);
+      const synced = await deliverPush(octoPush(FORK, "main"), T + 2 * DAY);
+      expect(await sightings()).toEqual([
+        [FORK, "feat", T, T + 2 * DAY],
+        [UPSTREAM, "main", T + DAY, T + DAY],
+      ]);
+      expect(synced.size).toBe(0);
+    });
+
+    it("landed upstream, then pushed to a fork: a row there, and nothing new to send", async () => {
+      await seed();
+      await deliverPush(octoPush(UPSTREAM, "main"), T);
+      const before = await readLog(env.DB, { accountIds: [OCTO], now: T });
+      const sent = await deliverPush(octoPush(FORK, "feat"), T + 60);
+
+      expect(await sightings()).toEqual([
+        [UPSTREAM, "main", T, T],
+        [FORK, "feat", T + 60, null],
+      ]);
+      expect(before).toMatchObject([
+        { repo: UPSTREAM, receivedAt: T, landedAt: T },
+      ]);
+      expect(
+        await readLog(env.DB, { accountIds: [OCTO], now: T + 60 }),
+      ).toEqual(before);
+      expect(sent.size).toBe(0);
+    });
+
+    it("landing on one repo's default branch leaves the other's row unlanded, and each lands on its own", async () => {
+      await seed();
+      await deliverPush(octoPush(UPSTREAM, "feat"), T);
+      await deliverPush(octoPush("octo-shipper/scratch", "main"), T + 60);
+      expect(await sightings()).toEqual([
+        [UPSTREAM, "feat", T, null],
+        ["octo-shipper/scratch", "main", T + 60, T + 60],
+      ]);
+
+      // The name in another case is the same repo.
+      await deliverPush(octoPush("Hello-Org/Hello-World", "main"), T + 120);
+      expect(await sightings()).toEqual([
+        [UPSTREAM, "feat", T, T + 120],
+        ["octo-shipper/scratch", "main", T + 60, T + 60],
+      ]);
+    });
+
+    it("sends a pull request's raise with the commit's first arrival in another repo", async () => {
+      const { octoPhone } = await seed();
+      await deliverPush(octoPush("hello-org/mirror", "feat"), T);
+      await deliverPush(octoSquash(), T + DAY);
+      const sent = await deliverOutgoing(mergeSquashPr);
+      expect(sent.get(octoPhone)?.commits).toMatchObject([
+        {
+          repo: "Octo-Shipper/Hello-World",
+          receivedAt: T,
+          landedAt: T + DAY,
+          weight: 5,
+          squash: true,
+        },
+      ]);
+    });
+  });
+
   describe("a squash merge beside another repo's commit with the same ID (#416)", () => {
     type Step = "lookalike" | "pullRequest" | "squash";
     const ORDERS: Step[][] = [
@@ -508,8 +636,8 @@ describe("each device's push, from its own accounts' rows", () => {
       const { results } = await env.DB.prepare(
         `SELECT account_id, repo, branch, received_at, landed_at, weight,
                 squash, co_author
-           FROM commit_log WHERE commit_id = 'f77695ae7ad3'
-          ORDER BY account_id`,
+           FROM commit_sightings WHERE commit_id = 'f77695ae7ad3'
+          ORDER BY account_id, repo`,
       ).all();
       return results;
     }
@@ -618,27 +746,22 @@ describe("each device's push, from its own accounts' rows", () => {
         const squashRow = {
           repo: "Octo-Shipper/Hello-World",
           received_at: at("squash"),
+          weight: 5,
+          squash: 1,
         };
-        // One row per account and ID: whichever push came first holds
-        // Octo's. With his row elsewhere the pull request credits no one,
-        // in either order.
-        expect(await rowsOfId()).toMatchObject(
-          at("lookalike") < at("squash")
-            ? [
-                {
-                  account_id: OCTO,
-                  repo: "mona-pair/lookalike",
-                  received_at: at("lookalike"),
-                  weight: 1,
-                  squash: 0,
-                },
-                { account_id: MONA, ...squashRow, weight: 1, squash: 0 },
-              ]
-            : [
-                { account_id: OCTO, ...squashRow, weight: 5, squash: 1 },
-                { account_id: MONA, ...squashRow, weight: 5, squash: 1 },
-              ],
-        );
+        // Octo has a row in each repo, so the pull request credits him in
+        // its own whatever came first.
+        expect(await rowsOfId()).toMatchObject([
+          {
+            account_id: OCTO,
+            repo: "mona-pair/lookalike",
+            received_at: at("lookalike"),
+            weight: 1,
+            squash: 0,
+          },
+          { account_id: OCTO, ...squashRow },
+          { account_id: MONA, ...squashRow },
+        ]);
       },
     );
   });

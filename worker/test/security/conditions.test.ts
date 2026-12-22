@@ -364,11 +364,13 @@ describe("condition 1: email hashes are keyed", () => {
         EMAIL_HASH_KEY: "another-secret-entirely-0123456789",
       },
     });
-    expect(await rows("SELECT * FROM commit_log")).toEqual([]);
+    expect(await rows("SELECT * FROM commit_sightings")).toEqual([]);
 
     await deliver("push", byAddress);
     expect(
-      await rows<{ account_id: number }>("SELECT account_id FROM commit_log"),
+      await rows<{ account_id: number }>(
+        "SELECT account_id FROM commit_sightings",
+      ),
     ).toEqual([{ account_id: OCTO.id }]);
   });
 });

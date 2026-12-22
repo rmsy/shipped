@@ -75,7 +75,7 @@ interface Row {
 
 function insertRow(r: Row): D1PreparedStatement {
   return env.DB.prepare(
-    `INSERT INTO commit_log
+    `INSERT INTO commit_sightings
        (account_id, commit_id, repo, branch, default_branch, received_at,
         landed_at, weight, squash, co_author, written_at)
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)`,
@@ -399,6 +399,52 @@ describe("mergeRows", () => {
     ]);
   });
 
+  it("takes the repo a commit landed in first, then the one it arrived in first", () => {
+    const fork = {
+      ...base,
+      account_id: 1,
+      repo: "alice/fork",
+      branch: "feature",
+    };
+    const upstream = { ...base, account_id: 1, received_at: 300 };
+    const landed = { ...upstream, landed_at: 300 };
+    const entry = { receivedAt: 100, accounts: [1] };
+
+    expect(mergeRows([fork, landed])).toEqual([
+      expect.objectContaining({
+        ...entry,
+        repo: "rmsy/shipped",
+        branch: "main",
+        landedAt: 300,
+      }),
+    ]);
+    // Landed in neither.
+    expect(mergeRows([fork, upstream])).toMatchObject([
+      { ...entry, repo: "alice/fork", branch: "feature" },
+    ]);
+    // Landed in both: the first landing, wherever it arrived first.
+    expect(
+      mergeRows([{ ...fork, branch: "main", landed_at: 400 }, landed]),
+    ).toMatchObject([{ ...entry, repo: "rmsy/shipped", landedAt: 300 }]);
+    // Its branch is its first arrival's in that repo, from any account.
+    expect(
+      mergeRows([
+        fork,
+        {
+          ...upstream,
+          account_id: 2,
+          repo: "Rmsy/Shipped",
+          branch: "topic",
+          received_at: 200,
+          co_author: 1,
+        },
+        landed,
+      ]),
+    ).toMatchObject([
+      { branch: "topic", landedAt: 300, accounts: [1, 2], coAuthors: [2] },
+    ]);
+  });
+
   it("leaves landedAt out until a row has one", () => {
     const [only] = mergeRows([{ ...base, account_id: 1 }]);
     expect(only).not.toHaveProperty("landedAt");
@@ -605,23 +651,14 @@ describe("notePullRequest", () => {
     });
 
     expect(batches).toBe(2);
-    expect(sent.map((r) => [r.account_id, r.repo, r.weight, r.squash])).toEqual(
-      [[BOB, "alice/app", 4, 1]],
-    );
-    const { results } = await env.DB.prepare(
-      `SELECT repo, received_at, landed_at, weight, squash FROM commit_log
-        WHERE account_id = ?1`,
-    )
-      .bind(ALICE)
-      .all();
-    expect(results).toEqual([
-      {
-        repo: "alice/lookalike",
-        received_at: 150,
-        landed_at: null,
-        weight: 1,
-        squash: 0,
-      },
+    // She gets her row in the pull request's repo all the same.
+    expect(
+      sent.map((r) => [r.account_id, r.repo, r.weight, r.squash, r.changed]),
+    ).toEqual([
+      [ALICE, "alice/app", 4, 1, true],
+      [BOB, "alice/app", 4, 1, true],
+      // Marked too: what her rows say together changed.
+      [ALICE, "alice/lookalike", 1, 0, true],
     ]);
   });
 });

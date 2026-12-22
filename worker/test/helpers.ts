@@ -30,6 +30,7 @@ let cachedPem: string | null = null;
 // to truncate between tests.
 export async function resetDb(): Promise<void> {
   const tables = [
+    "commit_sightings",
     "commit_log",
     "device_accounts",
     "devices",

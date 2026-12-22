@@ -328,7 +328,7 @@ describe("POST /accounts/connect", () => {
       fakeGitHub({ ...FROM_ANOTHER_APP, checkStatus });
       await expectError(await connect(), 401, "githubTokenInvalid");
       expect(githubPaths()).toEqual([CHECK_PATH]);
-      expect(await everythingStored()).toBe("[[],[],[],[],[],[],[]]");
+      expect(await everythingStored()).toBe("[[],[],[],[],[],[],[],[]]");
     },
   );
 
@@ -344,7 +344,7 @@ describe("POST /accounts/connect", () => {
     fakeGitHub(UNREACHABLE);
     await expectError(await connect(), 502, "githubUnreachable");
     expect(githubPaths()).toEqual([CHECK_PATH]);
-    expect(await everythingStored()).toBe("[[],[],[],[],[],[],[]]");
+    expect(await everythingStored()).toBe("[[],[],[],[],[],[],[],[]]");
   });
 
   // 401: the Worker's own credentials; 403 and 429: rate limits. None says
@@ -361,7 +361,7 @@ describe("POST /accounts/connect", () => {
   it("refuses a token GitHub rejects after the check, and stores nothing", async () => {
     fakeGitHub({ installationsStatus: 401 });
     await expectError(await connect(), 401, "githubTokenInvalid");
-    expect(await everythingStored()).toBe("[[],[],[],[],[],[],[]]");
+    expect(await everythingStored()).toBe("[[],[],[],[],[],[],[],[]]");
   });
 
   it("answers githubUnreachable when GitHub errors after the check", async () => {
@@ -779,7 +779,7 @@ describe("POST /accounts/:id/refresh", () => {
       },
     });
     await expectError(await refresh(5550001, linkKey), 401, "badLinkKey");
-    expect(await everythingStored()).toBe("[[],[],[],[],[],[],[]]");
+    expect(await everythingStored()).toBe("[[],[],[],[],[],[],[],[]]");
   });
 
   it("requires App Check", async () => {
@@ -843,6 +843,7 @@ describe("DELETE /accounts/:id", () => {
         "INSERT INTO device_accounts (device_id, account_id) VALUES (?1, ?2)",
       ).bind(deviceId, accountId),
       env.DB.prepare(
+        // Through the old table, whose trigger fills the new one (#546).
         `INSERT INTO commit_log (account_id, commit_id, repo, branch, default_branch, received_at, written_at)
          VALUES (?1, 'abcdef012345', 'octo-shipper/hello-world', 'main', 'main', 0, 0)`,
       ).bind(accountId),
@@ -869,6 +870,7 @@ describe("DELETE /accounts/:id", () => {
       "device_accounts",
       "account_installations",
       "account_emails",
+      "commit_sightings",
       "commit_log",
     ]) {
       expect(await count(table, 5550001)).toBe(0);
@@ -890,7 +892,7 @@ describe("DELETE /accounts/:id", () => {
     // The other account, and the device itself, are untouched.
     expect(await count("link_keys", 5550002)).toBe(1);
     expect(await count("device_accounts", 5550002)).toBe(1);
-    expect(await count("commit_log", 5550002)).toBe(1);
+    expect(await count("commit_sightings", 5550002)).toBe(1);
     expect(await rows("SELECT * FROM devices")).toHaveLength(2);
     fakeGitHub({ user: { id: 5550002, login: "repo-owner" } });
     expect((await refresh(5550002, other.linkKey)).status).toBe(200);
@@ -901,7 +903,10 @@ describe("DELETE /accounts/:id", () => {
       `SELECT m.name FROM sqlite_master m, pragma_table_info(m.name) p
         WHERE m.type = 'table' AND p.name = 'account_id' ORDER BY m.name`,
     );
-    expect(tables.map((t) => t.name)).toEqual([...ACCOUNT_TABLES].sort());
+    // The log before #546 needs no line: its rows go with the new table's.
+    expect(
+      tables.map((t) => t.name).filter((name) => name !== "commit_log"),
+    ).toEqual([...ACCOUNT_TABLES].sort());
   });
 
   it("issues a fresh key when the account connects again", async () => {

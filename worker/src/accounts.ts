@@ -231,7 +231,7 @@ function insertKeyUnlessHeld(
  * would too; this doesn't depend on D1 enforcing it.)
  */
 export const ACCOUNT_TABLES = [
-  "commit_log",
+  "commit_sightings",
   "device_accounts",
   "account_installations",
   "account_emails",
