@@ -62,13 +62,14 @@ export function commitsForDevice(
 }
 
 /**
- * The payload for one device: the notice, always, then the changed
- * accounts, then commits, each in order until the next would take the
- * whole payload over PUSH_PAYLOAD_MAX_BYTES (or, for commits, past
- * PUSH_MAX_COMMITS). `more` is set when anything was left out, so the
- * device catches up from the log, which has every commit (without its
- * message line) and the current state of every account it presents a key
- * for.
+ * The payload for one device: the notice's account and count, always, then
+ * its emails, the changed accounts and the commits, each in order until the
+ * next would take the whole payload over PUSH_PAYLOAD_MAX_BYTES (or, for
+ * commits, past PUSH_MAX_COMMITS). `more` is set when an account or a commit
+ * was left out, so the device catches up from the log, which has every
+ * commit (without its message line) and the current state of every account
+ * it presents a key for. A left-out email doesn't set it: the log never has
+ * the emails, so catching up would bring nothing.
  *
  * `accounts` is sent when given, even empty; leave it out for none.
  */
@@ -77,6 +78,7 @@ export function buildPushPayload(
   uncounted?: UncountedNotice,
   accounts?: readonly Account[],
 ): PushPayload {
+  const fittedEmails: string[] = [];
   const fittedAccounts: Account[] = [];
   const fitted: Commit[] = [];
   // Sized with `more: false`, the longer of the two, so setting it after
@@ -85,7 +87,9 @@ export function buildPushPayload(
     v: PUSH_PAYLOAD_VERSION,
     commits: fitted,
     more: false,
-    ...(uncounted !== undefined ? { uncounted } : {}),
+    ...(uncounted !== undefined
+      ? { uncounted: { ...uncounted, emails: fittedEmails } }
+      : {}),
     ...(accounts !== undefined ? { accounts: fittedAccounts } : {}),
   });
   /** Adds `items` in order while they fit; true when any was left out. */
@@ -100,6 +104,7 @@ export function buildPushPayload(
     }
     return into.length < items.length;
   };
+  fill(uncounted?.emails ?? [], fittedEmails);
   // Both run: a left-out account doesn't stop commits filling the rest.
   const accountsLeftOut = fill(accounts ?? [], fittedAccounts);
   const commitsLeftOut = fill(commits, fitted, PUSH_MAX_COMMITS);
