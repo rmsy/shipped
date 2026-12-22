@@ -198,6 +198,7 @@ Several agents work at the same time, each in its own worktree.
   Before you edit, compare your ticket's "Owns" with the "Owns" of every other issue In Progress and the files of every open pull request.
   A cloud thread cannot read the board, so it compares with the open pull requests only. If they overlap, mark your issue blocked by
   the other issue (see "Allowed"; for a pull request, the issue it fixes) and stop.
+  If the other issue is already marked blocked by yours, the order is set: go ahead, and its pull request is rebased after yours merges.
   When two tickets started together find each other, the higher-numbered one yields.
   If the overlapping pull request fixes no issue (a Dependabot bump, say), stop and
   say so. Adding a line to a shared list, such as the scene registry, the widget
