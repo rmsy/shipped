@@ -9,45 +9,33 @@ import SharedKit
 
 @MainActor
 final class PassRingTests: XCTestCase {
-    /// The square inside the ring on the narrowest iPhone v1 runs on
-    /// (375 points), where the ring is as wide as the screen's margins let
-    /// it be: less the ring's own line and padding.
-    private let largestInside: CGFloat = 375 - 2 * Spacing.screen - 2 * (5 + 10 + Spacing.l)
-    /// The same inside the 210-point ring of the default text size.
-    private let defaultInside: CGFloat = 210 - 2 * (5 + 10 + Spacing.l)
-
     func testLinesWrapAtTheLargestSize() {
-        let one = height(line("hold"), at: .accessibility5, in: largestInside)
+        let one = height(line("hold"), at: .accessibility5)
         // Shrunk onto one line, they would be no taller than one word.
-        XCTAssertGreaterThan(height(line("Tuesday 3:12 PM"), at: .accessibility5, in: largestInside), one * 1.8)
-        XCTAssertGreaterThan(height(PassInstruction(isHolding: true), at: .accessibility5, in: largestInside), one * 1.8)
+        XCTAssertGreaterThan(height(line("Tuesday 3:12 PM"), at: .accessibility5), one * 1.8)
+        XCTAssertGreaterThan(height(PassInstruction(isHolding: true), at: .accessibility5), one * 1.8)
     }
 
     func testLinesStayOnOneLineAtTheDefaultSize() {
-        let one = height(line("hold"), at: .large, in: defaultInside)
-        XCTAssertEqual(height(line("Tuesday 3:12 PM"), at: .large, in: defaultInside), one, accuracy: 0.5)
-        XCTAssertEqual(height(PassInstruction(isHolding: true), at: .large, in: defaultInside), one, accuracy: 0.5)
+        let one = height(line("hold"), at: .large)
+        XCTAssertEqual(height(line("Tuesday 3:12 PM"), at: .large), one, accuracy: 0.5)
+        XCTAssertEqual(height(PassInstruction(isHolding: true), at: .large), one, accuracy: 0.5)
     }
 
     func testTheInstructionKeepsItsHeightWhenHeld() {
         for size in DynamicTypeSize.allCases {
-            XCTAssertEqual(height(PassInstruction(isHolding: false), at: size, in: largestInside),
-                           height(PassInstruction(isHolding: true), at: size, in: largestInside), accuracy: 0.5, "\(size)")
+            XCTAssertEqual(height(PassInstruction(isHolding: false), at: size),
+                           height(PassInstruction(isHolding: true), at: size), accuracy: 0.5, "\(size)")
         }
     }
 
     func testNumberAndInstructionFitInsideTheRing() {
         for size in DynamicTypeSize.allCases {
-            let scaled = UIFontMetrics(forTextStyle: .largeTitle).scaledValue(
-                for: 210,
-                compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
-            )
-            let side = min(scaled, 375 - 2 * Spacing.screen) - 2 * (5 + 10 + Spacing.l)
             let lines = Group {
                 Text(trackedNumber: "60").shippedFont(.numeral)
                 PassInstruction(isHolding: true)
             }
-            XCTAssertLessThanOrEqual(height(lines, at: size, in: side), side + 0.5, "\(size)")
+            XCTAssertLessThanOrEqual(height(lines, at: size), inside(at: size) + 0.5, "\(size)")
         }
     }
 
@@ -65,9 +53,19 @@ final class PassRingTests: XCTestCase {
         Text(verbatim: string).shippedFont(.footnote)
     }
 
-    /// The height the ring's lines take inside a ring `width` wide.
-    private func height<Lines: View>(_ lines: Lines, at size: DynamicTypeSize, in width: CGFloat) -> CGFloat {
+    /// The side of the square the ring leaves its lines on the narrowest
+    /// iPhone v1 runs on (375 points): 210 points, grown with the text up to
+    /// the screen's margins, less the ring's own line and padding.
+    private func inside(at size: DynamicTypeSize) -> CGFloat {
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
+        let side = UIFontMetrics(forTextStyle: .largeTitle).scaledValue(for: 210, compatibleWith: traits)
+        return min(side, 375 - 2 * Spacing.screen) - 2 * (5 + 10 + Spacing.l)
+    }
+
+    /// The height the lines take inside the ring.
+    private func height<Lines: View>(_ lines: Lines, at size: DynamicTypeSize) -> CGFloat {
         let root = PassRingLines { lines }.environment(\.dynamicTypeSize, size)
-        return UIHostingController(rootView: root).sizeThatFits(in: CGSize(width: width, height: 100_000)).height
+        return UIHostingController(rootView: root)
+            .sizeThatFits(in: CGSize(width: inside(at: size), height: 100_000)).height
     }
 }

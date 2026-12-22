@@ -45,16 +45,19 @@ final class EmergencyPassUITests: XCTestCase {
 
     @MainActor
     func testTheRingStaysPutInEveryState() {
-        var middles: [CGFloat] = []
-        for (fixture, ring) in [("threeOfFive", "pass.hold"), ("passRunning", "pass.running"), ("passUsed", "pass.used")] {
-            let app = launch(fixture: fixture)
-            let element = app.descendants(matching: .any)[ring]
-            XCTAssertTrue(element.waitForExistence(timeout: 15), fixture)
-            middles.append(element.frame.midY)
-        }
-        for middle in middles {
-            XCTAssertEqual(middle, middles[0], accuracy: 1, "ring at \(middles)")
-        }
+        let app = launch(fixture: "threeOfFive")
+        let available = app.descendants(matching: .any)["pass.hold"]
+        XCTAssertTrue(available.waitForExistence(timeout: 15))
+        let middle = available.frame.midY
+
+        available.press(forDuration: 2.2)
+        let running = app.descendants(matching: .any)["pass.running"]
+        XCTAssertTrue(running.waitForExistence(timeout: 5))
+        XCTAssertEqual(running.frame.midY, middle, accuracy: 1, "running")
+
+        let used = launch(fixture: "passUsed").descendants(matching: .any)["pass.used"]
+        XCTAssertTrue(used.waitForExistence(timeout: 15))
+        XCTAssertEqual(used.frame.midY, middle, accuracy: 1, "used")
     }
 
     @MainActor

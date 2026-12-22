@@ -28,6 +28,7 @@ struct EmergencyPassScreen: View {
                     .padding(.vertical, Spacing.l)
                     .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
+            .scrollBounceBehavior(.basedOnSize)
             .scrollPosition($scroll)
             // At large text sizes the ring is reached by scrolling, and the
             // next state's page is shorter: its ring would end up off screen.
@@ -183,6 +184,8 @@ private struct PassPageLayout<Top: View, Ring: View, Bottom: View>: View {
             ring
                 // Its own height always: a page that scrolls would squeeze it.
                 .fixedSize(horizontal: false, vertical: true)
+                // The least space around it. Small at the regular sizes, so
+                // the ring stays centered on a short phone.
                 .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? Spacing.xxl : Spacing.l)
             VStack(spacing: Spacing.m) { bottom }
                 .multilineTextAlignment(.center)
