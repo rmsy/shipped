@@ -107,6 +107,39 @@ final class WidgetRefreshTests: StoreTestCase {
         XCTAssertEqual(reloads.count, 2, "it can change the streak")
     }
 
+    func testStartingFreshReloads() throws {
+        let (store, reloads) = try refreshedStore()
+        try store.update(.syncedMarkers) { $0.startFresh = StartFresh.marker(from: try self.today, at: self.t0) }
+        XCTAssertEqual(reloads.count, 2, "it hides the days before today")
+        try store.update(.syncedMarkers) { $0.startFresh = Stamped(nil, changedAt: self.t0.addingTimeInterval(60)) }
+        XCTAssertEqual(reloads.count, 3, "it shows them again")
+    }
+
+    func testStartingFreshOnAnotherDeviceReloadsOnce() throws {
+        let (store, reloads) = try refreshedStore()
+        let record = try SyncRecord.make(.marker(.startFresh), StartFresh.marker(from: try today, at: t0))
+        _ = try SyncReplica(store: store).merge([record])
+        XCTAssertEqual(try store.read(.syncedMarkers).startFresh.value, try today)
+        XCTAssertEqual(reloads.count, 2)
+        _ = try SyncReplica(store: store).merge([record])
+        XCTAssertEqual(reloads.count, 2, "iCloud can send the same record again")
+    }
+
+    func testAnUnchangedStartFreshDayReloadsNothing() throws {
+        let (store, reloads) = try refreshedStore()
+        let marker = StartFresh.marker(from: try today, at: t0)
+        try store.update(.syncedMarkers) { $0.startFresh = marker }
+        XCTAssertEqual(reloads.count, 2)
+        try store.update(.syncedMarkers) { $0.startFresh = marker }
+        XCTAssertEqual(reloads.count, 2)
+        try store.update(.syncedMarkers) {
+            $0.startFresh = StartFresh.marker(from: try self.today, at: self.t0.addingTimeInterval(60))
+        }
+        XCTAssertEqual(reloads.count, 2, "the same day, saved again later")
+        try store.update(.syncedMarkers) { $0.dismissedMessages["welcome"] = self.t0 }
+        XCTAssertEqual(reloads.count, 2, "another marker, with a fresh start set")
+    }
+
     func testInstallingTwiceReloadsOnce() throws {
         let (store, reloads) = try refreshedStore()
         WidgetRefresh.install(on: store, now: { [t0] in t0 }, timeZone: { .current }, reload: { reloads.add() })

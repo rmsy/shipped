@@ -5,30 +5,39 @@ import WidgetKit
 #endif
 
 /// Reloads the widgets when what they show changes: today's progress, the
-/// goal, the kind of day or the lock's reason. It runs in whichever process
-/// wrote, from the store's after-write hook, so a commit a push counts with
-/// the app closed still reaches the Lock Screen. Widgets also move to the
-/// next day by their timeline, without it.
+/// goal, the kind of day, the lock's reason or the day the user started
+/// fresh from. It runs in whichever process wrote, from the store's
+/// after-write hook, so a commit a push counts with the app closed still
+/// reaches the Lock Screen. Widgets also move to the next day by their
+/// timeline, without it.
 ///
 /// `SharedStore.open(appGroup:)` installs it on the app group's store, so
 /// every process that writes there has it. A store opened on another folder
 /// (in tests) has none unless it is installed: `WidgetRefresh.install(on:)`.
 ///
-/// A write to today's record or the device markers that leaves today's face
-/// as it was (a catch-up marker, a commit a filter leaves out) reloads
-/// nothing, since a widget's reloads are budgeted. A change to the settings
-/// or to an earlier day always reloads: either can change the streak.
-/// After another process writes, this one no longer knows what the widgets
-/// show, so its next write reloads.
+/// A write to today's record or to the markers that leaves today's face and
+/// the start-fresh day as they were (a catch-up marker, a dismissed message,
+/// a commit a filter leaves out) reloads nothing, since a widget's reloads
+/// are budgeted. A change to the settings or to an earlier day always
+/// reloads: either can change the streak. After another process writes, this
+/// one no longer knows what the widgets show, so its next write reloads.
 public final class WidgetRefresh: @unchecked Sendable {
     private weak var store: SharedStore?
     private let now: @Sendable () -> Date
     private let timeZone: @Sendable () -> TimeZone
     private let reload: @Sendable () -> Void
-    /// Today's face the widgets were last reloaded with; `nil` when this
-    /// process doesn't know: before its first reload, and after another
-    /// process wrote.
-    private let shown = Locked<WidgetModel?>(nil)
+    /// What the widgets were last reloaded with; `nil` when this process
+    /// doesn't know: before its first reload, and after another process
+    /// wrote.
+    private let shown = Locked<Shown?>(nil)
+
+    private struct Shown: Equatable {
+        /// Today's face.
+        var face: WidgetModel
+        /// The day the user started fresh from: the streak and the week
+        /// leave out the days before it, which `face` doesn't show.
+        var startFresh: DayKey?
+    }
 
     init(store: SharedStore, now: @escaping @Sendable () -> Date, timeZone: @escaping @Sendable () -> TimeZone,
          reload: @escaping @Sendable () -> Void) {
@@ -59,7 +68,7 @@ public final class WidgetRefresh: @unchecked Sendable {
         }
     }
 
-    /// Another process wrote, and may have reloaded the widgets with a face
+    /// Another process wrote, and may have reloaded the widgets with values
     /// this one hasn't seen.
     func forgetShown() {
         shown.withLock { $0 = nil }
@@ -78,15 +87,21 @@ public final class WidgetRefresh: @unchecked Sendable {
     /// Runs after each write this process makes, on the thread that wrote.
     func storeDidWrite(_ change: SharedStore.Change) {
         guard !change.days.isEmpty || change.mayInclude(StoreKey<UserSettings>.settings)
-            || change.mayInclude(StoreKey<DeviceMarkers>.deviceMarkers), let store else { return }
-        // A face that can't be read reloads anyway: the widget shows what
-        // it can.
-        let face = try? face(of: store)
-        let earlierDay = face.map { face in change.days.contains { $0 != face.day } } ?? false
+            || change.mayInclude(StoreKey<DeviceMarkers>.deviceMarkers)
+            || change.mayInclude(StoreKey<SyncedMarkers>.syncedMarkers), let store else { return }
+        guard let current = try? Shown(face: face(of: store),
+                                       startFresh: store.read(.syncedMarkers).startFresh.value) else {
+            // Values that can't be read reload anyway: the widget shows what
+            // it can.
+            forgetShown()
+            reload()
+            return
+        }
+        let earlierDay = change.days.contains { $0 != current.face.day }
         let settings = change.mayInclude(StoreKey<UserSettings>.settings)
         let changed = shown.withLock { shown -> Bool in
-            let changed = face == nil || earlierDay || settings || face != shown
-            shown = face
+            let changed = earlierDay || settings || current != shown
+            shown = current
             return changed
         }
         if changed { reload() }
