@@ -106,10 +106,7 @@ private struct PassPage: View {
     }
 
     private var available: some View {
-        PassPageLayout {
-            headline(PassCopy.headline)
-            lede(PassCopy.lede)
-        } ring: {
+        PassPageLayout(heading: .available) {
             PassHoldRing(use: use)
         } bottom: {
             (failed ? PassCopy.useFailed : PassCopy.passesLeft(1))
@@ -119,19 +116,17 @@ private struct PassPage: View {
     }
 
     private func running(_ use: PassUse) -> some View {
-        PassPageLayout {
-            headline(PassCopy.running)
-        } ring: {
+        PassPageLayout(heading: .running) {
             PassCountdownRing(use: use, modelNow: modelNow, ended: ended)
         } bottom: {
-            lede(PassCopy.locksAgain(at: use.endsAt, timeZone: timeZone))
+            PassCopy.locksAgain(at: use.endsAt, timeZone: timeZone)
+                .shippedFont(.lede)
+                .foregroundStyle(.textSecondary)
         }
     }
 
     private func used(_ use: PassUse, nextAt: Date) -> some View {
-        PassPageLayout {
-            EmptyView()
-        } ring: {
+        PassPageLayout(heading: nil) {
             PassRing(fraction: 0) {
                 PassCopy.used
                     .shippedFont(.headline)
@@ -146,30 +141,41 @@ private struct PassPage: View {
             PassCopy.nextPass(nextAt, timeZone: timeZone)
                 .shippedFont(.title)
                 .foregroundStyle(.textPrimary)
-            lede(PassCopy.onePerWeek)
+            PassCopy.onePerWeek
+                .shippedFont(.lede)
+                .foregroundStyle(.textSecondary)
         }
     }
+}
 
-    private func headline(_ text: Text) -> some View {
-        text
-            .shippedFont(.headline)
-            .foregroundStyle(.textPrimary)
-    }
+/// The text at the top of the page.
+private struct PassHeading: View {
+    let headline: Text
+    var lede: Text?
 
-    private func lede(_ text: Text) -> some View {
-        text
-            .shippedFont(.lede)
-            .foregroundStyle(.textSecondary)
+    static var available: PassHeading { PassHeading(headline: PassCopy.headline, lede: PassCopy.lede) }
+    static var running: PassHeading { PassHeading(headline: PassCopy.running) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.m) {
+            headline
+                .shippedFont(.headline)
+                .foregroundStyle(.textPrimary)
+            lede?
+                .shippedFont(.lede)
+                .foregroundStyle(.textSecondary)
+        }
     }
 }
 
 /// The page's frame, the same in every state: a heading at the top, the ring
 /// in the middle and the rest of the text at the bottom. The space above and
-/// below the ring is shared equally, so the ring stays put when the state
-/// changes. Text that needs more than its share, at large sizes, pushes the
-/// ring along and the page scrolls.
-private struct PassPageLayout<Top: View, Ring: View, Bottom: View>: View {
-    @ViewBuilder let top: Top
+/// below the ring is shared equally, and every state keeps room for the
+/// tallest heading, so the ring stays put when the state changes. At
+/// accessibility sizes that room would be most of a screen: there each state
+/// takes only what it needs, and the page scrolls.
+private struct PassPageLayout<Ring: View, Bottom: View>: View {
+    let heading: PassHeading?
     @ViewBuilder let ring: Ring
     @ViewBuilder let bottom: Bottom
 
@@ -177,10 +183,16 @@ private struct PassPageLayout<Top: View, Ring: View, Bottom: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: Spacing.m) { top }
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, Spacing.m)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            ZStack(alignment: .topLeading) {
+                if !dynamicTypeSize.isAccessibilitySize {
+                    PassHeading.available.hidden()
+                    PassHeading.running.hidden()
+                }
+                heading
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, Spacing.m)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             ring
                 // Its own height always: a page that scrolls would squeeze it.
                 .fixedSize(horizontal: false, vertical: true)

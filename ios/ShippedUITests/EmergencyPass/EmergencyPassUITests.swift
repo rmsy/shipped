@@ -45,7 +45,19 @@ final class EmergencyPassUITests: XCTestCase {
 
     @MainActor
     func testTheRingStaysPutInEveryState() {
-        let app = launch(fixture: "threeOfFive")
+        assertRingStaysPut(textSize: "UICTContentSizeCategoryL")
+    }
+
+    /// The largest size below the accessibility ones, where the heading
+    /// needs more than its share of the page.
+    @MainActor
+    func testTheRingStaysPutWithATallHeading() {
+        assertRingStaysPut(textSize: "UICTContentSizeCategoryXXXL")
+    }
+
+    @MainActor
+    private func assertRingStaysPut(textSize: String) {
+        let app = launch(fixture: "threeOfFive", textSize: textSize)
         let available = app.descendants(matching: .any)["pass.hold"]
         XCTAssertTrue(available.waitForExistence(timeout: 15))
         let middle = available.frame.midY
@@ -55,7 +67,7 @@ final class EmergencyPassUITests: XCTestCase {
         XCTAssertTrue(running.waitForExistence(timeout: 5))
         XCTAssertEqual(running.frame.midY, middle, accuracy: 1, "running")
 
-        let used = launch(fixture: "passUsed").descendants(matching: .any)["pass.used"]
+        let used = launch(fixture: "passUsed", textSize: textSize).descendants(matching: .any)["pass.used"]
         XCTAssertTrue(used.waitForExistence(timeout: 15))
         XCTAssertEqual(used.frame.midY, middle, accuracy: 1, "used")
     }
