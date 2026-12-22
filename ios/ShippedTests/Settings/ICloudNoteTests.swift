@@ -14,16 +14,16 @@ final class ICloudNoteTests: XCTestCase {
         XCTAssertEqual(ICloudNote(.restricted), .off)
     }
 
-    func testFullAndDeletedHaveTheirOwnNotes() {
+    func testFullDeletedAndAnotherAccountHaveTheirOwnNotes() {
         XCTAssertEqual(ICloudNote(.full), .full)
         XCTAssertEqual(ICloudNote(.deletedInICloud), .paused)
+        XCTAssertEqual(ICloudNote(.differentAccount), .switchedAccount)
     }
 
-    func testSyncingCheckingAnOutageOrAnotherAccountShowNothing() {
+    func testSyncingCheckingOrAnOutageShowNothing() {
         XCTAssertNil(ICloudNote(.on))
         XCTAssertNil(ICloudNote(.starting))
         XCTAssertNil(ICloudNote(.unavailable))
-        XCTAssertNil(ICloudNote(.differentAccount))
     }
 
     func testTheModelFollowsTheStatus() async {
@@ -39,6 +39,13 @@ final class ICloudNoteTests: XCTestCase {
         await model.resumeICloudSync()
         await fulfillment(of: [changed], timeout: 1)
         XCTAssertEqual(model.iCloudStatus, .on)
+    }
+
+    func testTheSwitchedAccountNoteGoesOnceMerged() async {
+        let model = AppModel(source: FakeStore(.threeOfFive), iCloud: .fixed(.differentAccount))
+        XCTAssertEqual(ICloudNote(model.iCloudStatus), .switchedAccount)
+        await model.mergeICloudAccounts()
+        XCTAssertNil(ICloudNote(model.iCloudStatus))
     }
 
     func testSwappingICloudSyncRedrawsWhatReadsIt() async {

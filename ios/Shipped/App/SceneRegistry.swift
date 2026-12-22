@@ -92,6 +92,9 @@ enum SceneRegistry {
         SceneEntry("settingsICloudPaused", ticket: 270, fixtures: [.threeOfFive]) {
             SettingsScreen().iCloudStatus(.deletedInICloud)
         },
+        SceneEntry("settingsICloudSwitched", ticket: 406, fixtures: [.threeOfFive]) {
+            SettingsScreen().iCloudStatus(.differentAccount)
+        },
         SceneEntry("settingsGoal", ticket: 118, fixtures: [.threeOfFive, .goalMet]) { SettingsPageScreen(page: .goal) },
         SceneEntry("settingsDays", ticket: 118, fixtures: [.threeOfFive, .dayOff]) { SettingsPageScreen(page: .days) },
         SceneEntry("settingsDayEnd", ticket: 118, fixtures: [.threeOfFive]) { SettingsPageScreen(page: .dayEnd) },

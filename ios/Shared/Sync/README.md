@@ -25,7 +25,8 @@ touch CloudKit.
   the app works from its own store, and `SyncLedger` sends what changed
   meanwhile once iCloud is back. A different iCloud account than last time
   syncs nothing until `CloudSync.mergeIntoCurrentAccount()`, which the
-  second-device flow asks about (#106). `CloudSyncStatusModel.hasAnswered`
+  second-device flow (#106) and Settings (#406) ask about.
+  `CloudSyncStatusModel.hasAnswered`
   turns on once a first sync with an account has fetched and merged what
   iCloud holds (at once for an account this device synced with before), or
   once the status says this device works alone; a new device waits for it

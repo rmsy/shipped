@@ -65,12 +65,14 @@ changed on another device shows at once.
   restricted reads "off" and full reads "full", each with a button to iOS
   Settings. After the user deleted Shipped's data from iCloud it reads
   "paused", with a button that syncs again
-  (`CloudSync.resumeAfterICloudDeletion`). Anything else shows nothing: a
-  different iCloud account is the second-device flow's to ask about (#106).
+  (`CloudSync.resumeAfterICloudDeletion`). Signed in to a different iCloud
+  account than Shipped last synced with, it says syncing has stopped, and
+  its button asks before adding this device's data to the new account
+  (`AppModel.mergeICloudAccounts()`, #406). Anything else shows nothing.
   Sync never runs on a fixture, so the scenes `settingsICloudOff`,
-  `settingsICloudFull` and `settingsICloudPaused` give the model a status
-  that stands still with `.iCloudStatus(_:)` (debug builds only); "Sync
-  again" there turns it on.
+  `settingsICloudFull`, `settingsICloudPaused` and `settingsICloudSwitched`
+  give the model a status that stands still with `.iCloudStatus(_:)` (debug
+  builds only); syncing again or adding the data there turns it on.
 
 Tests: `ShippedTests/Settings/` (row values, the lock check, the iCloud
 note and the goal's layout at the largest text size), `ShippedUITests/Settings/` (each page, the warning, the last day, the
