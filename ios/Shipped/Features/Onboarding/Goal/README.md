@@ -44,6 +44,9 @@ GitHub can't say in time, or there were no commits, the number stands alone.
 - `GoalNumber.swift`: the large numbers, drawn from the outline of the design
   system's `display` style, since they are larger than any type style.
 - `Signature.swift`: the ink.
+- `SidewaysPan.swift`: a finger moving sideways, for the dial, the days and,
+  at accessibility text sizes, the pad. A finger moving up or down on them
+  scrolls the page, which a SwiftUI `DragGesture` would stop.
 
 Tests are in `ShippedTests/Onboarding/GoalStepTests.swift`.
 

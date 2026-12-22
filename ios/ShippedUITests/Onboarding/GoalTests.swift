@@ -148,12 +148,45 @@ final class GoalTests: XCTestCase {
         XCTAssertTrue(day(app, "friday").isEnabled)
     }
 
+    /// At the largest text size a finger moving up on the pad or the dial
+    /// scrolls the page, and neither signs nor changes the goal. One moving
+    /// sideways on the pad writes.
+    @MainActor
+    func testThePageScrollsFromThePadAndTheDialAtTheLargestText() {
+        let promise = launch(scene: "onboardingPromise", textSize: Self.largestText)
+        let pad = promise.descendants(matching: .any)["promise.pad"]
+        XCTAssertTrue(pad.waitForExistence(timeout: 15))
+        expectScroll(of: pad)
+        XCTAssertFalse(promise.buttons["promise.clear"].exists, "The scroll left ink")
+        XCTAssertFalse(promise.buttons["onboarding.continue"].isEnabled)
+        OnboardingWalk.sign(on: promise)
+        XCTAssertTrue(promise.buttons["onboarding.continue"].waitForEnabled())
+        promise.terminate()
+
+        let goal = launch(scene: "onboardingDailyGoal", textSize: Self.largestText)
+        XCTAssertTrue(dial(goal).waitForExistence(timeout: 15))
+        expectScroll(of: dial(goal))
+        XCTAssertEqual(value(of: dial(goal)), "5 commits a day, Serious")
+    }
+
     // MARK: Helpers
 
+    private static let largestText = "UICTContentSizeCategoryAccessibilityXXXL"
+
+    /// Drags up on `element`, which moves up with its page.
     @MainActor
-    private func launch(scene: String) -> XCUIApplication {
+    private func expectScroll(of element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let before = element.frame.minY
+        let middle = element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: -200)))
+        XCTAssertLessThan(element.frame.minY, before - 50, "The page didn't scroll", file: file, line: line)
+    }
+
+    @MainActor
+    private func launch(scene: String, textSize: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-scene", scene]
+        if let textSize { app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize] }
         app.launch()
         return app
     }

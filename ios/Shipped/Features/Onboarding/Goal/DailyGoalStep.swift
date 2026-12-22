@@ -81,12 +81,8 @@ private struct GoalDial: View {
     @Binding var position: Double
     let scale: CGFloat
 
-    /// The drag under way: where the dial was, and whether it is sideways.
-    /// An upward one is left to the page's scrolling.
-    @State private var drag: (origin: CGPoint, start: Double, isSideways: Bool)?
-    /// Set while a finger drags; SwiftUI resets it when the page's scroll
-    /// takes the drag over too.
-    @GestureState private var isDragging = false
+    /// Where the dial was when a finger picked it up.
+    @State private var dragStart: Double?
     @State private var width: CGFloat = 0
 
     private var goal: Int { GoalDialMath.goal(at: position) }
@@ -99,7 +95,7 @@ private struct GoalDial: View {
                 .onTapGesture(coordinateSpace: .local) {
                     move(to: GoalDialMath.goal(tappedAt: $0.x - width / 2, from: goal, scale: scale))
                 }
-                .simultaneousGesture(dragging)
+                .gesture(SidewaysPan(action: dragged))
                 // The neighbours reach the screen's edges.
                 .padding(.horizontal, -Spacing.screen)
             Text(verbatim: GoalWords.unit(goal))
@@ -123,25 +119,17 @@ private struct GoalDial: View {
             }
         }
         .accessibilityIdentifier("goal.dial")
-        .settling($position, isDragging: isDragging)
     }
 
-    private var dragging: some Gesture {
-        DragGesture(minimumDistance: 4)
-            .updating($isDragging) { _, isDragging, _ in isDragging = true }
-            .onChanged { value in
-                if drag?.origin != value.startLocation {
-                    let sideways = abs(value.translation.width) >= abs(value.translation.height)
-                    drag = (value.startLocation, position, sideways)
-                }
-                guard let drag, drag.isSideways else { return }
-                position = GoalDialMath.position(from: drag.start, movedBy: value.translation.width, scale: scale)
-            }
-            .onEnded { value in
-                defer { drag = nil }
-                guard drag?.isSideways == true else { return }
-                move(to: GoalDialMath.landing(from: position, velocity: value.velocity.width, scale: scale))
-            }
+    private func dragged(_ phase: SidewaysPan.Phase, _ pan: SidewaysPan.Value) {
+        let start = dragStart ?? position
+        dragStart = phase == .ended ? nil : start
+        let moved = GoalDialMath.position(from: start, movedBy: pan.location.x - pan.start.x, scale: scale)
+        if phase == .ended {
+            move(to: GoalDialMath.landing(from: moved, velocity: pan.velocity, scale: scale))
+        } else {
+            position = moved
+        }
     }
 
     private func move(to goal: Int) {
@@ -186,18 +174,6 @@ private struct LevelLabel: View {
         case .intense:
             return String(localized: "Intense", table: "OnboardingGoal",
                           comment: "Daily goal step: how hard a goal of 7 or more commits a day is.")
-        }
-    }
-}
-
-private extension View {
-    /// Moves the dial to a whole goal once a drag ends on none, as one cut
-    /// short does: it never lands.
-    func settling(_ position: Binding<Double>, isDragging: Bool) -> some View {
-        onChange(of: isDragging) { _, isDragging in
-            let goal = Double(GoalDialMath.goal(at: position.wrappedValue))
-            guard !isDragging, position.wrappedValue != goal else { return }
-            withShippedAnimation(Motion.select) { position.wrappedValue = goal }
         }
     }
 }
@@ -262,7 +238,10 @@ private struct GoalHistoryView: View {
         // At accessibility sizes the page scrolls, and a finger here means
         // to scroll it.
         .gesture(raising(chart), including: dynamicTypeSize.isAccessibilitySize ? .none : .all)
-        .settling($position, isDragging: isDragging)
+        .onChange(of: isDragging) { _, isDragging in
+            // Wherever it is let go, it moves on to a whole goal.
+            if !isDragging { withShippedAnimation(Motion.select) { position = Double(goal) } }
+        }
     }
 
     private func raising(_ chart: GoalChartScale) -> some Gesture {

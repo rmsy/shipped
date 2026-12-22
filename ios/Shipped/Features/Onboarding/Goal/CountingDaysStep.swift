@@ -63,10 +63,7 @@ private struct WeekPicker: View {
     @State private var ripple: DotRipple?
     /// The swipe under way. Once it has left the day it started on, that
     /// day's button ignores the finger's lift.
-    @State private var swipe: (start: CGPoint, sweep: WeekSweep)?
-    /// Set while a finger swipes; SwiftUI resets it when the page's scroll
-    /// takes the swipe over too.
-    @GestureState private var isSwiping = false
+    @State private var sweep: WeekSweep?
 
     /// As wide as the largest iPhone has room for, so on an iPad the dots
     /// leave the buttons on the page.
@@ -98,11 +95,7 @@ private struct WeekPicker: View {
                     button(day, size: Size.minimumHitTarget, bar: index)
                 }
             }
-            .simultaneousGesture(swiping(week))
-            .onChange(of: isSwiping) { _, isSwiping in
-                // After the button under the finger has heard it lift.
-                if !isSwiping { Task { @MainActor in swipe = nil } }
-            }
+            .gesture(SidewaysPan { swiped(week, $0, $1) })
         }
         .frame(width: width)
     }
@@ -125,7 +118,7 @@ private struct WeekPicker: View {
     private func button(_ day: Weekday, size: CGFloat, bar: Int?) -> some View {
         let isOn = counting.days.contains(day)
         return Button {
-            if swipe?.sweep.hasMoved != true { toggle([day], bar: bar) }
+            if sweep?.hasMoved != true { toggle([day], bar: bar) }
         } label: {
             Text(verbatim: SettingsSummary.name(of: day, in: calendar.veryShortStandaloneWeekdaySymbols))
                 .shippedFont(.eyebrow)
@@ -154,21 +147,18 @@ private struct WeekPicker: View {
     }
 
     /// Swiping turns each day the finger reaches on or off once.
-    private func swiping(_ week: [Weekday]) -> some Gesture {
-        DragGesture(minimumDistance: 8)
-            .updating($isSwiping) { _, isSwiping, _ in isSwiping = true }
-            .onChanged { value in
-                func index(_ point: CGPoint) -> Int {
-                    WeekSweep.index(at: point.x, width: width, size: Size.minimumHitTarget)
-                }
-                if swipe?.start != value.startLocation {
-                    swipe = (value.startLocation, WeekSweep(from: index(value.startLocation)))
-                }
-                // Off the row, as when scrolling the page, nothing changes.
-                guard (-Spacing.m...Size.minimumHitTarget + Spacing.m).contains(value.location.y),
-                      let reached = swipe?.sweep.move(to: index(value.location)), let last = reached.last else { return }
-                toggle(reached.map { week[$0] }, bar: last)
-            }
+    private func swiped(_ week: [Weekday], _ phase: SidewaysPan.Phase, _ pan: SidewaysPan.Value) {
+        func index(_ point: CGPoint) -> Int {
+            WeekSweep.index(at: point.x, width: width, size: Size.minimumHitTarget)
+        }
+        if phase == .ended {
+            // After the button under the finger has heard it lift.
+            Task { @MainActor in sweep = nil }
+            return
+        }
+        if phase == .began { sweep = WeekSweep(from: index(pan.start)) }
+        guard let reached = sweep?.move(to: index(pan.location)), let last = reached.last else { return }
+        toggle(reached.map { week[$0] }, bar: last)
     }
 }
 

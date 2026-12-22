@@ -120,9 +120,8 @@ private struct SignatureField: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @FocusState private var isFocused: Bool
     @State private var size: CGSize = .zero
-    /// The stroke being drawn: where it began, and whether it writes or
-    /// scrolls the page. Nil with the pen up.
-    @State private var stroke: (start: CGPoint, writes: Bool)?
+    /// Where the stroke being drawn began; nil with the pen up.
+    @State private var strokeStart: CGPoint?
 
     private static let longestInitials = 6
 
@@ -154,8 +153,8 @@ private struct SignatureField: View {
         // At accessibility sizes the page scrolls under the pad: a finger
         // moving up or down there scrolls, and only one moving sideways
         // writes.
-        .gesture(writing(from: 0), including: dynamicTypeSize.isAccessibilitySize ? .subviews : .all)
-        .simultaneousGesture(writing(from: 10), including: dynamicTypeSize.isAccessibilitySize ? .all : .subviews)
+        .gesture(writing, isEnabled: !dynamicTypeSize.isAccessibilitySize)
+        .gesture(SidewaysPan(isEnabled: dynamicTypeSize.isAccessibilitySize, action: wrote))
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(signature.isSigned
@@ -198,19 +197,22 @@ private struct SignatureField: View {
                comment: "Promise step: VoiceOver's value for the signature, and what it says after signing.")
     }
 
-    /// Writes once the finger has moved `distance`.
-    private func writing(from distance: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: distance)
+    private var writing: some Gesture {
+        DragGesture(minimumDistance: 0)
             .onChanged { value in
-                if let stroke, stroke.start == value.startLocation {
-                    if stroke.writes { signature.add(value.location, time: value.time, in: size) }
+                if strokeStart == value.startLocation {
+                    signature.add(value.location, time: value.time, in: size)
                 } else {
-                    let writes = distance == 0 || abs(value.translation.width) > abs(value.translation.height)
-                    stroke = (value.startLocation, writes)
-                    if writes { signature.begin(at: value.location, time: value.time, in: size) }
+                    strokeStart = value.startLocation
+                    signature.begin(at: value.location, time: value.time, in: size)
                 }
             }
-            .onEnded { _ in stroke = nil }
+            .onEnded { _ in strokeStart = nil }
+    }
+
+    private func wrote(_ phase: SidewaysPan.Phase, _ pan: SidewaysPan.Value) {
+        if phase == .began { signature.begin(at: pan.start, time: .now, in: size) }
+        signature.add(pan.location, time: .now, in: size)
     }
 
     private func sign() {
