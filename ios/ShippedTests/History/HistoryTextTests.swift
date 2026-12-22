@@ -26,14 +26,20 @@ final class HistoryTextTests: XCTestCase {
         let past = DayKey(year: 2026, month: 12, day: 10)!
         let kinds: [(HistoryDay.Kind, Int?, Int?)] = [
             (.counting, 5, 5), (.counting, 2, 5), (.dayOff, 0, 5), (.lapsed, 1, 5),
-            (.beforeInstall, nil, nil), (.unrecorded, nil, nil),
+            (.unrecorded, nil, nil),
         ]
         let statuses = kinds.map { kind, count, goal in
             HistoryText.status(HistoryDay(day: past, kind: kind, isToday: false, count: count, goal: goal))
         }
-        XCTAssertEqual(statuses, ["Goal met", "3 short", "Day off", "Not counted", "Before Shipped", "No record"])
-        let upcoming = HistoryDay(day: today, kind: .upcoming, isToday: false, count: nil, goal: nil)
-        XCTAssertNil(HistoryText.status(upcoming))
+        XCTAssertEqual(statuses, ["Goal met", "3 short", "Day off", "Not counted", "No record"])
+        for kind in [HistoryDay.Kind.upcoming, .beforeInstall] {
+            XCTAssertNil(HistoryText.status(HistoryDay(day: past, kind: kind, isToday: false, count: nil, goal: nil)))
+        }
+    }
+
+    func testTheLongestTitleIsTheLongestWeekdayInTheLongestMonth() {
+        let title = HistoryText.longestTitle(timeZone: zone, locale: locale)
+        XCTAssertTrue(title.hasPrefix("Wednesday, September 2"), title)
     }
 
     func testADayWithNoGoalCountsCommitsAlone() {
