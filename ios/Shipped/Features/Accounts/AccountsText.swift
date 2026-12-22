@@ -112,43 +112,12 @@ enum AccountsText {
             return Text("\(login) is already connected.", tableName: "Accounts",
                         comment: "GitHub accounts: after adding an account that was already linked, with its GitHub username.")
         case .appNotInstalled:
-            return Text("Install Shipped’s GitHub App on that account, then try again.", tableName: "Accounts",
-                        comment: "GitHub accounts: after connecting an account that has no installation of Shipped's GitHub App.")
+            return Text(verbatim: ConnectFailureText.appNotInstalled)
         case .removeFailed(let login):
             return Text("Couldn’t remove \(login). Try again.", tableName: "Accounts",
                         comment: "GitHub accounts: after removing an account failed, with its GitHub username.")
         case .connectFailed(let failure, let login):
-            return connectFailed(failure, login: login)
-        }
-    }
-
-    private static func connectFailed(_ failure: GitHubConnect.Failure, login: String?) -> Text {
-        switch failure {
-        case .offline:
-            return Text("You’re offline. Try again once you’re connected.", tableName: "Accounts",
-                        comment: "GitHub accounts: connecting failed with no connection.")
-        case .gitHubRefused:
-            return Text("GitHub didn’t sign you in. Try again.", tableName: "Accounts",
-                        comment: "GitHub accounts: GitHub refused the sign-in.")
-        case .signInFailed:
-            return Text("Signing in didn’t finish. Try again.", tableName: "Accounts",
-                        comment: "GitHub accounts: the sign-in came back wrong or couldn't open.")
-        case .otherAccount:
-            if let login {
-                return Text("Sign in to GitHub as \(login), then try again.", tableName: "Accounts",
-                            comment: "GitHub accounts: reauthorizing signed in as another account, with the username to sign in as.")
-            }
-            return Text("Sign in to GitHub as that account, then try again.", tableName: "Accounts",
-                        comment: "GitHub accounts: reconnecting signed in as another account.")
-        case .tryLater:
-            return Text("Too many tries. Try again in a few minutes.", tableName: "Accounts",
-                        comment: "GitHub accounts: connecting was refused for too many tries.")
-        case .server, .notSaved:
-            return Text("Couldn’t connect the account. Try again.", tableName: "Accounts",
-                        comment: "GitHub accounts: connecting failed on Shipped's side or couldn't be saved here.")
-        case .notLinked:
-            return Text("That account is no longer connected.", tableName: "Accounts",
-                        comment: "GitHub accounts: reauthorizing an account that was removed meanwhile.")
+            return Text(verbatim: ConnectFailureText.failed(failure, login: login))
         }
     }
 }

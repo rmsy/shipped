@@ -47,8 +47,15 @@ Its outcomes: `connected`, `alreadyLinked` (linked and working here, and the
 Worker made no key: only this device's token is kept), `cancelled`,
 `appNotInstalled`, and `failed` with a reason the screen can
 show (`offline`, `gitHubRefused`, `signInFailed`, `otherAccount`, `tryLater`,
-`server`, `notSaved`, `notLinked`). The screens are #110 (onboarding) and
-[GitHub accounts](../../Shipped/Features/Accounts/README.md) in Settings (#104).
+`server`, `notSaved`, `notLinked`).
+
+Screens ask for the step through one seam, `GitHubAccounts` in
+`Shipped/Services/` (#395): `AppModel.gitHubAccounts` is the real step, or a fake
+on fixture data, and the `gitHubAccounts` environment value replaces it for a
+scene. Each says why connecting failed in the words of `ConnectFailureText`, there
+too. The screens are onboarding's step 5 (#110),
+[GitHub accounts](../../Shipped/Features/Accounts/README.md) in Settings (#104) and
+the [problem screens](../../Shipped/Features/Problems/README.md) (#123).
 
 **Reauthorize** (`reauthorize(_:)`) runs only the sign-in, for an account already
 linked, and is never part of setup. With a working key here it calls the Worker's

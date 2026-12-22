@@ -43,15 +43,18 @@ again" (after a failed add, "Add account" is the way to try again). VoiceOver mo
 
 ## The connect step behind it
 
-The screen asks `GitHubAccounts`, from the environment or
+The screen asks `GitHubAccounts` (`Shipped/Services/GitHubAccounts.swift`, shared
+by every connect screen, #395), from the environment or
 `AppModel.gitHubAccounts`:
 
-- `LiveGitHubAccounts` is `GitHubConnect.live` (in `Shipped/Services/`) with the
-  app's Worker client, and `PushRegistration`'s accounts to reauthorize.
+- `LiveGitHubAccounts` is `GitHubConnect.live` with the app's Worker client, and
+  `PushRegistration`'s accounts to reauthorize.
 - `FakeGitHubAccounts` (debug builds) runs on fixture data and writes through
   the model: adding links "mona-oss", then says it is already linked;
   reauthorizing makes the account work again; removing marks it removed. It
-  can answer failures first.
+  can answer failures first, as `AccountsScene` has it do.
+- `ConnectFailureText` has the message for each way connecting can fail, the same
+  on every connect screen. Its strings are in this folder's catalog.
 
 ## Scenes and tests
 

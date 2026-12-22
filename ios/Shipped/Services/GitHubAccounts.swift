@@ -1,12 +1,17 @@
 // GitHubAccounts.swift
+// The connect step (#102) as every connect screen asks for it: Settings'
+// GitHub accounts, the problem screens and onboarding's step 5 (#110). One
+// seam, one fake on fixture data, and one message for each way it can fail.
 import Observation
 import SharedKit
 import SwiftUI
 
-/// What GitHub accounts asks of the connect step (#102): connect, reauthorize
-/// and remove, and which accounts this device can reauthorize. The app's is
+/// What a screen asks of the connect step: connect, reauthorize and remove,
+/// and which accounts this device can reauthorize. The app's is
 /// `LiveGitHubAccounts`; a fixture's is `FakeGitHubAccounts`, so previews, UI
-/// tests and the scene launcher never open GitHub or call the Worker.
+/// tests and the scene launcher never open GitHub or call the Worker. A
+/// screen uses the environment's when a scene set one, else the model's:
+/// `accountsOverride ?? model.gitHubAccounts`.
 @MainActor
 protocol GitHubAccounts: AnyObject, Sendable {
     /// Linked accounts whose key was refused here or hasn't arrived on this
@@ -31,6 +36,58 @@ extension AppModel {
         if runsOnFixture { return FakeGitHubAccounts.for(self) }
         #endif
         return LiveGitHubAccounts.shared
+    }
+}
+
+/// Why connecting didn't work, as every connect screen says it. All
+/// placeholders until Isaac approves them (#129). They are in the Accounts
+/// catalog.
+enum ConnectFailureText {
+    /// What to say after `outcome`, `nil` when connecting didn't fail or the
+    /// user cancelled it. `login` is as in `failed`.
+    static func message(for outcome: GitHubConnect.Outcome, login: String? = nil) -> String? {
+        switch outcome {
+        case .connected, .alreadyLinked, .cancelled: return nil
+        case .appNotInstalled: return appNotInstalled
+        case .failed(let failure): return failed(failure, login: login)
+        }
+    }
+
+    static var appNotInstalled: String {
+        String(localized: "Install Shipped’s GitHub App on that account, then try again.", table: "Accounts",
+               comment: "Connecting GitHub: the account has no installation of Shipped's GitHub App.")
+    }
+
+    /// `login` is the username of the account being reconnected or
+    /// reauthorized, `nil` when connecting.
+    static func failed(_ failure: GitHubConnect.Failure, login: String? = nil) -> String {
+        switch failure {
+        case .offline:
+            return String(localized: "You’re offline. Try again once you’re connected.", table: "Accounts",
+                          comment: "Connecting GitHub: it failed with no connection.")
+        case .gitHubRefused:
+            return String(localized: "GitHub didn’t sign you in. Try again.", table: "Accounts",
+                          comment: "Connecting GitHub: GitHub refused the sign-in.")
+        case .signInFailed:
+            return String(localized: "Signing in didn’t finish. Try again.", table: "Accounts",
+                          comment: "Connecting GitHub: the sign-in came back wrong or couldn't open.")
+        case .otherAccount:
+            if let login {
+                return String(localized: "Sign in to GitHub as \(login), then try again.", table: "Accounts",
+                              comment: "Connecting GitHub: reconnecting signed in as another account, with the username to sign in as.")
+            }
+            return String(localized: "Sign in to GitHub as that account, then try again.", table: "Accounts",
+                          comment: "Connecting GitHub: reconnecting signed in as another account.")
+        case .tryLater:
+            return String(localized: "Too many tries. Try again in a few minutes.", table: "Accounts",
+                          comment: "Connecting GitHub: it was refused for too many tries.")
+        case .server, .notSaved:
+            return String(localized: "Couldn’t connect the account. Try again.", table: "Accounts",
+                          comment: "Connecting GitHub: it failed on Shipped's side or couldn't be saved here.")
+        case .notLinked:
+            return String(localized: "That account is no longer connected.", table: "Accounts",
+                          comment: "Connecting GitHub: the account to reauthorize was removed meanwhile.")
+        }
     }
 }
 
@@ -66,8 +123,8 @@ final class LiveGitHubAccounts: GitHubAccounts {
 /// model as the connect step writes the store. Adding links "mona-oss" (an
 /// account no fixture has), then says it is already linked; reauthorizing
 /// makes the account work again, here and for GitHub; removing marks it
-/// removed. `failingFirst` answers the
-/// first connects or reauthorizes, in order, before those succeed.
+/// removed. `failingFirst` answers the first connects or reauthorizes, in
+/// order, before those succeed.
 @MainActor
 @Observable
 final class FakeGitHubAccounts: GitHubAccounts {
@@ -142,50 +199,6 @@ final class FakeGitHubAccounts: GitHubAccounts {
         var settings = model.settings
         change(&settings)
         return (try? model.save(.settings(settings))) != nil
-    }
-}
-
-/// GitHub accounts on a fixture, with the accounts service starting from
-/// another state: an account to reauthorize, or failures to show. Kept in
-/// state, so the fake's answers stay while the scene runs.
-struct AccountsScene: View {
-    enum Start {
-        /// The fixture's second account's key hasn't arrived here.
-        case reauthorize
-        /// The first add is offline, then it works.
-        case connectFails
-        /// The first removal gets no answer, then it works.
-        case removeFails
-    }
-
-    let start: Start
-
-    init(_ start: Start) {
-        self.start = start
-    }
-
-    @Environment(AppModel.self) private var model
-    @State private var fake: FakeGitHubAccounts?
-
-    var body: some View {
-        Group {
-            if let fake {
-                AccountsScreen().environment(\.gitHubAccounts, fake)
-            } else {
-                Color.clear
-            }
-        }
-        .onAppear {
-            guard fake == nil else { return }
-            switch start {
-            case .reauthorize:
-                fake = FakeGitHubAccounts(model: model, reauthorizable: model.accounts.dropFirst().map(\.id))
-            case .connectFails:
-                fake = FakeGitHubAccounts(model: model, failingFirst: [.failed(.offline)])
-            case .removeFails:
-                fake = FakeGitHubAccounts(model: model, removalsFailing: 1)
-            }
-        }
     }
 }
 #endif

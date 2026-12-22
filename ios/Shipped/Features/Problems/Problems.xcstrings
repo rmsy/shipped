@@ -1,23 +1,14 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Choose at least one repo for Shipped." : {
-      "comment" : "Connecting GitHub failed: the GitHub App was installed with no repos."
-    },
     "Connect GitHub" : {
       "comment" : "GitHub isn't connected screen: the button that connects a GitHub account."
-    },
-    "GitHub didn’t sign you in. Try again." : {
-      "comment" : "Connecting GitHub failed: GitHub refused the sign-in, or it came back wrong."
     },
     "GitHub isn’t connected." : {
       "comment" : "GitHub isn't connected screen: the headline, when no account is linked or the App is installed nowhere."
     },
     "New commits may be late" : {
       "comment" : "Card on Today when registering this phone for commits keeps failing: the title."
-    },
-    "No connection. Try again." : {
-      "comment" : "Connecting GitHub failed: no internet connection."
     },
     "Open Settings" : {
       "comment" : "Screen Time access is off, after Apple's prompt was declined: opens iOS Settings."
@@ -48,15 +39,6 @@
     },
     "Shipped will keep trying." : {
       "comment" : "Card on Today when registering this phone keeps failing: the line under the title."
-    },
-    "That didn’t work. Try again." : {
-      "comment" : "Connecting GitHub failed for any other reason."
-    },
-    "That’s another GitHub account. Sign in as %@." : {
-      "comment" : "Reconnecting GitHub failed: the user signed in as another account. The placeholder is the GitHub username to sign in as."
-    },
-    "Too many tries. Try again in a few minutes." : {
-      "comment" : "Connecting GitHub failed: too many tries."
     },
     "Try again" : {
       "comment" : "Card on Today when registering this phone keeps failing: tries again now."

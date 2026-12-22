@@ -22,17 +22,16 @@ final class ProblemsTests: XCTestCase {
 
     func testNoInstallationTurnsReconnectIntoConnect() {
         XCTAssertEqual(ConnectResult(.appNotInstalled, reconnecting: true), .appMissing)
-        // Connecting already installs: there, no installation means no repos picked.
-        XCTAssertEqual(ConnectResult(.appNotInstalled, reconnecting: false), .failed(.noRepos))
+        // Connecting already installs: there, it is a failure to say.
+        XCTAssertEqual(ConnectResult(.appNotInstalled, reconnecting: false), .failed(.appNotInstalled))
     }
 
     func testFailuresSayWhy() {
-        let expected: [(GitHubConnect.Failure, ConnectFailure)] = [
-            (.offline, .offline), (.gitHubRefused, .signIn), (.signInFailed, .signIn), (.otherAccount, .otherAccount),
-            (.tryLater, .tryLater), (.server, .other), (.notSaved, .other), (.notLinked, .other),
-        ]
-        for (failure, reason) in expected {
-            XCTAssertEqual(ConnectResult(.failed(failure), reconnecting: true), .failed(reason), "\(failure)")
+        let failures: [GitHubConnect.Failure] = [.offline, .gitHubRefused, .signInFailed, .otherAccount, .tryLater,
+                                                 .server, .notSaved, .notLinked]
+        for failure in failures {
+            XCTAssertEqual(ConnectResult(.failed(failure), reconnecting: true), .failed(.failed(failure)),
+                           "\(failure)")
         }
     }
 
@@ -75,7 +74,7 @@ final class ProblemsTests: XCTestCase {
     func testFixtureReconnectClearsTheProblem() async {
         let model = AppModel(source: FakeStore(.reconnectGitHub))
         XCTAssertEqual(model.problem, .reconnectGitHub)
-        let outcome = await model.problemFixes.reconnect(1001)
+        let outcome = await model.gitHubAccounts.reauthorize(1001)
         guard case .connected = outcome else { return XCTFail("\(outcome)") }
         model.reload()
         XCTAssertNil(model.problem)
@@ -84,7 +83,7 @@ final class ProblemsTests: XCTestCase {
     func testFixtureConnectClearsTheProblem() async {
         let model = AppModel(source: FakeStore(.gitHubNotConnected))
         XCTAssertEqual(model.problem, .gitHubNotConnected)
-        _ = await model.problemFixes.connect()
+        _ = await model.gitHubAccounts.connect()
         model.reload()
         XCTAssertNil(model.problem)
         XCTAssertEqual(model.accounts.map(\.state), [.active])
