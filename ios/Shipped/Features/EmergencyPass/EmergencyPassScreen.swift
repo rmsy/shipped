@@ -17,6 +17,8 @@ struct EmergencyPassScreen: View {
     /// Counts the passes started here, for the haptic.
     @State private var started = 0
     @State private var failed = false
+    /// Counts the failed tries, so each one is announced.
+    @State private var failures = 0
 
     var body: some View {
         ScrollView {
@@ -32,10 +34,17 @@ struct EmergencyPassScreen: View {
         .navigationTitle(PassCopy.title)
         .navigationBarTitleDisplayMode(.inline)
         .haptic(.passStarted, trigger: started)
+        .announces(Self.failureWords(model.pass), trigger: failures)
         .task(id: model.now) {
             guard model.isLive else { return }
             await PassActivityController.endFinished(at: model.now)
         }
+    }
+
+    /// The line under the ring when using the pass failed. A pass used
+    /// already, here or on another device, shows its own page without it.
+    static func failureWords(_ pass: PassAvailability?) -> [String] {
+        (pass ?? .available) == .available ? [PassCopy.useFailed] : []
     }
 
     private func use() {
@@ -44,6 +53,7 @@ struct EmergencyPassScreen: View {
             failed = false
         } else {
             failed = true
+            failures += 1
         }
     }
 
@@ -104,7 +114,7 @@ private struct PassPage: View {
             heading(PassCopy.headline, PassCopy.lede)
             PassHoldRing(use: use)
                 .padding(.vertical, Spacing.xxl)
-            footnote(failed ? PassCopy.useFailed : PassCopy.passesLeft(1))
+            footnote(failed ? Text(PassCopy.useFailed) : PassCopy.passesLeft(1))
         }
     }
 

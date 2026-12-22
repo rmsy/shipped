@@ -48,9 +48,9 @@ enum PassCopy {
              comment: "VoiceOver hint: activating the ring asks to confirm before the pass is used.")
     }
 
-    static var useFailed: Text {
-        Text("Couldn’t start your pass. Try again.", tableName: table,
-             comment: "Emergency pass: under the ring when using the pass failed.")
+    static var useFailed: String {
+        String(localized: "Couldn’t start your pass. Try again.", table: table,
+               comment: "Emergency pass: under the ring when using the pass failed.")
     }
 
     // MARK: Confirming, for VoiceOver and Switch Control

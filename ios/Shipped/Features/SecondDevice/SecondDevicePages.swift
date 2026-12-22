@@ -198,22 +198,26 @@ private struct SecondDeviceMainButton: View {
     }
 }
 
-/// A save that failed, under the button that tried.
-private struct SaveFailedLine: View {
+/// A save that failed, under the button that tried. The flow announces it.
+struct SaveFailedLine: View {
     let isShown: Bool
 
     @Environment(\.onboardingSurface) private var surface
 
     var body: some View {
         if isShown {
-            Text("Couldn’t save. Try again.", tableName: "SecondDevice",
-                 comment: "Second device: a save failed; the same button tries again.")
+            Text(Self.words)
                 .shippedFont(.message)
                 .foregroundStyle(surface.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("secondDevice.saveFailed")
         }
+    }
+
+    static var words: String {
+        String(localized: "Couldn’t save. Try again.", table: "SecondDevice",
+               comment: "Second device: a save failed; the same button tries again.")
     }
 }
 

@@ -20,7 +20,8 @@ struct SecondDeviceFlow: View {
     }
 }
 
-private struct SecondDeviceFlowContent: View {
+/// The flow on its model, which tests drive.
+struct SecondDeviceFlowContent: View {
     @State private var flow: SecondDeviceFlowModel
 
     init(flow: @autoclosure () -> SecondDeviceFlowModel) {
@@ -36,6 +37,17 @@ private struct SecondDeviceFlowContent: View {
                 // VoiceOver starts again at the top of the new page.
                 UIAccessibility.post(notification: .screenChanged, argument: nil)
             }
+            // Here rather than on the pages, as the first tap can fail and
+            // move on to finish setup at once.
+            .announces(failureWords(on: page), trigger: flow.failedSaves)
+    }
+
+    /// The failed save's line, on the two pages that show it.
+    private func failureWords(on page: SecondDevicePage) -> [String] {
+        switch page {
+        case .welcome, .finishSetup: return [SaveFailedLine.words]
+        case .startedFresh, .otherICloudAccount, .step: return []
+        }
     }
 
     @ViewBuilder private func content(_ page: SecondDevicePage) -> some View {

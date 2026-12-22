@@ -13,6 +13,13 @@ struct RecapSequence: View {
         case after(AfterPage)
     }
 
+    /// Where the sequence is: the page, and on the recap whether it has
+    /// reached "Well done.".
+    private struct PageTurn: Equatable {
+        let index: Int
+        let recapFinished: Bool
+    }
+
     let content: RecapContent
     let pages: [Page]
 
@@ -60,6 +67,9 @@ struct RecapSequence: View {
         .statusBar(on: look == .dark ? .dark : .light)
         .environment(\.recapPageLook, look)
         .shippedAnimation(Motion.colorChange, value: current)
+        // VoiceOver stays on the button that turned the page.
+        .announces(RecapWords.words(for: page, content: content, recapFinished: recapFinished),
+                   trigger: PageTurn(index: current, recapFinished: recapFinished))
         .contentShape(Rectangle())
         .onTapGesture(perform: advance)
         .accessibilityElement(children: .contain)

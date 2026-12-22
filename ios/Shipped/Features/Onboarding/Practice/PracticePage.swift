@@ -14,6 +14,10 @@ struct PracticePage<Footer: View, Action: View>: View {
     /// The dots' colour; nil draws them in the step's text colour.
     var tint: Color?
     var ripple: DotRipple?
+    /// What the dots say to VoiceOver, for a number: "2-day streak" rather
+    /// than "2".
+    var dotsLabel: Text?
+    var dotsIdentifier: String?
     @ViewBuilder let footer: Footer
     @ViewBuilder let action: Action
 
@@ -22,8 +26,13 @@ struct PracticePage<Footer: View, Action: View>: View {
     var body: some View {
         // Unlabelled, the field is hidden from VoiceOver (`DotField`): the
         // headline and the count say what a silhouette shows. A number in
-        // dots stays readable ("2"), since the audit reads it as text.
-        OnboardingDotPage(field: DotField(shape: shape, tint: tint ?? surface.primaryText, ripple: ripple)) {
+        // dots can't be hidden, since the audit reads it as text, so it
+        // takes a label that says what it counts.
+        OnboardingDotPage(
+            field: DotField(shape: shape, tint: tint ?? surface.primaryText,
+                            label: dotsLabel, ripple: ripple),
+            fieldIdentifier: dotsIdentifier
+        ) {
             heading
         } footer: {
             footer

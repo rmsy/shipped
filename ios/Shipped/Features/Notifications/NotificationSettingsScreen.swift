@@ -23,6 +23,8 @@ struct NotificationSettingsScreen: View {
     @State private var switchSaving: Bool?
     @State private var busy = false
     @State private var saveFailed = false
+    /// Counts the failed saves, so each one is announced.
+    @State private var failedSaves = 0
 
     private var service: NotificationService {
         NotificationService(model: model, system: systemOverride)
@@ -46,8 +48,7 @@ struct NotificationSettingsScreen: View {
                             .transition(.opacity)
                     }
                     if saveFailed {
-                        Text("Couldn’t save. Try again.", tableName: "Notifications",
-                             comment: "Notifications: under the choices, when saving a change failed.")
+                        Text(Self.saveFailedWords)
                             .shippedFont(.message)
                             .foregroundStyle(.textPrimary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -65,6 +66,7 @@ struct NotificationSettingsScreen: View {
         .background(.canvas)
         .shippedAnimation(Motion.fade, value: saveFailed)
         .shippedAnimation(Motion.fade, value: offInIOS)
+        .announces([Self.saveFailedWords], trigger: failedSaves)
         .notificationPrompts(service.system)
         .onChange(of: scenePhase, initial: true) { _, phase in
             // Back from iOS Settings, the note follows what changed there.
@@ -72,6 +74,11 @@ struct NotificationSettingsScreen: View {
             Task { permission = await service.permission() }
         }
         .testMarker("notifications")
+    }
+
+    static var saveFailedWords: String {
+        String(localized: "Couldn’t save. Try again.", table: "Notifications",
+               comment: "Notifications: under the choices, when saving a change failed.")
     }
 
     private var choice: NotificationChoice { model.settings.notifications.value }
@@ -130,6 +137,7 @@ struct NotificationSettingsScreen: View {
                 try await change()
             } catch {
                 saveFailed = true
+                failedSaves += 1
             }
             switchSaving = nil
             busy = false

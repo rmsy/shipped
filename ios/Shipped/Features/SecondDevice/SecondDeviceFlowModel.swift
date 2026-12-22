@@ -16,6 +16,8 @@ final class SecondDeviceFlowModel {
     private(set) var answeredICloud = false
     /// A save that failed: the page stays, to try again.
     private(set) var saveFailed = false
+    /// Counts the failed saves, so each one is announced.
+    private(set) var failedSaves = 0
 
     private let app: AppModel
     private let store: SecondDeviceProgressStore
@@ -72,7 +74,7 @@ final class SecondDeviceFlowModel {
             try app.finishSetup()
             saveFailed = false
         } catch {
-            saveFailed = true
+            saveDidFail()
         }
     }
 
@@ -82,13 +84,13 @@ final class SecondDeviceFlowModel {
     /// the user on welcome back to try again.
     func startFresh() {
         guard let today = app.todayInterval?.day else {
-            saveFailed = true
+            saveDidFail()
             return
         }
         do {
             try app.save(.syncedMarkers(StartingFresh.markers(app.syncedMarkers, today: today, now: app.now)))
         } catch {
-            saveFailed = true
+            saveDidFail()
             return
         }
         saveFailed = false
@@ -97,6 +99,11 @@ final class SecondDeviceFlowModel {
         onboardingStore.save(onboarding)
         progress.startedFresh = true
         store.save(progress)
+    }
+
+    private func saveDidFail() {
+        saveFailed = true
+        failedSaves += 1
     }
 
     /// The iCloud question: merge this device's data into the account it
