@@ -29,7 +29,7 @@ struct SubscriptionEndedScreen: View {
                 // A never-subscribed user can still start the yearly
                 // trial here: the paywall's reminder step, as after it.
                 TrialReminderStep(
-                    allow: { Task { _ = await model.allowReminder(asking: NotificationService(model: app)) } },
+                    allow: { Task { _ = await model.allowReminder() } },
                     skip: { _ = model.skipReminder() }
                 )
                 .transition(.opacity)
@@ -41,6 +41,7 @@ struct SubscriptionEndedScreen: View {
             }
         }
         .shippedAnimation(Motion.fade, value: model?.isAskingForReminder)
+        .notificationPrompts(app.notificationSystem)
         .environment(\.onboardingSurface, .brand)
         .statusBar(on: OnboardingSurface.brand.statusBarScheme)
         .onChange(of: (model?.isBusy ?? false) || (model?.isAskingForReminder ?? false), initial: true) { _, buying in

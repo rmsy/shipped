@@ -5,9 +5,9 @@ import XCTest
 /// The paywall against the StoreKit test file (`Shipped.storekit`): buying
 /// each plan, cancelling, a failed purchase, Ask to Buy and restoring. The
 /// scene opens alone on a fixture with `-storeKit`, so it buys through
-/// StoreKit and writes nothing to the store; `-notifications` fixes what
-/// iOS says about notifications. Outside onboarding a finished paywall
-/// shows the `paywall.done` marker.
+/// StoreKit and writes nothing to the store; `-notifications` sets what iOS
+/// says about notifications, and a demo prompt stands in for Apple's.
+/// Outside onboarding a finished paywall shows the `paywall.done` marker.
 final class PaywallUITests: XCTestCase {
     private var session: SKTestSession!
 
@@ -45,6 +45,22 @@ final class PaywallUITests: XCTestCase {
         XCTAssertTrue(notNow.waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons["paywall.reminder.allow"].exists)
         notNow.tap()
+        expectDone(app)
+    }
+
+    @MainActor
+    func testAllowingTheReminderAsksIOSAndFinishes() {
+        let app = launchAtTheReminder()
+        app.buttons["paywall.reminder.allow"].tap()
+        app.answerFakePrompt("Allow")
+        expectDone(app)
+    }
+
+    @MainActor
+    func testDecliningTheReminderAsksIOSAndFinishes() {
+        let app = launchAtTheReminder()
+        app.buttons["paywall.reminder.allow"].tap()
+        app.answerFakePrompt("Don’t Allow")
         expectDone(app)
     }
 
@@ -153,6 +169,17 @@ final class PaywallUITests: XCTestCase {
         app.launchArguments = ["-scene", "paywall", "-fixture", fixture, "-storeKit", "-notifications", notifications]
         app.launch()
         XCTAssertTrue(app.staticTexts["paywall.headline"].waitForExistence(timeout: 20), "The plans didn't load")
+        return app
+    }
+
+    /// The reminder's step, reached by starting the yearly trial on Never
+    /// with iOS not asked yet.
+    @MainActor
+    private func launchAtTheReminder() -> XCUIApplication {
+        let app = launch(fixture: "notSetUp", notifications: "notAsked")
+        app.buttons["paywall.subscribe"].tap()
+        XCTAssertTrue(app.buttons["paywall.reminder.allow"].waitForExistence(timeout: 20))
+        XCTAssertFalse(app.alerts.firstMatch.exists, "Asked before the user said to")
         return app
     }
 
