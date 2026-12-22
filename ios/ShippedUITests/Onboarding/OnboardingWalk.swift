@@ -23,6 +23,11 @@ enum OnboardingWalk {
             if page.buttons["practice.ship"].exists { page.only("practice.ship", .button).tap() }
             tapContinue(on: page)
         },
+        // The promise is signed first.
+        "promise": { _, page, _ in
+            sign(on: page)
+            tapContinue(on: page)
+        },
         // Steps 9 to 11: the fake system prompt or picker after Continue.
         "screenTime": { app, page, _ in
             tapContinue(on: page)
@@ -42,6 +47,13 @@ enum OnboardingWalk {
             page.only("paywall.subscribe", .button).tap()
         },
     ]
+
+    /// Draws across the promise's line.
+    @MainActor static func sign(on page: XCUIElement) {
+        let pad = page.only("promise.pad")
+        pad.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.6))
+            .press(forDuration: 0.05, thenDragTo: pad.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.4)))
+    }
 
     /// The default: the one Continue on the page.
     @MainActor static func tapContinue(on page: XCUIElement) {

@@ -11,6 +11,8 @@ enum Haptic: CaseIterable, Sendable {
     case passStarted
     /// The first real commit lights Go ship's flame.
     case firstCommit
+    /// The goal is promised, in onboarding.
+    case promiseMade
     /// A choice changed, such as the goal on its picker.
     case selection
 
@@ -19,6 +21,7 @@ enum Haptic: CaseIterable, Sendable {
         case .goalMet: return .success
         case .passStarted: return .impact(weight: .medium)
         case .firstCommit: return .success
+        case .promiseMade: return .success
         case .selection: return .selection
         }
     }

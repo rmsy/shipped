@@ -6,7 +6,7 @@ Paths are from `ios/`.
 
 `Shipped/Features/Onboarding/Flow/` runs the 13 steps (#108).
 `OnboardingStep` lists them in order; `OnboardingSteps.swift` maps each to
-its view, and a step ticket replaces its placeholder line there. A step's view:
+its view. Each view:
 
 - calls `onboarding.finish()` (`@Environment(\.onboarding)`) when it is done:
   the flow saves that on this device and moves on, skipping steps whose
