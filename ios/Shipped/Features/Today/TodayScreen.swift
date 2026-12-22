@@ -31,6 +31,7 @@ struct TodayScreen: View {
                 if isOnScreen, scenePhase == .active, !wasMet, isMet { metMoments += 1 }
             }
             .haptic(.goalMet, trigger: metMoments)
+            .announces(Self.goalMetWords(state), trigger: metMoments)
             .task(id: state.ended?.lastDay) { showStreakEnded(state.ended) }
             .testMarker("today")
     }
@@ -45,6 +46,14 @@ struct TodayScreen: View {
         case .dayOff:
             DayOffView(state: state, now: model.now, timeZone: model.timeZone)
         }
+    }
+
+    /// The count as VoiceOver reads it (`BigCount`), said when it meets the
+    /// goal. A day off shows no count against the goal, so it says nothing.
+    static func goalMetWords(_ state: TodayState) -> [String] {
+        guard state.phase == .counting else { return [] }
+        return [String(localized: "\(state.count) of \(state.goal) commits", table: "DesignSystem",
+                       comment: "VoiceOver: today's count against the goal.")]
     }
 
     /// Opens "Streak ended" once for a streak that ended unseen.

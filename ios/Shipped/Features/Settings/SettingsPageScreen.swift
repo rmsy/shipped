@@ -74,14 +74,16 @@ struct SettingsDoneButton: View {
     let done: () throws -> Void
 
     @Environment(Router.self) private var router
-    @State private var saveFailed = false
+    /// Counts the failed saves, so each one is announced.
+    @State private var failedSaves = 0
+
+    private var saveFailed: Bool { failedSaves > 0 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.m) {
             if locksAgain {
                 Label {
-                    Text("Saving locks your apps again.", tableName: "Settings",
-                         comment: "Settings: above Done, when the change locks apps that are open now.")
+                    Text(Self.locksAgainWords)
                 } icon: {
                     Image(systemName: "lock.fill")
                 }
@@ -92,8 +94,7 @@ struct SettingsDoneButton: View {
                 .transition(.opacity)
             }
             if saveFailed {
-                Text("Couldn’t save. Try again.", tableName: "Settings",
-                     comment: "Settings: above Done, when saving a page failed.")
+                Text(Self.saveFailedWords)
                     .shippedFont(.message)
                     .foregroundStyle(.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -106,7 +107,7 @@ struct SettingsDoneButton: View {
                         try done()
                         router.dismiss()
                     } catch {
-                        saveFailed = true
+                        failedSaves += 1
                     }
                 } label: {
                     Text("Done", tableName: "Settings", comment: "Settings: the button that saves a page.")
@@ -128,5 +129,19 @@ struct SettingsDoneButton: View {
         .shippedAnimation(Motion.fade, value: locksAgain)
         .shippedAnimation(Motion.fade, value: saveFailed)
         .shippedAnimation(Motion.fade, value: canSave)
+        // The change that brings the line up speaks too, as the goal does
+        // when it is adjusted.
+        .announces(locksAgain ? [Self.locksAgainWords] : [], trigger: locksAgain, timing: .afterSpeech)
+        .announces([Self.saveFailedWords], trigger: failedSaves)
+    }
+
+    static var locksAgainWords: String {
+        String(localized: "Saving locks your apps again.", table: "Settings",
+               comment: "Settings: above Done, when the change locks apps that are open now.")
+    }
+
+    static var saveFailedWords: String {
+        String(localized: "Couldn’t save. Try again.", table: "Settings",
+               comment: "Settings: above Done, when saving a page failed.")
     }
 }
