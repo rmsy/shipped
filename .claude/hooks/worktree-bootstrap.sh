@@ -6,13 +6,20 @@
 # simulators of worktrees that are gone. It takes no simulator itself:
 # scripts/ios-sim.sh hands one out when a session first needs it.
 #
-# Does nothing in the primary checkout, and nothing once a worktree is set up.
+# First, in every session and any checkout, it starts deleting the Xcode build
+# folders of checkouts that are gone (prune-build-folders.sh), in the
+# background, since that can be tens of gigabytes. A session that makes its
+# worktree itself, with git, starts in the primary checkout, so waiting for a
+# new worktree's first session would miss most of them.
+#
+# The rest does nothing in the primary checkout, or once a worktree is set up.
 # Never blocks the session: a failed step is reported to Claude, and setup is
 # tried again on the next start.
 #
 # $CLAUDE_PROJECT_DIR is the main checkout even when the session is in a
 # worktree, so the directory comes from the hook input's cwd.
 cwd=$(jq -r '.cwd // empty' 2>/dev/null)
+nohup "$(dirname "$0")"/prune-build-folders.sh </dev/null >/dev/null 2>&1 &
 cd "${cwd:-$PWD}" || exit 0
 cd "$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
 

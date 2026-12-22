@@ -373,6 +373,11 @@ an open pull request doesn't block the next one. The primary checkout stays on
   `bundle install` and `xcodegen` the first time a session starts in a new worktree,
   and gives back the simulators of worktrees that are gone. The first Xcode build
   there is a full build.
+- **Build folders**: Xcode keeps about 4 GB in DerivedData for each checkout and leaves
+  it there when the checkout is deleted. The same hook, at every session start, deletes
+  in the background the ones whose Shipped checkout is gone
+  (`.claude/hooks/prune-build-folders.sh`; `--dry-run` lists them), so remove a
+  worktree or `/tmp` checkout when you finish with it.
 - **Simulators** come from a pool, `Shipped-sim-1`, `Shipped-sim-2` and so on, that
   every checkout shares, one checkout at a time. Claude Desktop asks Isaac before
   Claude first drives a simulator and remembers his answer by its UDID, so a reused
