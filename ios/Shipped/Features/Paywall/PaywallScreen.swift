@@ -89,6 +89,9 @@ struct PaywallScreen: View {
             .accessibilityIdentifier("paywall.close")
         }
         .padding(.horizontal, Spacing.s)
+        // The page's orange, up to the top of the screen: what scrolls
+        // stops below Close and the clock (#436).
+        .background(Color.brand)
     }
 
     private func handle(_ next: PaywallModel.Next) {
