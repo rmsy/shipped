@@ -47,6 +47,8 @@ private struct ShareContent: View {
 
     @State private var picked: ShareCard?
     @State private var drawn: Drawn?
+    /// The height of everything that scrolls, the same in either order.
+    @State private var contentHeight: CGFloat = 0
 
     /// A card drawn as the image Share sends, at the screen's scale: shown
     /// on screen, and the share sheet's preview.
@@ -59,40 +61,45 @@ private struct ShareContent: View {
         let cards = facts.cards
         let card = facts.card(preferring: picked ?? subject.card)
         let export = card.map { ShareExport(card: $0, facts: facts, timeZone: timeZone, locale: locale) }
-        ScrollView {
-            VStack(alignment: .leading, spacing: Spacing.l) {
-                Text("Share", tableName: "Share", comment: "Title of the Share screen.")
-                    .shippedFont(.eyebrow)
-                    .foregroundStyle(.textSecondary)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("share.title")
-                if let card {
-                    // Two parts that change places, rather than two layouts
-                    // to choose between, so each stays the same element as
-                    // the text grows.
-                    ForEach(parts, id: \.self) { part in
-                        switch part {
-                        case .artwork: artwork
-                        case .picker:
-                            if cards.count > 1 {
-                                picker(cards, selected: card)
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: Spacing.l) {
+                    Text("Share", tableName: "Share", comment: "Title of the Share screen.")
+                        .shippedFont(.eyebrow)
+                        .foregroundStyle(.textSecondary)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("share.title")
+                    if let card {
+                        // Two parts that change places, rather than two layouts
+                        // to choose between, so each stays the same element as
+                        // the text grows.
+                        ForEach(parts(visibleHeight: proxy.size.height), id: \.self) { part in
+                            switch part {
+                            case .artwork: artwork
+                            case .picker:
+                                if cards.count > 1 {
+                                    picker(cards, selected: card)
+                                }
                             }
                         }
+                    } else {
+                        Text("Nothing to share yet.", tableName: "Share",
+                             comment: "Share, when there is no streak and nothing shipped today or this year.")
+                            .shippedFont(.lede)
+                            .foregroundStyle(.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("share.empty")
                     }
-                } else {
-                    Text("Nothing to share yet.", tableName: "Share",
-                         comment: "Share, when there is no streak and nothing shipped today or this year.")
-                        .shippedFont(.lede)
-                        .foregroundStyle(.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("share.empty")
                 }
+                .padding(.horizontal, Spacing.screen)
+                .padding(.top, Spacing.screen)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
             }
-            .padding(.horizontal, Spacing.screen)
-            .padding(.top, Spacing.screen)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .safeAreaInset(edge: .bottom) {
+        // No gap of SwiftUI's own above the buttons, which would count as
+        // space the picker can't use.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             buttons(export: export)
         }
         .background(.surface)
@@ -118,10 +125,12 @@ private struct ShareContent: View {
         case artwork, picker
     }
 
-    /// The art above the picker. At the accessibility text sizes the buttons
-    /// grow over the place under the art, so the picker goes first.
-    private var parts: [Part] {
-        dynamicTypeSize.isAccessibilitySize ? [.picker, .artwork] : [.artwork, .picker]
+    /// The art above the picker, where both fit above the buttons. On a
+    /// short phone, and at the accessibility text sizes, the place under the
+    /// art is behind the buttons, so the picker goes first.
+    private func parts(visibleHeight: CGFloat) -> [Part] {
+        let pickerFirst = dynamicTypeSize.isAccessibilitySize || contentHeight > visibleHeight
+        return pickerFirst ? [.picker, .artwork] : [.artwork, .picker]
     }
 
     /// The card as the image that is sent: a picture of a fixed size,
