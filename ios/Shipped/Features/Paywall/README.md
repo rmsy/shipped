@@ -120,7 +120,13 @@ can still have it included). Yearly is selected to start.
   returns to the paywall. The paywall never schedules the reminder itself
   (see "The trial reminder" above).
 - Terms is Apple's standard EULA and Privacy is the Worker's `/privacy`,
-  until #42 gives Shipped its own pages.
+  until #42 gives Shipped its own pages. `PaywallLinks.terms` and
+  `.privacy` are the app's only copy of the two addresses.
+- "Subscription ended" draws the paywall's own parts (#340): `PlanRow` in
+  its compact form (no trial line, the price in footnote), `PaywallRule`
+  and `PaywallLinks`, all coloured by `\.onboardingSurface`, and
+  Settings › Subscription uses its `RestoreLink`. Their strings are in
+  `Paywall.xcstrings` alone.
 
 ## Testing
 

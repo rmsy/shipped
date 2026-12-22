@@ -134,12 +134,13 @@ private struct SubscriptionEndedContent: View {
         switch model.loading {
         case .ready:
             VStack(spacing: 0) {
-                EndedRule()
+                PaywallRule()
                 ForEach(model.offers) { offer in
-                    EndedPlanRow(offer: offer, isSelected: offer.plan == model.selectedOffer?.plan) {
+                    PlanRow(offer: offer, isSelected: offer.plan == model.selectedOffer?.plan,
+                            style: .compact, idPrefix: "subscription") {
                         model.select(offer.plan)
                     }
-                    EndedRule()
+                    PaywallRule()
                 }
             }
             .disabled(model.isBusy)
@@ -179,7 +180,7 @@ private struct SubscriptionEndedContent: View {
                 .accessibilityIdentifier("subscription.ended.locksAgain")
             }
             mainButton
-            EndedLinks(isBusy: model.isBusy) {
+            PaywallLinks(isBusy: model.isBusy, idPrefix: "subscription") {
                 Task { _ = await model.restore() }
             }
         }
@@ -227,128 +228,14 @@ enum SubscriptionEndedRules {
     }
 }
 
-/// One plan as the board draws it: its name, and its billed price at the
-/// end of the row. Selected shows a filled check, not only a colour.
-private struct EndedPlanRow: View {
-    let offer: PlanOffer
-    let isSelected: Bool
-    let select: () -> Void
-
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    var body: some View {
-        Button(action: select) {
-            HStack(alignment: .center, spacing: Spacing.m) {
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .symbolRenderingMode(.palette)
-                    .foregroundStyle(isSelected ? Color.brand : Color.onBrandSecondary, Color.onBrand)
-                    .shippedFont(.title3)
-                    .contentTransition(.symbolEffect(.replace))
-                    .shippedAnimation(Motion.select, value: isSelected)
-                    .accessibilityHidden(true)
-                let layout = dynamicTypeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xxs))
-                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Spacing.s))
-                layout {
-                    Text(verbatim: PaywallText.name(offer.plan))
-                        .shippedFont(.emphasis)
-                    if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: Spacing.s) }
-                    Text(verbatim: PaywallText.billed(offer))
-                        .shippedFont(.footnote)
-                        .foregroundStyle(Color.onBrandSecondary)
-                        .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            .foregroundStyle(Color.onBrand)
-            .padding(.vertical, Spacing.m)
-            .frame(maxWidth: .infinity, minHeight: Size.minimumHitTarget, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityIdentifier("subscription.plan.\(offer.plan.rawValue)")
-    }
-}
-
-/// The board's rule between plans on orange: the text's colour, faint.
-private struct EndedRule: View {
-    var body: some View {
-        Rectangle()
-            .fill(Color.onBrand.opacity(0.14))
-            .frame(height: 1)
-            .accessibilityHidden(true)
-    }
-}
-
-/// Restore, Terms and Privacy, in a row, or one above the other when they
-/// don't fit.
-private struct EndedLinks: View {
-    let isBusy: Bool
-    let restore: () -> Void
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: Spacing.xxs) { links(dots: true) }
-            VStack(spacing: 0) { links(dots: false) }
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    @ViewBuilder private func links(dots: Bool) -> some View {
-        SubscriptionRestoreButton(isBusy: isBusy, color: .onBrandSecondary, restore: restore)
-        if dots { dot }
-        Link(destination: SubscriptionLinks.terms) { SubscriptionLinkLabel(SubscriptionText.terms, color: .onBrandSecondary) }
-            .accessibilityLabel(Text(verbatim: SubscriptionText.termsLabel))
-            .accessibilityIdentifier("subscription.terms")
-        if dots { dot }
-        Link(destination: SubscriptionLinks.privacy) { SubscriptionLinkLabel(SubscriptionText.privacy, color: .onBrandSecondary) }
-            .accessibilityLabel(Text(verbatim: SubscriptionText.privacyLabel))
-            .accessibilityIdentifier("subscription.privacy")
-    }
-
-    private var dot: some View {
-        Text(verbatim: "·")
-            .shippedFont(.footnote)
-            .foregroundStyle(Color.onBrandSecondary)
-            .accessibilityHidden(true)
-    }
-}
-
-/// Restore, as a small underlined link.
+/// Restore on Settings › Subscription: the paywall's link.
 struct SubscriptionRestoreButton: View {
     let isBusy: Bool
     let color: Color
     let restore: () -> Void
 
     var body: some View {
-        Button(action: restore) { SubscriptionLinkLabel(SubscriptionText.restore, color: color) }
-            .buttonStyle(.plain)
-            .disabled(isBusy)
-            .accessibilityLabel(Text(verbatim: SubscriptionText.restoreLabel))
-            .accessibilityIdentifier("subscription.restore")
-    }
-}
-
-/// A small underlined link's label, at least 44 points each way.
-private struct SubscriptionLinkLabel: View {
-    let text: String
-    let color: Color
-
-    init(_ text: String, color: Color) {
-        self.text = text
-        self.color = color
-    }
-
-    var body: some View {
-        Text(verbatim: text)
-            .underline()
-            .shippedFont(.footnote)
-            .foregroundStyle(color)
-            .padding(.horizontal, Spacing.s)
-            .frame(minWidth: Size.minimumHitTarget, minHeight: Size.minimumHitTarget)
-            .contentShape(Rectangle())
+        RestoreLink(isBusy: isBusy, color: color, identifier: "subscription.restore", restore: restore)
     }
 }
 

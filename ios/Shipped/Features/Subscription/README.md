@@ -33,7 +33,9 @@ The shell puts `.showsSubscriptionEnded()` (`SubscriptionGate`) on the
 tabs: while the subscription has ended, `SubscriptionEndedScreen` (board
 SubEnded) shows in their place, and in place of a problem screen too, since
 nothing locks. It sells the two plans through `PaywallModel.forSubscription`,
-the paywall's model and backend. A purchase, a restore, or a payment Apple
+the paywall's model and backend, and draws them with the paywall's plan
+row, rule and Restore · Terms · Privacy links (see
+[Paywall/README.md](../Paywall/README.md)). A purchase, a restore, or a payment Apple
 collects later reaches the store through the subscription service, which
 runs the lock decision; the screen then goes, closing anything presented
 over the tabs, and the tabs come back on Today. It stays while a purchase

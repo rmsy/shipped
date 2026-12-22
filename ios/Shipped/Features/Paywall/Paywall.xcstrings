@@ -278,10 +278,10 @@
       }
     },
     "Privacy" : {
-      "comment" : "Paywall: opens the Privacy Policy."
+      "comment" : "Paywall and Subscription ended: opens the Privacy Policy."
     },
     "Privacy Policy" : {
-      "comment" : "VoiceOver: the paywall's Privacy link."
+      "comment" : "VoiceOver: the Privacy link."
     },
     "Renews automatically. Cancel anytime in Settings." : {
       "comment" : "Paywall: above the button, the subscription's terms."
@@ -392,10 +392,10 @@
       "comment" : "Paywall, under the headline of the yearly plan without a trial."
     },
     "Restore" : {
-      "comment" : "Paywall: restores a subscription bought before."
+      "comment" : "Restores a subscription bought before."
     },
     "Restore purchases" : {
-      "comment" : "VoiceOver: the paywall's Restore link."
+      "comment" : "VoiceOver: the Restore link."
     },
     "Start my free trial" : {
       "comment" : "Paywall: the main button, for a plan with a free trial other than a week."
@@ -410,10 +410,10 @@
       "comment" : "Paywall: the main button, for a plan with no trial."
     },
     "Terms" : {
-      "comment" : "Paywall: opens the Terms of Use."
+      "comment" : "Paywall and Subscription ended: opens the Terms of Use."
     },
     "Terms of Use" : {
-      "comment" : "VoiceOver: the paywall's Terms link."
+      "comment" : "VoiceOver: the Terms link."
     },
     "The purchase didn’t go through. Try again." : {
       "comment" : "Paywall: a purchase failed."
