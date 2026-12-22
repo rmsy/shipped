@@ -27,7 +27,7 @@ public enum BackgroundRefresh {
         schedule() // chain the next run
 
         let op = Task {
-            await run(catchUp: { (try? await CatchUp.run()) != nil },
+            await run(catchUp: { try? await CatchUp.run() },
                       decideLock: { (try? LockEnforcer.run(.backgroundRefresh)) != nil },
                       backfill: { await Backfill.runDaily() })
         }
@@ -43,11 +43,15 @@ public enum BackgroundRefresh {
     /// One background refresh; true if it caught up and decided the lock.
     /// The lock is decided even when the catch-up fails, so a missed day end
     /// or pass end is still corrected offline. The backfill comes last: it
-    /// needs the log's newest answer, and mustn't hold up the lock.
-    static func run(catchUp: () async -> Bool, decideLock: () -> Bool, backfill: () async -> Void) async -> Bool {
-        let caughtUp = await catchUp()
+    /// needs the log's newest answer, and mustn't hold up the lock. It
+    /// doesn't start when the Worker didn't answer: it may have to renew a
+    /// GitHub token through the Worker, and if iOS stops the app before that
+    /// answer is saved, the account has to be reauthorized.
+    static func run(catchUp: () async -> CatchUp.Outcome?, decideLock: () -> Bool,
+                    backfill: () async -> Void) async -> Bool {
+        let outcome = await catchUp()
         let decided = decideLock()
-        await backfill()
-        return caughtUp && decided
+        if let outcome, outcome != .offline { await backfill() }
+        return outcome != nil && decided
     }
 }

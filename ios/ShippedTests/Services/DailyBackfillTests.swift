@@ -1,5 +1,6 @@
 // DailyBackfillTests.swift
 import XCTest
+import SharedKit
 @testable import Shipped
 
 /// When the app runs the daily GitHub backfill, with the run faked: after the
@@ -59,23 +60,30 @@ final class DailyBackfillTests: XCTestCase {
     // MARK: Background refresh
 
     func testABackgroundRefreshRunsTheBackfillLast() async {
-        let (done, steps) = await backgroundRefresh(caughtUp: true)
+        let (done, steps) = await backgroundRefresh(.nothingNew)
 
         XCTAssertTrue(done)
         XCTAssertEqual(steps, ["catch up", "lock", "backfill"])
     }
 
-    func testAFailedCatchUpStillDecidesTheLockAndRunsTheBackfill() async {
-        let (done, steps) = await backgroundRefresh(caughtUp: false)
+    func testWithNoAnswerFromTheWorkerTheLockIsDecidedAndTheBackfillWaits() async {
+        let (done, steps) = await backgroundRefresh(.offline)
 
-        XCTAssertFalse(done)
-        XCTAssertEqual(steps, ["catch up", "lock", "backfill"])
+        XCTAssertTrue(done)
+        XCTAssertEqual(steps, ["catch up", "lock"])
     }
 
-    private nonisolated func backgroundRefresh(caughtUp: Bool) async -> (done: Bool, steps: [String]) {
+    func testAFailedCatchUpStillDecidesTheLock() async {
+        let (done, steps) = await backgroundRefresh(nil)
+
+        XCTAssertFalse(done)
+        XCTAssertEqual(steps, ["catch up", "lock"])
+    }
+
+    private nonisolated func backgroundRefresh(_ outcome: CatchUp.Outcome?) async -> (done: Bool, steps: [String]) {
         var steps: [String] = []
         let done = await BackgroundRefresh.run(
-            catchUp: { steps.append("catch up"); return caughtUp },
+            catchUp: { steps.append("catch up"); return outcome },
             decideLock: { steps.append("lock"); return true },
             backfill: { steps.append("backfill") }
         )
