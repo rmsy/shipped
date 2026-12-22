@@ -1,9 +1,9 @@
 // FlowTests.swift
 import XCTest
 
-/// The onboarding flow, with placeholders for the steps not built yet and
-/// the paywall, which a fixture sells at once: forward and back, resuming
-/// after quitting, and Go ship's flame. Each step is finished as
+/// The onboarding flow, with GitHub connected and the paywall's plan sold
+/// at once, as a fixture does: forward and back, resuming after quitting,
+/// and Go ship's flame. Each step is finished as
 /// `OnboardingWalk` says.
 final class FlowTests: XCTestCase {
     private let steps = [
@@ -13,7 +13,7 @@ final class FlowTests: XCTestCase {
     ]
 
     /// Steps the flow skips, going back too, once they are passed.
-    private static let satisfied: Set<String> = ["screenTime"]
+    private static let satisfied: Set<String> = ["connectGitHub", "screenTime"]
 
     override func setUp() {
         continueAfterFailure = false
@@ -29,7 +29,8 @@ final class FlowTests: XCTestCase {
         XCTAssertEqual(progress(app), "Step 1 of 13")
 
         // Forward through every step, and back one from each. Back skips a
-        // step that is satisfied, as Screen Time is once it is allowed.
+        // step that is satisfied, as connecting GitHub is once an account is
+        // linked and Screen Time once it is allowed.
         var passed: Set<String> = []
         func pass(_ step: String) {
             app.finishOnboardingStep(step, firstTime: !passed.contains(step))
@@ -62,9 +63,9 @@ final class FlowTests: XCTestCase {
         let flow = app.descendants(matching: .any)["root.onboarding"]
         expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: flow)
         waitForExpectations(timeout: 5)
-        // The placeholder steps link no GitHub account, so its problem
-        // screen shows in place of the tabs.
-        XCTAssertTrue(app.descendants(matching: .any)["root.problem"].waitForExistence(timeout: 5))
+        // GitHub is connected and Screen Time allowed, so nothing is off.
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.descendants(matching: .any)["root.problem"].exists)
     }
 
     @MainActor

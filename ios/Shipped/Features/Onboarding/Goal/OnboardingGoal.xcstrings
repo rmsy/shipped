@@ -1,0 +1,228 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%@, %@" : {
+      "comment" : "Daily goal step: VoiceOver's value for the number, as '5 commits a day, Serious'."
+    },
+    "%lld commits a day" : {
+      "comment" : "Daily goal step: the goal in words for VoiceOver, as '5 commits a day'.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld commit a day"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld commits a day"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld days a week" : {
+      "comment" : "Which days count step: how many days count, as '5 days a week'.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld day a week"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld days a week"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld days off." : {
+      "comment" : "Which days count step: how many days are off, as '2 days off.'",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld day off."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld days off."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld of the last %lld days." : {
+      "comment" : "Daily goal step: the second line of 'You would have met it on 15 of the last 28 days.', set stronger."
+    },
+    "Casual" : {
+      "comment" : "Daily goal step: how hard a goal of 1 or 2 commits a day is."
+    },
+    "Clear" : {
+      "comment" : "Promise step: removes the signature, to start over."
+    },
+    "Commit" : {
+      "comment" : "Connect GitHub step: VoiceOver's name for the picture of a commit (a ring on a line) in dots."
+    },
+    "Connect GitHub" : {
+      "comment" : "Connect GitHub step: the button that connects a GitHub account."
+    },
+    "Connect GitHub." : {
+      "comment" : "Connect GitHub step's headline."
+    },
+    "Continue" : {
+      "comment" : "Daily goal and Which days count steps: saves the choice and goes on."
+    },
+    "Daily goal" : {
+      "comment" : "Daily goal step: VoiceOver's name for the number that is dragged."
+    },
+    "Draw signature" : {
+      "comment" : "Promise step: VoiceOver's name for the button that goes back to signing with a finger."
+    },
+    "goal unit %lld" : {
+      "comment" : "Daily goal step: the words under the large number, which is the goal, as 'commits a day'. The number itself isn't in the text; use it only for the plural.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "commit a day"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "commits a day"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "I promise" : {
+      "comment" : "Promise step: the button that makes the promise, once it is signed."
+    },
+    "I promise to ship" : {
+      "comment" : "Promise step: above the large number, as 'I promise to ship 5 commits a day.'"
+    },
+    "I promise to ship %lld commits a day." : {
+      "comment" : "Promise step: the promise as VoiceOver reads it, with the goal.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "I promise to ship %lld commit a day."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "I promise to ship %lld commits a day."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Intense" : {
+      "comment" : "Daily goal step: how hard a goal of 7 or more commits a day is."
+    },
+    "I’ll ship" : {
+      "comment" : "Daily goal step: above the large number, as 'I’ll ship 5 commits a day'."
+    },
+    "No days off." : {
+      "comment" : "Which days count step: when every day counts."
+    },
+    "Promise made" : {
+      "comment" : "Promise step: for a moment after 'I promise', under the signature."
+    },
+    "promise unit %lld" : {
+      "comment" : "Promise step: the words under the large number, ending the sentence, as 'commits a day.' The number itself isn't in the text; use it only for the plural.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "commit a day."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "commits a day."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Regular" : {
+      "comment" : "Daily goal step: how hard a goal of 3 or 4 commits a day is."
+    },
+    "See your commits from the last %lld days." : {
+      "comment" : "Connect GitHub step: the line under the dots, as 'See your commits from the last 28 days.'"
+    },
+    "Serious" : {
+      "comment" : "Daily goal step: how hard a goal of 5 or 6 commits a day is."
+    },
+    "Sign here" : {
+      "comment" : "Promise step: on the empty line to sign with a finger, and VoiceOver's name for it; VoiceOver's double tap signs."
+    },
+    "Signature" : {
+      "comment" : "Promise step: VoiceOver's name for the signature once there is one."
+    },
+    "Signed" : {
+      "comment" : "Promise step: VoiceOver's value for the signature, and what it says after signing."
+    },
+    "Type initials" : {
+      "comment" : "Promise step: VoiceOver's name for the button that types initials in place of a signature."
+    },
+    "Which days count?" : {
+      "comment" : "Which days count step's headline."
+    },
+    "You would have met it on\n%@" : {
+      "comment" : "Daily goal step: how the last days compare with the goal. The placeholder is '15 of the last 28 days.'"
+    },
+    "Your apps lock on these days. Days off are part of the plan, and your streak skips them." : {
+      "comment" : "Which days count step: the line under the headline."
+    },
+    "Your initials" : {
+      "comment" : "Promise step: the empty field for typing initials in place of a signature."
+    },
+    "Your promise" : {
+      "comment" : "Promise step: the small line at the top."
+    }
+  },
+  "version" : "1.0"
+}

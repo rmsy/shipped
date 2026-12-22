@@ -163,6 +163,7 @@ Each part documents itself in a `README.md` in its own folder.
   [dot field](Shipped/DesignSystem/DotField/README.md).
 - [Onboarding](Shipped/Features/Onboarding/README.md): the flow, and how a
   step plugs into it.
+- [Onboarding's GitHub, goal, promise and days steps](Shipped/Features/Onboarding/Goal/README.md).
 - [Onboarding's Screen Time, apps and notifications steps](Shipped/Features/Onboarding/Setup/README.md).
 - [Second device](Shipped/Features/SecondDevice/README.md): welcome back, finish
   setup, start fresh, and the wait for iCloud before onboarding.

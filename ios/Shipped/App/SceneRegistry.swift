@@ -25,6 +25,32 @@ enum SceneRegistry {
         SceneEntry("goShip", ticket: 108, fixtures: [.firstDay, .threeOfFive, .goalMet], inNavigationStack: false) {
             OnboardingStepHost(.goShip)
         },
+        SceneEntry("onboardingConnectGitHub", ticket: 110, fixtures: [.notSetUp], inNavigationStack: false) {
+            OnboardingStepHost(.connectGitHub)
+        },
+        SceneEntry("onboardingConnectFailed", ticket: 110, fixtures: [.notSetUp], inNavigationStack: false) {
+            OnboardingStepHost(.connectGitHub) {
+                ConnectGitHubStep(failure: ConnectFailureText.failed(.offline, login: nil))
+            }
+        },
+        SceneEntry("onboardingDailyGoal", ticket: 110, fixtures: [.notSetUp], inNavigationStack: false) {
+            OnboardingStepHost(.dailyGoal)
+        },
+        SceneEntry("onboardingDailyGoalNoHistory", ticket: 110, fixtures: [.notSetUp], inNavigationStack: false) {
+            OnboardingStepHost(.dailyGoal).environment(\.goalHistory, GoalHistory { nil })
+        },
+        SceneEntry("onboardingPromise", ticket: 110, fixtures: [.threeOfFive], inNavigationStack: false) {
+            OnboardingStepHost(.promise)
+        },
+        SceneEntry("onboardingPromiseSigned", ticket: 110, fixtures: [.threeOfFive], inNavigationStack: false) {
+            OnboardingStepHost(.promise) { PromiseStep(startsSigned: true) }
+        },
+        SceneEntry("onboardingDays", ticket: 110, fixtures: [.notSetUp], inNavigationStack: false) {
+            OnboardingStepHost(.countingDays)
+        },
+        SceneEntry("onboardingGoalSteps", ticket: 110, fixtures: [.notSetUp], inNavigationStack: false) {
+            GoalStepsHarness()
+        },
         SceneEntry("onboardingScreenTime", ticket: 111, fixtures: [.notSetUp], inNavigationStack: false) {
             OnboardingStepHost(.screenTime)
         },
