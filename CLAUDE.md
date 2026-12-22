@@ -158,189 +158,9 @@ Work is tracked as GitHub issues on the
 [Shipped project board](https://github.com/users/rmsy/projects/4). Each session works
 one issue, as "ticket 12". Any issue whose blockers are all closed can be worked.
 
-**The ticket is the plan.** Each issue lists the requirements it covers, its
-acceptance criteria, the files it owns and what it must not touch. Implement straight
-from it. Stop and ask only if the ticket is ambiguous, contradicts the requirements,
-or you believe it is wrong. An older issue with no "Owns" list is not a plan yet: plan
-it in plan mode, naming the files it will touch, and make no edits until Isaac
-approves.
-
-For every ticket, in order:
-
-1. **Read it**: `gh issue view <n>`. If any issue under "Blocked by" is still open,
-   stop and say which. Open the design boards it links (see "Design").
-2. **Set up**: `pnpm issue:start <n>` to mark the issue In Progress on the board. In a
-   new worktree the `SessionStart` hook has already installed the dependencies and
-   generated the Xcode project (see Worktrees); if it reported a failed step, run that
-   step by hand first. Then check that no other ticket in flight owns the same files
-   (see "Chain tickets that share files").
-3. **Implement** only inside the ticket's "Owns" paths.
-   Tests ship with the change.
-   Correct any doc your change made false, and add to a doc only what "Docs say what the code can't" allows.
-4. **Verify**:
-   - JS/TS: `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`.
-   - Swift: `pnpm ios:test`, which builds the app and runs the SharedKit and app
-     unit tests on this worktree's simulator, and `pnpm ios:uitest` when the
-     change has UI or UI tests.
-   - Anything visible: run the app in this worktree's simulator and look at it.
-   - Accessibility: a pull request that adds or changes a screen passes the
-     accessibility audit for its scenes before it is marked ready. The audit isn't
-     part of the pull request's checks: run it on your branch, naming the scenes
-     your change adds or touches (their `SceneRegistry` names), and mark the pull
-     request ready only once its `ios (audit)` job passes. From a cloud session:
-     ```bash
-     gh api -X POST repos/rmsy/shipped/actions/workflows/ci.yml/dispatches \
-       -f ref=<branch> -f 'inputs[scenes]=today share'
-     gh api 'repos/rmsy/shipped/actions/workflows/ci.yml/runs?event=workflow_dispatch&branch=<branch>&per_page=1'
-     ```
-     The run also shows in the pull request's checks. On a Mac,
-     `TEST_RUNNER_AUDIT_SCENES="today share" bundle exec fastlane audit` does the
-     same. The pull request's description says how each screen reads with VoiceOver
-     and that it was looked at at the largest text size. A new exemption needs a
-     reason and an issue (see "Accessibility audit" in `ios/README.md`).
-   - If a change depends on real Screen Time shielding and couldn't be checked on a
-     device, say so in the pull request.
-5. **Simplify**: run `/simplify` on the diff, then verify again. Skip it for a tiny
-   change (see "How much review" below).
-6. **Review**: run `/code-review` on the diff at the level "How much review" gives.
-   Sort each finding into one of three:
-   - a real defect in your change: fix it, then verify again;
-   - a real defect you cannot fix here (in code outside your "Owns" paths, or too
-     large): it becomes a follow-up issue in step 8;
-   - uncertain, or you believe it is wrong: do not act on it and do not file it. List
-     it in the pull request description with one line on why, for Isaac to rule on.
-
-7. **Commit and rebase**: commit, `git fetch --prune origin`, `git rebase origin/main`,
-   then verify again. If new commits came in, run `pnpm install` first, and
-   `xcodegen` from `/ios` if they touched `ios/project.yml` or added or removed Swift
-   files. If a conflict's resolution is not obvious, `git rebase --abort` and stop.
-8. **File follow-ups**: anything you found and did not fix gets its own issue
-   (`gh issue list --search` first, then `gh issue create`). A `TODO` comment or a
-   line in the summary is not enough.
-9. **Open the pull request**: push the branch and `gh pr create` with `Fixes #<n>` in
-   the description. The description says what `/code-review` found and what you did
-   about each finding: fixed, filed as an issue (with its number), or left for Isaac
-   to rule on.
-10. **Get CI green**: `gh pr checks --watch`. If a check fails, read its log, fix the
-    cause, verify locally, push, and watch again. Repeat until every check passes.
-    Never weaken or skip a test to get there. If a failure is not caused by your
-    change, or you cannot fix it inside your "Owns" paths, stop and say so: that pull
-    request is not ready for review.
-11. **Answer comments**: if a review comment arrives, fix what it asks or reply saying
-    why not, then verify, push, and get CI green again.
-12. **Notify Isaac**: only once every check has passed, send one notification with the
-    PushNotification tool, for example "Ticket 12: PR #57 is green and ready for
-    review". Then stop, apart from step 13. Isaac reviews and merges. If you stopped
-    early at any step, notify him of that instead, leading with what is blocking.
-13. **Keep it free of conflicts until it merges**, without being asked. When main
-    moves, the Conflicts workflow (`scripts/flag-conflicts.sh`) labels each pull
-    request that can no longer be rebased onto main `merge conflict` and comments
-    on it once per head commit. On that comment, or whenever you see your pull
-    request can't be rebased, rebase onto `origin/main`, resolve, verify, push with
-    `--force-with-lease` and get CI green again; the label comes off by itself. If a
-    resolution is not obvious, `git rebase --abort` and say so. Never merge main into
-    the branch, whatever a tool's default says. Rebase only for a real conflict
-    (`gh api repos/rmsy/shipped/pulls/<n> --jq '.mergeable, .rebaseable'` shows a
-    `false`): a branch that is merely behind main is fine, because Isaac merges with
-    "Rebase and merge", which rebases it then.
-
-### How much review
-
-Match `/simplify` and `/code-review` to the change, and say in the pull request which
-level you chose and why.
-
-- **Tiny changes** (comments, docs or other changes with no logic, under about 20
-  lines): skip `/simplify`, and run `/code-review low` or skip it.
-- **Normal tickets**: run `/simplify`, then `/code-review medium`.
-- **Risky areas**: `/code-review high`. In Shipped these are:
-  - Screen Time shielding and unshielding: the `ShieldAction`, `ShieldConfig` and
-    `DeviceActivityMonitor` extensions, the daily reset, and anything that decides
-    whether the goal is met;
-  - the webhook to push path: webhook signature checks, the event descriptor, APNs
-    sending, and how the device applies a descriptor or reconciles counts;
-  - auth and device registration: GitHub OAuth, tokens, App Check and the
-    installation checks on `/device/register`;
-  - the production database's schema and migrations;
-  - signing, entitlements and the release configuration in `ios/project.yml`;
-  - payments and in-app purchases: `Services/Subscriptions.swift` and
-    `Features/Paywall/`.
-- **Docs**: a substantive doc change gets at least `/code-review medium`. Only a
-  minimal doc edit gets `low`.
-
-In your final message, list the pull request, what the code review found, the
-follow-up issues you filed (or say there were none), and anything Isaac needs to do by
-hand.
-
-### Worktrees
-
-Each ticket gets its own worktree, so several tickets can be in progress at once and
-an open pull request doesn't block the next one. The primary checkout stays on
-`main`. Isaac dispatches each ticket from there with `claude agents`.
-
-- Name the worktree after the issue, as in `fix/23-sign-out-unshield`. Claude creates
-  it under `.claude/worktrees/` and copies in the gitignored files listed in
-  `.worktreeinclude`. If the branch comes out as `worktree-fix+23-…`, rename it to
-  `fix/23-…` before the first commit.
-- The `SessionStart` hook (`.claude/hooks/worktree-bootstrap.sh`) runs `pnpm install`,
-  `bundle install` and `xcodegen` the first time a session starts in a new worktree,
-  and gives back the simulators of worktrees that are gone. The first Xcode build
-  there is a full build.
-- **Build folders**: Xcode keeps about 4 GB in DerivedData for each checkout and leaves
-  it there when the checkout is deleted. The same hook, at every session start, deletes
-  in the background the ones whose Shipped checkout is gone
-  (`.claude/hooks/prune-build-folders.sh`; `--dry-run` lists them), so remove a
-  worktree or `/tmp` checkout when you finish with it.
-- **Simulators** come from a pool, `Shipped-sim-1`, `Shipped-sim-2` and so on, that
-  every checkout shares, one checkout at a time. Claude Desktop asks Isaac before
-  Claude first drives a simulator and remembers his answer by its UDID, so a reused
-  simulator never asks again. `scripts/ios-sim.sh` prints the UDID of this
-  checkout's simulator (`--name` prints its name), taking a free one or adding one to
-  the pool. Ask it each time rather than reusing an old answer: a simulator left
-  shut down and unasked for two hours can go to another checkout. Use that
-  simulator for `simctl` install, launch, push and screenshot, and name it when you
-  use Claude's simulator tools, never the one that happens to be booted: other
-  sessions are using theirs at the same time. It may still have another checkout's
-  build installed, so install yours first. Never delete or recreate a pool
-  simulator, which would bring the prompt back; `scripts/ios-sim.sh --release`
-  gives yours back early.
-- **simslim** keeps those simulators light enough to run several at once. When it is
-  installed (`brew install mobai-app/tap/simslim`), `scripts/ios-sim.sh` slims each
-  simulator it adds with the profile in `ios/simslim.json`, which keeps Screen Time
-  (`family`), push (`com.apple.apsd`) and StoreKit (`com.apple.storekitd`, for the
-  paywall's UI tests) running. A pool simulator slimmed before StoreKit was kept
-  needs `simslim on <udid> --preserve-boot-state --profile ios/simslim.json` again
-  (or, while booted, `simslim enable <udid> com.apple.storekitd`). CI's iOS jobs
-  make and slim theirs
-  the same way. If a test needs a service the profile turns off, `simslim enable
-<udid> <category>` turns it back on for that boot; add it to the profile only if
-  every ticket needs it. If simslim still can't fit the simulators Isaac needs, the
-  next thing to try is attrapp (github.com/everlof/attrapp).
-- **Shared, so one session at a time**: the Simulator app's window (clicking through
-  UI) and Isaac's phone. Screen Time shielding only works on a real device. Ask Isaac
-  before using either.
-
-### In a cloud session
-
-A session running in the cloud reaches GitHub only through
-`gh api repos/rmsy/shipped/...`. `gh issue`, `gh pr` and `gh project` do not work
-there.
-A pull request from the cloud is read as: `pnpm issue:start` skipped, the board not checked, and the app not run.
-Its description says so only where one of those is not true.
-
-- Read the issue and open the pull request with the REST equivalents.
-- Run `pnpm install` first if `node_modules` is missing: no hook installs the dependencies there.
-- Skip `pnpm issue:start`: the board cannot be reached.
-- For "Chain tickets that share files", compare with every open pull request only, since the board's In Progress column cannot be read.
-- Subscribe to your pull request (`subscribe_pr_activity`) as soon as it is open, and
-  stay subscribed until it merges. Its checks, review comments and the Conflicts
-  workflow's comment reach you only that way; use it instead of
-  `gh pr checks --watch`. A session on a Mac is not woken by that comment: the
-  `merge conflict` label is how Isaac sees which pull requests need a rebase.
-- If PushNotification is not available, the notification is the reply in the
-  session's thread.
-- The cloud runs Linux, so there is no Xcode, `xcodegen` or simulator.
-  CI's iOS job is the only build and test of Swift changes there.
-  If you ran the app on the Mac through Remote Control, say in the pull request what you ran and saw.
+To work a ticket, or to open, fix or rebase its pull request, load the `ticket` skill first (`/ticket <n>`, in `.claude/skills/ticket/SKILL.md`).
+It holds the steps from reading the issue to a green pull request, how much review a change gets, and what differs between a cloud thread and Isaac's Mac.
+The rules below hold at every step.
 
 ### Rules that keep parallel agents apart
 
@@ -374,9 +194,9 @@ Several agents work at the same time, each in its own worktree.
   signing certificates or profiles (those live in `rmsy/shipped-certificates`,
   through `match`), and no path to a real user's home folder. Write such a path as
   `/Users/YOUR_USER`; CI checks for it.
-- **Chain tickets that share files.** After `pnpm issue:start` and before you edit,
-  compare your ticket's "Owns" with the "Owns" of every other issue In Progress and
-  the files of every open pull request. If they overlap, mark your issue blocked by
+- **Chain tickets that share files.**
+  Before you edit, compare your ticket's "Owns" with the "Owns" of every other issue In Progress and the files of every open pull request.
+  A cloud thread cannot read the board, so it compares with the open pull requests only. If they overlap, mark your issue blocked by
   the other issue (see "Allowed"; for a pull request, the issue it fixes) and stop.
   When two tickets started together find each other, the higher-numbered one yields.
   If the overlapping pull request fixes no issue (a Dependabot bump, say), stop and
@@ -410,7 +230,7 @@ request carries `Fixes #<n>`).
 ### Hooks
 
 On Isaac's Mac, Remote Control included, `.claude/settings.json` formats each file you edit and lints worker code, and when you stop it typechecks and runs the worker tests if worker TypeScript changed.
-A cloud thread of the Claude project runs none of these hooks: format the files you changed (`pnpm exec prettier --write <files>`) and run step 4's checks yourself.
+A cloud thread of the Claude project runs none of these hooks: format the files you changed (`pnpm exec prettier --write <files>`) and run the `ticket` skill's "Verify" checks yourself.
 Swift isn't checked by a hook (an Xcode build takes minutes): run `pnpm ios:test`. The
 hooks act on the worktree you are editing, not the main checkout. If a hook reports a
 failure, fix it; do not work around it.
@@ -423,8 +243,8 @@ the script doesn't know runs everything. When you add a kind of file, update the
 script and `scripts/ci-changes.test.sh` in the same pull request.
 
 A second workflow, Conflicts (`.github/workflows/conflicts.yml`), checks every open
-pull request each time main moves and flags the conflicted ones (see step 13 of the
-ticket steps). It skips Dependabot's, which rebase themselves.
+pull request each time main moves and flags the conflicted ones (see the last step of the `ticket` skill).
+It skips Dependabot's, which rebase themselves.
 
 A third, Collisions (`.github/workflows/collisions.yml`), runs after it and compares the open pull requests with each other (`scripts/report-collisions.sh`).
 It rewrites the issue labelled `collisions`: the pairs that would conflict today, and each file by how many pairs have collided in it in 14 days.

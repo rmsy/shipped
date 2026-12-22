@@ -80,9 +80,7 @@ bundle exec fastlane test     # builds every target, runs SharedKitTests and Shi
 bundle exec fastlane uitest   # runs ShippedUITests
 ```
 
-Both run on the simulator this checkout holds from the shared pool
-(`scripts/ios-sim.sh`; see "Worktrees" in `CLAUDE.md`), or on
-`SHIPPED_TEST_DESTINATION` when it is set. CI gets its simulator from the
+Both run on the simulator this checkout holds from the shared pool (`scripts/ios-sim.sh`; see "Simulators" below), or on `SHIPPED_TEST_DESTINATION` when it is set. CI gets its simulator from the
 same script and slims it with simslim.
 
 CI builds first, so it can cache what it built, and then tests without
@@ -124,9 +122,9 @@ can't judge whether VoiceOver reads a screen in a sensible order or says
 something useful: check that by hand.
 
 It takes minutes, so it isn't part of every pull request's checks: the
-`uitest` lane skips it, and the `audit` lane runs it and its own tests. A
-pull request that adds or changes a screen runs it for its scenes before it
-is marked ready (CLAUDE.md, "Verify"). Name the scenes, or leave them out to
+`uitest` lane skips it, and the `audit` lane runs it and its own tests.
+A pull request that adds or changes a screen runs it for its scenes before it is marked ready (the "Verify" step of the `ticket` skill, `.claude/skills/ticket/SKILL.md`).
+Name the scenes, or leave them out to
 audit every scene, as the final audit (#58) does:
 
 ```sh
@@ -148,6 +146,36 @@ issue fails the test. Remove the exemption with the fix.
 
 `assertAccessible(app, scene:)` in `AccessibilityAudit.swift` runs the same
 audit on whatever a UI test is showing, such as a sheet a flow opens.
+
+## Simulators
+
+Simulators come from a pool, `Shipped-sim-1`, `Shipped-sim-2` and so on, that every checkout shares, one checkout at a time.
+Claude Desktop asks Isaac before Claude first drives a simulator and remembers his answer by its UDID, so a reused simulator never asks again.
+
+- `scripts/ios-sim.sh` prints the UDID of this checkout's simulator (`--name` prints its name), taking a free one or adding one to the pool.
+  Ask it each time rather than reusing an old answer: a simulator left shut down and unasked for two hours can go to another checkout.
+
+- Use that simulator for `simctl` install, launch, push and screenshot, and name it when you use Claude's simulator tools, never the one that happens to be booted: other sessions are using theirs at the same time.
+  It may still have another checkout's build installed, so install yours first.
+
+- Never delete or recreate a pool simulator, which would bring the prompt back.
+  `scripts/ios-sim.sh --release` gives yours back early.
+
+- The `SessionStart` hook (`.claude/hooks/worktree-bootstrap.sh`) gives back the simulators of worktrees that are gone.
+
+- **Shared, so one session at a time**: the Simulator app's window (clicking through UI) and Isaac's phone.
+  Screen Time shielding only works on a real device.
+  Ask Isaac before using either.
+
+**simslim** keeps those simulators light enough to run several at once.
+When it is installed (`brew install mobai-app/tap/simslim`), `scripts/ios-sim.sh` slims each simulator it adds with the profile in `ios/simslim.json`, which keeps Screen Time (`family`), push (`com.apple.apsd`) and StoreKit (`com.apple.storekitd`, for the paywall's UI tests) running.
+CI's iOS jobs make and slim theirs the same way.
+
+- A pool simulator slimmed before StoreKit was kept needs `simslim on <udid> --preserve-boot-state --profile ios/simslim.json` again (or, while booted, `simslim enable <udid> com.apple.storekitd`).
+
+- If a test needs a service the profile turns off, `simslim enable <udid> <category>` turns it back on for that boot; add it to the profile only if every ticket needs it.
+
+- If simslim still can't fit the simulators Isaac needs, the next thing to try is attrapp (github.com/everlof/attrapp).
 
 ## Where each part is documented
 
