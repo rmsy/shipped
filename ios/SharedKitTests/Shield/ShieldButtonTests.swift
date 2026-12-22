@@ -23,7 +23,7 @@ final class ShieldButtonTests: IngestTestCase {
         let keys = [Counting.isaac: try key("a")]
         let store: SharedStore = self.store, zone: TimeZone = chicago
         return await ShieldButton.press(canOpenShipped: canOpenShipped, deadline: deadline, catchUp: {
-            try await CatchUp.run(force: false, store: store, keys: { keys }, now: now, timeZone: zone, log: log)
+            try await ShieldButton.catchUp(store: store, keys: { keys }, now: now, timeZone: zone, log: log)
         }, decide: {
             try LockEnforcer.run(.shieldButton, store: store, now: now, timeZone: zone, shield: self.shield,
                                  scheduler: self.scheduler)
@@ -81,6 +81,19 @@ final class ShieldButtonTests: IngestTestCase {
         let answer = try await press(log: offline)
         XCTAssertEqual(answer, .appOpens)
         XCTAssertEqual(shield.lastLocked, false)
+    }
+
+    /// The first press came before the commit reached the log. The second,
+    /// seconds later, asks again.
+    func testAPressRightAfterAnotherStillAsks() async throws {
+        try lock()
+        let first = try await press(log: answering([wire(1, at: "2026-12-16T15:00:00Z")]))
+        XCTAssertEqual(first, .closeApp)
+
+        let commits = try [wire(1, at: "2026-12-16T15:00:00Z"), wire(2, at: "2026-12-16T15:30:00Z")]
+        let second = try await press(log: answering(commits))
+        XCTAssertEqual(second, .appOpens)
+        XCTAssertEqual(try counted(), 2)
     }
 
     // MARK: Waiting

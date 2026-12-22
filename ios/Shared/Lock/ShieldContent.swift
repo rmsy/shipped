@@ -174,9 +174,18 @@ public enum ShieldButton {
         let client = AppCheckTokenShare.shared.workerClient()
         return await press(canOpenShipped: canOpenShipped, deadline: catchUpDeadline, catchUp: {
             guard let client else { return .notAsked }
-            return try await CatchUp.run(force: false, store: Ingest.openStore(), keys: Ingest.linkKeys, now: Date(),
-                                         timeZone: .current, log: client.log)
+            return try await catchUp(store: Ingest.openStore(), keys: Ingest.linkKeys, now: Date(),
+                                     timeZone: .current, log: client.log)
         }, decide: { try LockEnforcer.run(.shieldButton) })
+    }
+
+    /// A press's catch-up. Every press asks, whenever the last catch-up
+    /// was: under the once-a-minute limit, a press just after one that came
+    /// before the commit reached the log would ask nothing.
+    static func catchUp(store: SharedStore, keys: () throws -> [GitHubUserID: LinkKey], now: Date,
+                        timeZone: TimeZone,
+                        log: (Date?, [LinkKey]) async throws -> LogResponse) async throws -> CatchUp.Outcome {
+        try await CatchUp.run(force: true, store: store, keys: keys, now: now, timeZone: timeZone, log: log)
     }
 
     /// Catches up for at most `deadline`, then decides. A catch-up that

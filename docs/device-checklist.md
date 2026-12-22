@@ -89,7 +89,7 @@ Each failure gets its own issue.
    Swipe Shipped away, push the commit that meets the goal, wait a minute, then press the button.
    - Should happen: the app opens.
      Open (#81).
-     The button asks the Worker only while the App Check token Shipped last saved still lasts, so press it within that time of last opening Shipped (see "App Check for the shield's button" in [`ios/Shared/Backend/README.md`](../ios/Shared/Backend/README.md)).
+     The button can ask the Worker only until the App Check token Shipped last saved expires: after that the app stays locked until Shipped is opened (see "App Check for the shield's button" in [`ios/Shared/Backend/README.md`](../ios/Shared/Backend/README.md)).
 
 5. **VoiceOver.**
    Turn it on and go through the shield and each widget.
@@ -244,6 +244,6 @@ Only Isaac does these, in this order, before running the list.
 4. **Check App Check.**
    The Worker already refuses app calls without it, and the smoke script proves that.
    In the Firebase console, check that the app uses App Attest, and delete the debug tokens nobody uses: they work on production too.
-   Its token time to live is also how long after Shipped last ran the shield's button can still check for commits ([`ios/Shared/Backend/README.md`](../ios/Shared/Backend/README.md)).
+   Its token time to live is also the longest the shield's button can still check for commits after Shipped last ran ([`ios/Shared/Backend/README.md`](../ios/Shared/Backend/README.md)).
 
 5. **Check the subscription** ([#51](https://github.com/rmsy/shipped/issues/51)): both products, the yearly trial and the billing grace period are on in App Store Connect, and RevenueCat's public key is in the app, or left out on purpose.
