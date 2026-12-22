@@ -73,10 +73,6 @@ each device by its push environment (#90), it sends to Apple's sandbox host
 only, so a TestFlight build gets no pushes and its device row is deleted on
 the first one.
 
-Since the contract (#86) removed the 0.1 counting code, a build counts and
-unlocks nothing until wave 1 fills the stubs it left (#94 to #105). For a
-build that still works the 0.1 way, build from the commit before #86.
-
 ## Running tests
 
 ```sh
@@ -155,11 +151,11 @@ audit on whatever a UI test is showing, such as a sheet a flow opens.
 
 ## Where each part is documented
 
-Each part documents itself in its own folder, in `Shipped/Features/<Feature>/`, `Shared/<Module>/` or `Extensions/<Extension>/`.
-A `README.md` there has the detail, and a short `CLAUDE.md` has what every session working there must know.
+Each part's docs sit in its own folder, in `Shipped/Features/<Feature>/`, `Shared/<Module>/` or `Extensions/<Extension>/`.
+A `README.md` there has that part's decisions, reasons and traps, and a short `CLAUDE.md` has the rules a session working there must not break.
 `git ls-files 'ios/**/README.md' 'ios/**/CLAUDE.md'` lists them; nothing else does, so a new one adds no line here.
 
-A ticket that adds or changes a part writes its docs in that part's folder, creating either file if there isn't one.
+A ticket does not describe its change in either file: see "Docs say what the code can't" in the root `CLAUDE.md`.
 This file keeps only what spans the whole app: setup, signing, releasing, tests and the conventions below.
 
 ## Strings and formatting
