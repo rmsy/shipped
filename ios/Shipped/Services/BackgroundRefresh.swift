@@ -3,7 +3,8 @@ import Foundation
 import BackgroundTasks
 import SharedKit
 
-/// Registers and handles the periodic catch-up task.
+/// Registers and handles the periodic catch-up task, which also runs the
+/// daily GitHub backfill for a phone whose app isn't opened.
 public enum BackgroundRefresh {
     public static let taskIdentifier = "me.isaacmoore.shipped.refresh"
 
@@ -25,12 +26,10 @@ public enum BackgroundRefresh {
     private static func handle(task: BGAppRefreshTask) {
         schedule() // chain the next run
 
-        let op = Task { () -> Bool in
-            // Decide the lock even when the catch-up fails, so a missed day
-            // end or pass end is still corrected offline.
-            let caughtUp = (try? await CatchUp.run()) != nil
-            let decided = (try? LockEnforcer.run(.backgroundRefresh)) != nil
-            return caughtUp && decided
+        let op = Task {
+            await run(catchUp: { (try? await CatchUp.run()) != nil },
+                      decideLock: { (try? LockEnforcer.run(.backgroundRefresh)) != nil },
+                      backfill: { await Backfill.runDaily() })
         }
 
         task.expirationHandler = { op.cancel() }
@@ -39,5 +38,16 @@ public enum BackgroundRefresh {
             let success = await op.value
             task.setTaskCompleted(success: success)
         }
+    }
+
+    /// One background refresh; true if it caught up and decided the lock.
+    /// The lock is decided even when the catch-up fails, so a missed day end
+    /// or pass end is still corrected offline. The backfill comes last: it
+    /// needs the log's newest answer, and mustn't hold up the lock.
+    static func run(catchUp: () async -> Bool, decideLock: () -> Bool, backfill: () async -> Void) async -> Bool {
+        let caughtUp = await catchUp()
+        let decided = decideLock()
+        await backfill()
+        return caughtUp && decided
     }
 }

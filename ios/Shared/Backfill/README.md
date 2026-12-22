@@ -112,7 +112,10 @@ the Worker client the app set at launch, `Ingest.client`) and keeps `BackfillSta
 in the app's `UserDefaults` (`backfill.state`); it never syncs.
 
 - `Backfill.runDaily()`: the repo list if it's due, then gap filling. Quiet, and
-  one at a time. Nothing calls it yet: #394 wires it up.
+  one at a time. It runs after a catch-up: when the app opens or comes back,
+  once the accounts are refreshed (`Shipped/Services/PushRegistration.swift`), and
+  at the end of each background refresh (`BackgroundRefresh.swift`), which covers a
+  phone whose app isn't opened.
 - `Backfill.refreshRepoList()`: for the filter screens as they open.
 - `Backfill.baseline()`: for the goal step.
 
