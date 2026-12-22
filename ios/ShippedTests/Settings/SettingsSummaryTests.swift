@@ -118,22 +118,18 @@ final class SettingsSummaryTests: XCTestCase {
         }
         // Before the App Store answers: the row's title alone.
         XCTAssertNil(row(.unknown, .yearly))
-        // A trial or a subscription with an end date shows its plan once
-        // known. A lifetime plan there isn't lifetime access: the page
-        // shows no plan either.
-        let running: [(SubscriptionStanding, SettingsSummary.Subscription)] = [
-            (.trial(endsAt: day), .trial), (.active(paidThrough: day), .active),
-        ]
-        for (standing, unnamed) in running {
-            XCTAssertEqual(row(standing, .yearly), .plan(.yearly), "\(standing)")
-            XCTAssertEqual(row(standing, .monthly), .plan(.monthly), "\(standing)")
-            XCTAssertEqual(row(standing), unnamed, "\(standing)")
-            XCTAssertEqual(row(standing, .lifetime), unnamed, "\(standing)")
-        }
-        // Lifetime access reads as such, and a payment problem and an end
-        // say so, whatever the plan.
+        // A subscription with an end date shows its plan once known. A
+        // lifetime plan there isn't lifetime access: the page shows no
+        // plan either.
+        XCTAssertEqual(row(.active(paidThrough: day), .yearly), .plan(.yearly))
+        XCTAssertEqual(row(.active(paidThrough: day), .monthly), .plan(.monthly))
+        XCTAssertEqual(row(.active(paidThrough: day)), .active)
+        XCTAssertEqual(row(.active(paidThrough: day), .lifetime), .active)
+        // A trial, lifetime access, a payment problem and an end say so,
+        // whatever the plan.
         for plan in [nil, CurrentPlan.lifetime, .yearly, .monthly] {
             let name = String(describing: plan)
+            XCTAssertEqual(row(.trial(endsAt: day), plan), .trial, name)
             XCTAssertEqual(row(.lifetime, plan), .plan(.lifetime), name)
             XCTAssertEqual(row(.paymentProblem(accessEndsAt: day), plan), .paymentProblem, name)
             XCTAssertEqual(row(.ended(at: day, stillRetrying: true), plan), .ended, name)
@@ -150,6 +146,7 @@ final class SettingsSummaryTests: XCTestCase {
         }
         XCTAssertNil(SettingsSummary.subscription(nil, plan: .yearly, now: now))
         XCTAssertEqual(row(.active, expires: now.addingTimeInterval(3600)), .plan(.yearly))
+        XCTAssertEqual(row(.trial, expires: now.addingTimeInterval(3600)), .trial)
         // Active with no end date is lifetime access, as on the page.
         XCTAssertEqual(row(.active), .plan(.lifetime))
         // Billing retry and never subscribed have ended, as the page and

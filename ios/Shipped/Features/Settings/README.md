@@ -55,10 +55,10 @@ changed on another device shows at once.
   repo switched back on inside an org that is off counts. It shows no value
   while the list is empty, before any device has read it from GitHub.
   **Subscription** reads the same `SubscriptionStanding` as the
-  Subscription page (#345), so the two always agree. During a trial or
-  while active it shows the plan ("Yearly", "Monthly", from
-  `AppModel.plan`), or how it stands ("Free trial", "Active") while the
-  plan isn't known. Lifetime access reads "Lifetime", plan known or not. A
+  Subscription page (#345), so the two always agree. A trial reads "Free
+  trial" whatever the plan, so the charge after it is no surprise (Isaac,
+  December 22). While paid up it shows the plan ("Yearly", "Monthly", from
+  `AppModel.plan`), or "Active" while the plan isn't known. Lifetime access reads "Lifetime", plan known or not. A
   failed renewal reads "Payment problem" through Apple's grace period and
   "Ended" after it or in billing retry (the lock's `SubscriptionLapse`,
   #124), whatever the plan, and never subscribed reads "Ended" too. It

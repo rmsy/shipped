@@ -100,12 +100,14 @@ enum SettingsSummary {
         }
     }
 
-    /// The subscription's row value: its plan while it is a trial or
-    /// active, or how it stands.
+    /// The subscription's row value: its plan while it is paid up, or
+    /// how it stands.
     enum Subscription: Equatable {
         case plan(CurrentPlan)
-        /// A trial or active, on a plan not known yet (offline at launch).
+        /// A free trial, whatever the plan, so the charge after it is no
+        /// surprise (Isaac, December 22, 2026).
         case trial
+        /// Paid up, on a plan not known yet (offline at launch).
         case active
         case paymentProblem
         case ended
@@ -120,13 +122,13 @@ enum SettingsSummary {
     }
 
     /// `nil` before the App Store has answered. A payment problem and an
-    /// end say so over the plan; a trial or a subscription with an end
-    /// date shows a yearly or monthly plan, never lifetime, as the page
-    /// does.
+    /// end say so over the plan, and so does a trial. A subscription with
+    /// an end date shows a yearly or monthly plan, never lifetime, as the
+    /// page does.
     static func subscription(_ standing: SubscriptionStanding, plan: CurrentPlan?) -> Subscription? {
         switch standing {
         case .unknown: return nil
-        case .trial: return recurring(plan).map(Subscription.plan) ?? .trial
+        case .trial: return .trial
         case .active: return recurring(plan).map(Subscription.plan) ?? .active
         case .lifetime: return .plan(.lifetime)
         case .paymentProblem: return .paymentProblem
