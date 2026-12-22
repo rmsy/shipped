@@ -19,8 +19,12 @@ final class RecapContentTests: XCTestCase {
 
     private func content(_ fixture: Fixture, firstWeekday: Weekday = .monday) throws -> RecapContent {
         let snapshot = fixture.snapshot(now: Fixture.now(in: zone), timeZone: zone)
-        let today = try XCTUnwrap(snapshot.days.last)
-        return RecapContent.make(today: today, days: snapshot.days, settings: snapshot.settings, counted: nil,
+        return try content(days: snapshot.days, settings: snapshot.settings, firstWeekday: firstWeekday)
+    }
+
+    private func content(days: [DayRecord], settings: UserSettings, firstWeekday: Weekday) throws -> RecapContent {
+        let today = try XCTUnwrap(days.last)
+        return RecapContent.make(today: today, days: days, settings: settings, counted: nil,
                                  appsOpenUntil: nil, timeZone: zone, firstWeekday: firstWeekday)
     }
 
@@ -133,6 +137,48 @@ final class RecapContentTests: XCTestCase {
         XCTAssertEqual(week.days.dropFirst().map(\.commits), [5, 7, 6, 5, nil, nil])
         XCTAssertEqual(streak.week.map { calendar.component(.weekday, from: $0.date) }, [1, 2, 3, 4, 5, 6, 7])
         XCTAssertEqual(streak.week[4].state, .met)
+    }
+
+    // Today is Thursday, December 17, and weeks start on Sunday the 13th.
+
+    func testDaysBeforeAMidweekSetUpAreNotMissed() throws {
+        let snapshot = Fixture.goalMet.snapshot(now: Fixture.now(in: zone), timeZone: zone)
+        let states = try streakWeek(days: Array(snapshot.days.suffix(2)), settings: snapshot.settings)
+        XCTAssertEqual(states, [.beforeFirst, .beforeFirst, .beforeFirst, .met, .met, .upcoming, .upcoming])
+    }
+
+    func testDaysBeforeStartingFreshMidweekAreNeitherMetNorMissed() throws {
+        // Monday was met and Tuesday missed, both before the fresh start.
+        var snapshot = Fixture.goalMet.snapshot(now: Fixture.now(in: zone), timeZone: zone)
+        let tuesday = snapshot.days.count - 3
+        snapshot.days[tuesday].close?.counted = 2
+        let kept = try streakWeek(days: snapshot.days, settings: snapshot.settings)
+        XCTAssertEqual(kept, [.dayOff, .met, .missed, .met, .met, .upcoming, .upcoming])
+
+        let wednesday = snapshot.days[tuesday + 1].day
+        snapshot.syncedMarkers.startFresh = StartFresh.marker(from: wednesday, at: start)
+        let shown = StartFresh.visible(snapshot.days, markers: snapshot.syncedMarkers)
+        let fresh = try streakWeek(days: shown, settings: snapshot.settings)
+        XCTAssertEqual(fresh, [.beforeFirst, .beforeFirst, .beforeFirst, .met, .met, .upcoming, .upcoming])
+    }
+
+    func testADayWithNoRecordAfterTheFirstIsStillMissed() throws {
+        // Set up on Monday; Tuesday has no record.
+        let snapshot = Fixture.goalMet.snapshot(now: Fixture.now(in: zone), timeZone: zone)
+        var days = Array(snapshot.days.suffix(4))
+        days.remove(at: 1)
+        let states = try streakWeek(days: days, settings: snapshot.settings)
+        XCTAssertEqual(states, [.beforeFirst, .met, .missed, .met, .met, .upcoming, .upcoming])
+    }
+
+    /// The streak page's days, from Sunday, with `days` the ones the app shows.
+    private func streakWeek(days: [DayRecord], settings: UserSettings) throws -> [StreakPage.DayState] {
+        let recap = try content(days: days, settings: settings, firstWeekday: .sunday)
+        guard case .streak(let streak) = recap.pages.first else {
+            XCTFail("\(recap.pages)")
+            return []
+        }
+        return streak.week.map(\.state)
     }
 
     func testAnEarlyFinishGetsItsPageSecond() throws {

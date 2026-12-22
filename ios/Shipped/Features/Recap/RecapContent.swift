@@ -45,7 +45,9 @@ enum AfterPage: Equatable {
 /// "13 days in a row", with this week's days.
 struct StreakPage: Equatable {
     enum DayState: Equatable {
-        case met, missed, dayOff, upcoming
+        /// `beforeFirst` is a day before the first one the app shows: before
+        /// Shipped was set up, or before the user started fresh.
+        case met, missed, dayOff, beforeFirst, upcoming
     }
 
     struct Day: Equatable {
@@ -129,7 +131,8 @@ extension RecapContent {
     ///
     /// - Parameters:
     ///   - today: Today's record.
-    ///   - days: Every day record kept, today's included.
+    ///   - days: Every day record the app shows, today's included. The
+    ///     streak page marks nothing on the days before the first.
     ///   - counted: Today's count, from `DayProgress`, when it is known;
     ///     otherwise the counted commits' weights are summed.
     ///   - firstWeekday: The locale's first weekday, where the streak and
@@ -151,7 +154,8 @@ extension RecapContent {
         let streak = summary.current?.length ?? 0
         let week = Stats.weekSoFar(days: days, today: statsToday, firstWeekday: firstWeekday)
         if streak >= minimumStreak {
-            pages.append(.streak(streakPage(length: streak, week: week, today: today.day, timeZone: timeZone)))
+            pages.append(.streak(streakPage(length: streak, week: week, today: today.day, days: days,
+                                            timeZone: timeZone)))
         }
         if let finish = finishPage(today: today, days: days, timeZone: timeZone) {
             pages.append(.finish(finish))
@@ -214,14 +218,17 @@ extension RecapContent {
 
     // MARK: Pages
 
-    private static func streakPage(length: Int, week: Stats.WeekSoFar, today: DayKey,
+    private static func streakPage(length: Int, week: Stats.WeekSoFar, today: DayKey, days: [DayRecord],
                                    timeZone: TimeZone) -> StreakPage {
-        let days = week.days.map { day -> StreakPage.Day in
+        let firstDay = days.map(\.day).min() ?? today
+        let weekDays = week.days.map { day -> StreakPage.Day in
             let state: StreakPage.DayState
             if day.day > today {
                 state = .upcoming
             } else if day.day == today {
                 state = .met
+            } else if day.day < firstDay {
+                state = .beforeFirst
             } else if day.kind == .dayOff || day.kind == .lapsed {
                 state = .dayOff
             } else {
@@ -229,7 +236,7 @@ extension RecapContent {
             }
             return StreakPage.Day(date: day.day.noon(in: timeZone), state: state)
         }
-        return StreakPage(length: length, week: days)
+        return StreakPage(length: length, week: weekDays)
     }
 
     private static func finishPage(today: DayRecord, days: [DayRecord], timeZone: TimeZone) -> FinishPage? {
