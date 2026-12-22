@@ -227,6 +227,15 @@
     "Active" : {
       "comment" : "Settings: the Subscription row's value while subscribed."
     },
+    "Add history" : {
+      "comment" : "Settings, asking after the user switched iCloud accounts: adds this device's data to the new account and syncs with it."
+    },
+    "Add this iPad’s Shipped history to the iCloud account you’re using now?" : {
+      "comment" : "Settings, asking after the user switched iCloud accounts, on an iPad: the question."
+    },
+    "Add this iPhone’s Shipped history to the iCloud account you’re using now?" : {
+      "comment" : "Settings, asking after the user switched iCloud accounts, on an iPhone: the question."
+    },
     "Big moments" : {
       "comment" : "Settings: the Notifications row's value."
     },
@@ -299,6 +308,9 @@
     "None left" : {
       "comment" : "Settings: the Emergency pass row's value once this week's pass is used."
     },
+    "Not now" : {
+      "comment" : "Settings, asking after the user switched iCloud accounts: closes the question and changes nothing."
+    },
     "Notifications" : {
       "comment" : "Settings: the row that opens Notifications."
     },
@@ -329,6 +341,9 @@
     "Sync again" : {
       "comment" : "Settings: under the iCloud paused note, the button that turns iCloud sync back on."
     },
+    "Sync with this account" : {
+      "comment" : "Settings: under the switched iCloud accounts note, the button that asks before syncing with the new account."
+    },
     "Turn on iCloud" : {
       "comment" : "Settings: under the iCloud off note, the button that opens iOS Settings."
     },
@@ -346,6 +361,12 @@
     },
     "Yearly" : {
       "comment" : "Settings: the Subscription row's value on the yearly plan."
+    },
+    "You’ve switched iCloud accounts, so Shipped has stopped syncing. Your settings and history are still on this iPad." : {
+      "comment" : "Settings: the note after the user switched iCloud accounts, on an iPad."
+    },
+    "You’ve switched iCloud accounts, so Shipped has stopped syncing. Your settings and history are still on this iPhone." : {
+      "comment" : "Settings: the note after the user switched iCloud accounts, on an iPhone."
     },
     "Your apps lock on these days. Days off are part of the plan, and your streak skips them." : {
       "comment" : "Days page: the line under the headline."
