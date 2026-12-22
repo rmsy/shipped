@@ -17,6 +17,7 @@ there is no Shipped account.
 Link keys are readable after the first unlock, so the shield's button and background
 refresh can catch up while the phone is locked. Keychain items are named by the
 account's numeric ID; a token item by `<id>/<name>`, with `TokenManager`'s names.
+Builds that talk to staging keep theirs in keychain services of their own (see [Environments](../Backend/README.md#environments)).
 
 Every keychain call goes through `KeychainItems`, which builds the queries and turns
 any answer but success or "not found" into `KeychainError` (#318). `KeychainStore`
@@ -106,6 +107,10 @@ when the last registration is a day old. `PushRegistration` (in
 `Shipped/Services/`) runs it at launch, when the app comes back, when APNs gives a
 token, when the settings change (accounts arriving through iCloud may bring keys)
 and after connecting or removing.
+
+- **The Worker** the device registered with is part of what it keeps (`RegistrationState.worker`).
+  A build that talks to another one starts over (`DeviceRegistration.startOver`): it forgets the other's refusals, waits, log position and reported state, and registers at once.
+  `PushRegistration` does that at launch, before anything catches up from the log.
 
 - **The environment** is read from the app's provisioning profile
   (`ProvisionedPushEnvironment`): `development` is the sandbox, `production` is

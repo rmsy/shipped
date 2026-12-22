@@ -13,8 +13,10 @@ import Security
 /// skip, so that they can't quietly stop running.
 final class KeychainReadBackTests: XCTestCase {
     private let account: GitHubUserID = 406_387
-    private let keys = LinkKeyStore(accessGroup: nil)
-    private let tokens = GitHubTokenStore(accessGroup: nil)
+    private let keys = LinkKeyStore(environment: .production, accessGroup: nil)
+    private let tokens = GitHubTokenStore(environment: .production, accessGroup: nil)
+    private let otherKeys = LinkKeyStore(environment: .staging, accessGroup: nil)
+    private let otherTokens = GitHubTokenStore(environment: .staging, accessGroup: nil)
     /// Items these tests make and remove, apart from any Shipped keeps.
     private let probe = KeychainItems(service: "me.isaacmoore.shipped.tests.probe", accessGroup: nil,
                                       reach: .thisDevice)
@@ -39,7 +41,7 @@ final class KeychainReadBackTests: XCTestCase {
     }
 
     private func clear() throws {
-        for items in [keys.items, tokens.items, probe, KeychainStore(accessGroup: nil).items] {
+        for items in [keys.items, tokens.items, otherKeys.items, otherTokens.items, probe, KeychainStore(accessGroup: nil).items] {
             try items.deleteAll()
         }
     }
@@ -125,6 +127,24 @@ final class KeychainReadBackTests: XCTestCase {
         try keys.delete(for: 1)
         XCTAssertNil(try keys.key(for: 1))
         XCTAssertEqual(try keys.allKeys().count, 1)
+    }
+
+    /// One account, connected in a Debug build and in a TestFlight one.
+    func testStagingNeverReadsReplacesOrDeletesProductionsItems() throws {
+        try keys.save(key("a"), for: account)
+        try tokens.storage(for: account).setString("production", account: TokenManager.accessAccount)
+        XCTAssertEqual(try otherKeys.allKeys(), [:])
+        XCTAssertEqual(try otherTokens.accounts(), [])
+
+        try otherKeys.save(key("b"), for: account)
+        try otherTokens.storage(for: account).setString("staging", account: TokenManager.accessAccount)
+        XCTAssertEqual(try otherKeys.key(for: account), try key("b"))
+        XCTAssertEqual(try keys.key(for: account), try key("a"))
+
+        try otherKeys.delete(for: account)
+        try otherTokens.delete(for: account)
+        XCTAssertEqual(try keys.allKeys(), [account: try key("a")])
+        XCTAssertEqual(try tokens.storage(for: account).getString(account: TokenManager.accessAccount), "production")
     }
 
     func testTokensAreKeptPerAccount() async throws {

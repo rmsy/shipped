@@ -9,6 +9,8 @@ final class DeviceRegistrationTests: IngestTestCase {
     private var sent: Calls<RegisterRequest>!
     private var unregistered: Calls<String>!
     private var state = RegistrationState()
+    /// The Worker this build talks to.
+    private var worker = BackendEnvironment.production
     /// What the fake Worker answers next, or throws.
     private var answer: Result<RegisterResponse, Error> = .success(RegisterResponse(results: []))
     private var deviceID: UUID!
@@ -33,7 +35,7 @@ final class DeviceRegistrationTests: IngestTestCase {
         }, unregister: { [unregistered] token in
             unregistered?.record(token)
             if case .failure(let error) = answer { throw error }
-        }, keys: keys, store: store, decideLock: lockDecider(at: now))
+        }, worker: worker, keys: keys, store: store, decideLock: lockDecider(at: now))
     }
 
     @discardableResult
@@ -346,6 +348,90 @@ final class DeviceRegistrationTests: IngestTestCase {
         XCTAssertEqual(DeviceRegistration.backoff(failures: 7, retryAfter: nil), 1_920)
         XCTAssertEqual(DeviceRegistration.backoff(failures: 50, retryAfter: nil), 3_600)
         XCTAssertEqual(DeviceRegistration.backoff(failures: 1, retryAfter: 7_200), 7_200)
+    }
+
+    // MARK: Another Worker
+
+    func testMovingToAnotherWorkerRegistersAgainAtOnce() async throws {
+        try await run(at: "2026-12-16T12:00:00Z")
+
+        worker = .staging
+        let moved = try await run(.appOpen, at: "2026-12-16T12:05:00Z")
+        XCTAssertEqual(moved, .registered)
+        XCTAssertEqual(state.worker, .staging)
+        let again = try await run(at: "2026-12-16T12:06:00Z")
+        XCTAssertEqual(again, .upToDate)
+
+        worker = .production
+        let back = try await run(.appOpen, at: "2026-12-16T12:10:00Z")
+        XCTAssertEqual(back, .registered)
+        XCTAssertEqual(sent.requests.count, 3)
+        XCTAssertTrue(unregistered.requests.isEmpty)
+    }
+
+    func testMovingToAnotherWorkerForgetsWhatTheOtherAnswered() async throws {
+        answer = .failure(WorkerError.worker(ErrorBody(code: .rateLimited, retryAfter: 600), status: 429))
+        try await run(at: "2026-12-16T12:00:00Z")
+        state.refused = [Counting.isaac: .badLinkKey]
+        let asOf = try Counting.time("2026-12-16T12:00:00Z")
+        try store.update(.deviceMarkers) { markers in
+            markers.lastCatchUpAt = asOf
+            markers.logAsOf = asOf
+            markers.reportedState = DeviceStateRequest(deviceId: self.deviceID, pushMode: .never)
+            markers.uncountedReceivedAt = asOf
+        }
+
+        // No key for this Worker yet, so nothing is sent to it.
+        worker = .staging
+        try keys.delete(for: Counting.isaac)
+        let outcome = try await run(at: "2026-12-16T12:01:00Z")
+
+        XCTAssertEqual(outcome, .upToDate, "the other Worker's wait doesn't hold this one's calls")
+        XCTAssertTrue(unregistered.requests.isEmpty, "this Worker never knew the device")
+        var fresh = RegistrationState()
+        fresh.worker = .staging
+        fresh.keyMissingSince = [Counting.isaac: try Counting.time("2026-12-16T12:01:00Z")]
+        XCTAssertEqual(state, fresh)
+        let markers = try store.read(.deviceMarkers)
+        XCTAssertNil(markers.logAsOf, "this Worker is asked for its whole log")
+        XCTAssertNil(markers.lastCatchUpAt)
+        XCTAssertNil(markers.lastRegisteredAt)
+        XCTAssertNil(markers.registrationError)
+        XCTAssertNil(markers.reportedState)
+        XCTAssertEqual(markers.uncountedReceivedAt, asOf, "what isn't a Worker's answer stays")
+    }
+
+    /// The app starts over at launch, so the first catch-up already asks the
+    /// new Worker for its whole log, and the registration after it keeps
+    /// what that catch-up saved.
+    func testStartingOverAtLaunchKeepsTheCatchUpBesideTheRegistration() async throws {
+        try await run(at: "2026-12-16T12:00:00Z")
+        try store.update(.deviceMarkers) { $0.logAsOf = try Counting.time("2026-12-16T12:00:00Z") }
+
+        worker = .staging
+        XCTAssertTrue(DeviceRegistration.startOver(&state, with: worker, store: store))
+        XCTAssertNil(try store.read(.deviceMarkers).logAsOf)
+        let asOf = try Counting.time("2026-12-16T12:05:00Z")
+        try store.update(.deviceMarkers) { $0.logAsOf = asOf }
+        let outcome = try await run(.appOpen, at: "2026-12-16T12:05:01Z")
+
+        XCTAssertEqual(outcome, .registered)
+        XCTAssertEqual(try store.read(.deviceMarkers).logAsOf, asOf)
+    }
+
+    /// A state kept before it named its Worker, which was production.
+    func testAStateWithNoWorkerIsProductions() async throws {
+        try await run(at: "2026-12-16T12:00:00Z")
+        var kept = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(state)) as? [String: Any])
+        XCTAssertEqual(kept.removeValue(forKey: "worker") as? String, "production")
+        state = try JSONDecoder().decode(RegistrationState.self, from: JSONSerialization.data(withJSONObject: kept))
+        XCTAssertNil(state.worker)
+
+        let outcome = try await run(at: "2026-12-16T12:05:00Z")
+
+        XCTAssertEqual(outcome, .upToDate, "an update of the app doesn't register again")
+        XCTAssertEqual(state.worker, .production)
+        XCTAssertNotNil(try store.read(.deviceMarkers).lastRegisteredAt)
     }
 
     // MARK: No keys

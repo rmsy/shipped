@@ -75,8 +75,8 @@ directory = "./public"
 # the top level above stays production. Vars, D1 databases, rate limits
 # and the version metadata are not inherited by an environment, so each is
 # declared again here, and test/config.test.ts checks both environments have
-# all of them. Debug builds of the app are to talk to staging
-# (ios/Shared/Backend/Environment.swift, off until debugBuildsUseStaging is on).
+# all of them. Debug builds of the app talk to staging
+# (ios/Shared/Backend/Environment.swift).
 # ---------------------------------------------------------------------------
 [env.staging]
 name = "shipped-staging"

@@ -66,6 +66,12 @@ describe.each(environments)("wrangler.toml, %s", (_, config) => {
     expect(config.triggers.crons?.length).toBeGreaterThan(0);
     expect(config.assets?.directory).toBe("./public");
   });
+
+  // A value Isaac creates by hand is committed as `PASTE-…` until he has it.
+  // The app's EnvironmentTests check Environment.swift for the same.
+  it("has no placeholder left", () => {
+    expect(JSON.stringify(config)).not.toContain("PASTE-");
+  });
 });
 
 describe("staging", () => {

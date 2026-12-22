@@ -55,6 +55,7 @@ final class PushRegistration {
     func start(client: WorkerClient) {
         guard self.client == nil else { return }
         self.client = client
+        startOver()
         Self.forgetVersion01Token()
         observers.append(NotificationCenter.default.addObserver(
             forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
@@ -71,6 +72,16 @@ final class PushRegistration {
             Task { @MainActor in await PushRegistration.shared.check(.changed) }
         })
         Task { await check(.appOpen) }
+    }
+
+    /// Starts over with `worker` if the last build on this device talked to
+    /// another. Done and kept at once, before a catch-up or a registration.
+    func startOver(with worker: BackendEnvironment = .current,
+                   open: () throws -> SharedStore = { try SharedStore.open() }) {
+        var state = load(RegistrationState.self, Self.stateKey) ?? RegistrationState()
+        guard state.worker != worker, let store = try? open(),
+              DeviceRegistration.startOver(&state, with: worker, store: store) else { return }
+        save(state, Self.stateKey)
     }
 
     /// 0.1 kept one signed-in GitHub token pair in the keychain. Nothing

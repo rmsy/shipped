@@ -3,7 +3,7 @@ import XCTest
 @testable import SharedKit
 
 final class EnvironmentTests: XCTestCase {
-    func testDebugBuildUsesStagingOnceItIsOn() {
+    func testDebugBuildUsesStagingWhileItIsOn() {
         XCTAssertEqual(BackendEnvironment.forBuild(debug: true, stagingOn: true), .staging)
         XCTAssertEqual(BackendEnvironment.forBuild(debug: true, stagingOn: false), .production)
     }
@@ -16,7 +16,7 @@ final class EnvironmentTests: XCTestCase {
     /// Tests run in a Debug build.
     func testThisBuildIsItsConfigurations() {
         #if DEBUG
-        XCTAssertEqual(BackendEnvironment.current, BackendEnvironment.debugBuildsUseStaging ? .staging : .production)
+        XCTAssertEqual(BackendEnvironment.current, .staging)
         #else
         XCTAssertEqual(BackendEnvironment.current, .production)
         #endif
@@ -37,4 +37,14 @@ final class EnvironmentTests: XCTestCase {
         XCTAssertNotEqual(staging.gitHubApp.clientID, production.gitHubApp.clientID)
     }
 
+    /// `PASTE-…` stands for a value Isaac has yet to create.
+    /// `worker/test/config.test.ts` checks `wrangler.toml` for the same.
+    func testNoPlaceholderIsLeft() {
+        for environment in BackendEnvironment.allCases {
+            let app = environment.gitHubApp
+            for value in [environment.workerURL.absoluteString, app.slug, app.clientID] {
+                XCTAssertFalse(value.contains("PASTE-"), "\(environment): \(value)")
+            }
+        }
+    }
 }
