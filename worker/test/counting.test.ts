@@ -431,6 +431,7 @@ describe("countPush", () => {
     ]);
     // Already on the queue's branch, but new to the default branch: a squash.
     expect(landed.squash?.id).toBe(sha(1).slice(0, 12));
+    expect(landed.squash).not.toHaveProperty("onlyIfPending");
     expect(landed.uncounted).toBeUndefined();
 
     // The queue's own branches count nothing.
@@ -446,11 +447,38 @@ describe("countPush", () => {
     ).toEqual({ commits: [] });
   });
 
+  it("counts a bot's one commit on the default branch only if a pull request named it", () => {
+    const sender = { id: 9, login: "mergify[bot]", type: "Bot" };
+    // Even one the bot staged on a branch of its own first.
+    for (const distinct of [true, false]) {
+      const out = countPush(
+        push({ sender, commits: [commit({ distinct })] }),
+        directory(),
+        T,
+      );
+      expect(out.commits).toMatchObject([
+        { accounts: [OCTO.id], receivedAt: T, landedAt: T },
+      ]);
+      expect(out.squash).toEqual({
+        id: sha(1).slice(0, 12),
+        repo: "octo-shipper/hello-world",
+        branch: "main",
+        receivedAt: T,
+        onlyIfPending: true,
+      });
+      expect(out.uncounted).toBeUndefined();
+    }
+  });
+
   it("counts nothing for bots, deleted branches, tags or empty pushes", () => {
     const none = { commits: [] };
+    const sender = { id: 9, login: "dependabot[bot]", type: "Bot" };
+    expect(
+      countPush(push({ sender, ref: "refs/heads/feature" }), directory(), T),
+    ).toEqual(none);
     expect(
       countPush(
-        push({ sender: { id: 9, login: "dependabot[bot]", type: "Bot" } }),
+        push({ sender, commits: [commit(), commit({ id: sha(2) })] }),
         directory(),
         T,
       ),

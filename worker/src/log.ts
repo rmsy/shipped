@@ -346,6 +346,24 @@ export interface SquashArrival {
   readonly repo: string;
   readonly branch: string;
   readonly receivedAt: number;
+  /** Write nothing unless a merged pull request noted the commit (a bot's push). */
+  readonly onlyIfPending?: boolean;
+}
+
+/** Whether a merged pull request in the squash's repo noted it as pending. */
+async function isPending(
+  db: D1Database,
+  squash: SquashArrival,
+): Promise<boolean> {
+  const row = await db
+    .prepare(
+      `SELECT 1 FROM commit_log
+        WHERE commit_id = ?1 AND repo = ?2 COLLATE NOCASE AND ${PENDING}
+        LIMIT 1`,
+    )
+    .bind(squash.id, squash.repo)
+    .first();
+  return row !== null;
 }
 
 /**
@@ -367,6 +385,11 @@ export interface SquashArrival {
  * for, which goes, as the log holds one row per account and ID. All of it is
  * one batch, so a pull request noted at the same moment is either seen here
  * or sees this push's rows.
+ *
+ * With `squash.onlyIfPending` (a bot's push, #547) nothing is written unless
+ * the pull request was noted first: without it, the commit is taken for the
+ * bot's own, and the log has nowhere to keep it for a pull request that comes
+ * later.
  */
 export async function writeCounted(
   db: D1Database,
@@ -377,6 +400,7 @@ export async function writeCounted(
     ...new Set([...rows.map((r) => r.id), ...(squash ? [squash.id] : [])]),
   ];
   if (ids.length === 0) return [];
+  if (squash?.onlyIfPending && !(await isPending(db, squash))) return [];
   const idsJson = JSON.stringify(ids);
   const steps: Step[] = [];
   if (squash) {
