@@ -131,8 +131,10 @@ final class PushApplierTests: IngestTestCase {
 
     // MARK: Ended days
 
-    func testACommitForAClosedDayIsAddedAndTheMissedDayStaysMissed() throws {
+    /// More in `LateArrivalTests`.
+    func testACommitReceivedInTimeForAClosedDayCountsOnIt() throws {
         var yesterday = try Lock.record("2026-12-15", commits: 1, at: "2026-12-15T15:00:00Z")
+        // A close from before it recorded its day end.
         yesterday.close = DayClose(goal: 2, counted: 1, kind: .counting, closedAt: try Counting.time("2026-12-16T10:00:00Z"))
         try store.write { try $0.write(.day(yesterday.day), yesterday) }
 
@@ -140,8 +142,9 @@ final class PushApplierTests: IngestTestCase {
 
         let saved = try record("2026-12-15")
         XCTAssertEqual(saved.commits.count, 2)
-        XCTAssertEqual(saved.close, yesterday.close)
-        XCTAssertNil(saved.goalMetAt)
-        XCTAssertEqual(try counted("2026-12-15"), 1, "an ended day answers from its close")
+        XCTAssertEqual(saved.close?.counted, 2)
+        XCTAssertEqual(saved.close?.closedAt, yesterday.close?.closedAt)
+        XCTAssertEqual(saved.goalMetAt, try Counting.time("2026-12-15T20:00:00Z"))
+        XCTAssertEqual(try counted("2026-12-15"), 2, "an ended day answers from its close")
     }
 }

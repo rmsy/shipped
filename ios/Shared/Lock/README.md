@@ -34,6 +34,17 @@ shield up or takes it down. It runs in the app and in the
   day did). It closes only days since this device was set up
   (`LockState.setUpSince`), at most 31 per run and 400 back, starts after a
   "start fresh", and skips a day written by a newer app.
+- **Commits that arrive late** (#565, Isaac's ruling of December 22, 2026): a close is not final for commits the Worker received before the day ended.
+  The day-end extension closes without the network, so a push that came late, or a phone that was offline, leaves a day closed without them.
+  When a push or the log then delivers them, `Arrival` works the close out again (`DayProgress.countingLate`): its count rises, and a missed day is met if they reach its goal.
+  It never lowers a count, and a commit received after the day's end never counts on it.
+  Only the Worker's times are trusted for this (`Arrival.Contents.fromWorker`): the gap fill's can be a commit's own date, so what it adds never changes a close.
+  So a day can change this way only while the Worker's 7-day log still holds its commits.
+  A merge from iCloud never changes a close either: in a merge a met close wins over a missed one, and the device that closed without the commits works its close out when the Worker delivers them.
+  A close doesn't record which commits it counted (#352), so a commit that reached the day another way first (iCloud, the gap fill) counts only as far as the delivery outweighs the close's whole count: it can count too little, never too much.
+  A commit doesn't count once a setting that decides it (its repo's or owner's switch, a branch rule, co-authored) changed after the day closed, because nothing says whether it counted then.
+  No run waits for the network before it closes: a launch closes ended days as before, and the catch-up that follows works them out.
+  Leaving them open at launch would let a settings change that lands first close them by the new settings.
 - **Moving the day end** (`DayRefiler`, #159): when the day end or the
   time zone isn't the one the last run used (kept in the device-only
   `device/day-filing.json`), the run first files the commits of today and

@@ -62,7 +62,7 @@ public enum PushApplier {
             return Applied(changed: false, needsCatchUp: true)
         }
         let contents = Arrival.Contents(commits: payload.commits, accounts: payload.accounts ?? [],
-                                        uncounted: payload.uncounted)
+                                        uncounted: payload.uncounted, fromWorker: true)
         let changed = try Arrival.take(contents, store: store, now: now, timeZone: timeZone)
         // A failed decision is corrected at the next entry point.
         try? decide(store)

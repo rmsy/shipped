@@ -12,8 +12,9 @@ commit counts once whichever way it came, and neither can lower a count.
   keeping its co-authors exactly as they arrived; account state changes are
   applied to the linked accounts (a removed account stays removed, an unknown
   one is ignored); the "commits didn't count" notice is kept in
-  `DeviceMarkers`. A day that already closed gains the commit and keeps its
-  close. Today's record notes when its goal was first met, once. A day written
+  `DeviceMarkers`.
+  A day that already closed gains the commit, and its close is worked out again when the Worker received the commit before the day ended (#565, see "Commits that arrive late" in [Lock](../Lock/README.md)).
+  Today's record notes when its goal was first met, once. A day written
   by a newer app is left alone.
 - **A push** (`PushApplier`), in two steps so the handler applies it before
   awaiting anything. `apply(userInfo:)` takes it in and runs
