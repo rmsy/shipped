@@ -100,30 +100,46 @@ enum SettingsSummary {
         }
     }
 
-    /// The subscription's row value: its plan while it is a trial or
-    /// active, or how it stands.
+    /// The subscription's row value: its plan while it is paid up, or
+    /// how it stands.
     enum Subscription: Equatable {
         case plan(CurrentPlan)
-        /// A trial or active, on a plan not known yet (offline at launch).
+        /// A free trial, whatever the plan, so the charge after it is no
+        /// surprise (Isaac, December 22, 2026).
         case trial
+        /// Paid up, on a plan not known yet (offline at launch).
         case active
         case paymentProblem
         case ended
     }
 
-    /// Ended follows the lock's rule (`SubscriptionLapse`), so the row
-    /// and the lock always agree: a failed renewal is a payment problem
-    /// through Apple's grace period, and has ended once it passes or the
-    /// subscription is in billing retry. Both say so over the plan.
+    /// The row reads the same standing as the Subscription page
+    /// (`SubscriptionStanding`), so the two never disagree: ended by the
+    /// lock's rule (`SubscriptionLapse`), never subscribed included, and
+    /// lifetime access whether or not the plan is known yet.
     static func subscription(_ state: SubscriptionState?, plan: CurrentPlan?, now: Date) -> Subscription? {
-        switch state?.status {
-        // Never subscribed (`Status.none`), or not read yet.
-        case .some(.none), nil: return nil
-        case .trial: return plan.map(Subscription.plan) ?? .trial
-        case .active: return plan.map(Subscription.plan) ?? .active
-        case .gracePeriod, .billingRetry, .expired:
-            return SubscriptionLapse.hasEnded(state, at: now) ? .ended : .paymentProblem
+        subscription(SubscriptionStanding(state, now: now), plan: plan)
+    }
+
+    /// `nil` before the App Store has answered. A payment problem and an
+    /// end say so over the plan, and so does a trial. A subscription with
+    /// an end date shows a yearly or monthly plan, never lifetime, as the
+    /// page does.
+    static func subscription(_ standing: SubscriptionStanding, plan: CurrentPlan?) -> Subscription? {
+        switch standing {
+        case .unknown: return nil
+        case .trial: return .trial
+        case .active: return recurring(plan).map(Subscription.plan) ?? .active
+        case .lifetime: return .plan(.lifetime)
+        case .paymentProblem: return .paymentProblem
+        case .ended: return .ended
         }
+    }
+
+    /// Yearly or monthly, the App Store plans, as the page's plan row
+    /// (`SubscriptionScreen.planName`) reads them.
+    private static func recurring(_ plan: CurrentPlan?) -> CurrentPlan? {
+        plan.flatMap { Plan($0) }.map { CurrentPlan($0) }
     }
 
     /// The day end as a time on the day containing `now`, for formatting
