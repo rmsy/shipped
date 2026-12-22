@@ -42,6 +42,15 @@ enum Fixture: String, CaseIterable, Sendable {
     /// Two linked accounts, today's commits from both. Two of the 14 repos
     /// are switched off.
     case twoAccounts
+    /// 5 of 5 today, with two of the 14 repos switched off: two commits in
+    /// acme/api, one mona only co-authored, and two on a branch of
+    /// mona/dotfiles, whose own rule is "Any branch".
+    case whatCountsMet
+    /// Every org and account switched off, so today's commits don't count.
+    case nothingCounts
+    /// Two linked accounts, and a repo list last updated yesterday at
+    /// 6:12 PM.
+    case repoListOld
     /// The emergency pass started 20 minutes ago.
     case passRunning
     /// This week's emergency pass was used on Tuesday at 3:12 PM.
@@ -206,6 +215,39 @@ private struct FixtureBuilder {
             let today = snapshot.days.count - 1
             snapshot.days[today].commits = commits(daysBeforeToday: 0, count: 2, account: Self.mona)
                 + commits(daysBeforeToday: 0, count: 2, account: Self.monaAtWork, repo: "acme/web", from: 2)
+            return snapshot
+
+        case .whatCountsMet:
+            var snapshot = setUp(history: history(missed: [14]))
+            let switched = calendar.date(daysBeforeToday: 30, hour: 9)
+            for repo in ["mona/old-blog", "acme/legacy-portal"] {
+                snapshot.settings.repoSwitches[repo] = Stamped(false, changedAt: switched)
+            }
+            snapshot.settings.repoBranchRules["mona/dotfiles"] = Stamped(.anyBranch, changedAt: switched)
+            var coAuthored = commits(daysBeforeToday: 0, count: 1, account: Self.mona, from: 2)
+            coAuthored[0].coAuthors = [Self.mona]
+            var onABranch = commits(daysBeforeToday: 0, count: 2, account: Self.mona, repo: "mona/dotfiles", from: 3)
+            for index in onABranch.indices {
+                onABranch[index].branch = "new-prompt"
+                onABranch[index].landedAt = nil
+            }
+            let today = snapshot.days.count - 1
+            snapshot.days[today].commits = commits(daysBeforeToday: 0, count: 2, account: Self.mona, repo: "acme/api")
+                + coAuthored + onABranch
+            snapshot.days[today].goalMetAt = onABranch[1].receivedAt
+            return snapshot
+
+        case .nothingCounts:
+            var snapshot = setUp(today: 3, history: history(missed: [14]))
+            let switched = calendar.date(daysBeforeToday: 0, hour: 8)
+            for owner in ["mona", "acme"] {
+                snapshot.settings.ownerSwitches[owner] = Stamped(false, changedAt: switched)
+            }
+            return snapshot
+
+        case .repoListOld:
+            var snapshot = self.snapshot(for: .twoAccounts)
+            snapshot.repoCatalog.updatedAt = calendar.date(daysBeforeToday: 1, hour: 18, minute: 12)
             return snapshot
 
         case .passRunning:

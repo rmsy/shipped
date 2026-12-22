@@ -98,7 +98,24 @@ enum SceneRegistry {
         SceneEntry("settingsLockedApps", ticket: 118, fixtures: [.threeOfFive]) {
             SettingsPageScreen(page: .lockedApps)
         },
-        SceneEntry("whatCounts", ticket: 119, fixtures: [.twoAccounts]) { WhatCountsScreen() },
+        SceneEntry("whatCounts", ticket: 119, fixtures: [.whatCountsMet, .twoAccounts, .nothingCounts, .dayOff]) {
+            WhatCountsScreen()
+        },
+        SceneEntry("whatCountsRepos", ticket: 119, fixtures: [.twoAccounts, .whatCountsMet, .nothingCounts]) {
+            CountsReposScene()
+        },
+        SceneEntry("whatCountsReposOld", ticket: 119, fixtures: [.repoListOld]) { CountsReposScene(canUpdate: false) },
+        SceneEntry("whatCountsOrg", ticket: 119, fixtures: [.whatCountsMet, .nothingCounts]) {
+            CountsOwnerPage(login: "acme")
+        },
+        SceneEntry("whatCountsLock", ticket: 119, fixtures: [.whatCountsMet]) { CountsLockScene() },
+        SceneEntry("whatCountsBranches", ticket: 119, fixtures: [.whatCountsMet, .twoAccounts]) {
+            CountsBranchesPage()
+        },
+        SceneEntry("whatCountsPickRepo", ticket: 119, fixtures: [.whatCountsMet]) { CountsRepoPicker { _ in } },
+        SceneEntry("whatCountsRepoRule", ticket: 119, fixtures: [.whatCountsMet, .twoAccounts]) {
+            CountsRepoRulePage(fullName: "mona/dotfiles")
+        },
         SceneEntry("notifications", ticket: 120, fixtures: [.threeOfFive]) { NotificationSettingsScreen() },
         SceneEntry("notificationsNotAsked", ticket: 120, fixtures: [.threeOfFive]) {
             NotificationSettingsScreen().environment(\.notificationSystem, FakeNotificationSystem.starting(.notAsked))
