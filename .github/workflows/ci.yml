@@ -158,6 +158,14 @@ jobs:
       # simslim: the lanes' simulator comes from scripts/ios-sim.sh, slimmed.
       - run: brew install xcodegen mobai-app/tap/simslim
       - run: xcodegen
+
+      # A cache from another project.yml can hold a package's compiled Swift
+      # module from before a version bump, under the name the new version's
+      # module gets, and Xcode 26.3 builds against it (Sentry 9, #148). So
+      # these compile again unless the cache is for this project.yml.
+      - if: steps.deriveddata.outputs.cache-hit != 'true'
+        run: rm -rf ~/Library/Developer/Xcode/DerivedData/*/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+
       # Both lanes build both schemes, so the cache either one saves has
       # everything the other needs.
       - run: bundle exec fastlane build_for_testing
