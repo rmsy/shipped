@@ -22,6 +22,7 @@ struct FillStage<Header: View>: View {
         let level = state.isGoalMet ? TodayState.metTextLevel : state.fillLevel
         let cover: Double = state.isGoalMet ? 1 : 0
         GeometryReader { proxy in
+            let inset = proxy.safeAreaInsets.top
             ScrollView {
                 FillStageLayout(
                     level: level,
@@ -32,13 +33,17 @@ struct FillStage<Header: View>: View {
                     Rectangle()
                         .fill(.brand)
                         .accessibilityHidden(true)
+                    // The text fades under the status bar; the fill doesn't.
                     header
+                        .fadesUnderStatusBar(inset: inset)
                     count
                         .padding(.horizontal, Spacing.screen)
                         .padding(.bottom, Spacing.m)
+                        .fadesUnderStatusBar(inset: inset)
                     TodayLinesView(count: state.count, goal: state.goal, isGoalMet: state.isGoalMet)
                         .padding(.horizontal, Spacing.screen)
                         .padding(.vertical, Spacing.m)
+                        .fadesUnderStatusBar(inset: inset)
                 }
                 .shippedAnimation(Motion.fill, value: [level, cover])
             }

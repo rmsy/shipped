@@ -34,6 +34,9 @@ font of their own. It follows the approved design reference and Apple's HIG.
   off at large sizes. Set a number in them with `Text(trackedNumber:)`,
   which leaves the last digit untracked. Words set in them, such as
   Settings' "5 days a week", go through it too, for their last letter.
+- **A scrolling screen with no navigation bar** needs `.fadesUnderStatusBar(inset:)` on what scrolls, or its text runs over the clock and battery (#431).
+  With a navigation bar, iOS keeps rows clear itself.
+
 - **Parts** (`Shipped/DesignSystem/Components/`): the buttons
   (`.buttonStyle(.shippedPrimary)`, `StackedButtons`), `ShippedList` with
   `ValueRow` and `DetailRow`, `MessageCard`, `BigCount` and the fill

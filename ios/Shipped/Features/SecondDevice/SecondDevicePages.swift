@@ -293,6 +293,7 @@ struct SecondDevicePageLayout<Content: View, Buttons: View>: View {
                 .padding(.horizontal, Spacing.screen)
                 .padding(.vertical, Spacing.m)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
+                .fadesUnderStatusBar(inset: proxy.safeAreaInsets.top)
             }
             .scrollBounceBehavior(.basedOnSize)
         }
