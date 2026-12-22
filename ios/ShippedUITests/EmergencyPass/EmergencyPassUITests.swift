@@ -44,10 +44,34 @@ final class EmergencyPassUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(fixture: String) -> XCUIApplication {
+    func testTheRingStaysPutInEveryState() {
+        var middles: [CGFloat] = []
+        for (fixture, ring) in [("threeOfFive", "pass.hold"), ("passRunning", "pass.running"), ("passUsed", "pass.used")] {
+            let app = launch(fixture: fixture)
+            let element = app.descendants(matching: .any)[ring]
+            XCTAssertTrue(element.waitForExistence(timeout: 15), fixture)
+            middles.append(element.frame.midY)
+        }
+        for middle in middles {
+            XCTAssertEqual(middle, middles[0], accuracy: 1, "ring at \(middles)")
+        }
+    }
+
+    @MainActor
+    func testAtTheLargestTextSizeThePageScrollsToItsEnd() {
+        let app = launch(fixture: "threeOfFive", textSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        let last = app.staticTexts["1 pass left this week"]
+        XCTAssertTrue(last.waitForExistence(timeout: 15))
+        for _ in 0..<5 where !last.isHittable { app.swipeUp() }
+        XCTAssertTrue(last.isHittable)
+        XCTAssertLessThanOrEqual(last.frame.maxY, app.frame.maxY)
+    }
+
+    @MainActor
+    private func launch(fixture: String, textSize: String = "UICTContentSizeCategoryL") -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-scene", "emergencyPass", "-fixture", fixture, "-AppleLanguages", "(en)",
-                               "-AppleLocale", "en_US"]
+                               "-AppleLocale", "en_US", "-UIPreferredContentSizeCategoryName", textSize]
         app.launch()
         return app
     }

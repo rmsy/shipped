@@ -19,12 +19,14 @@ struct EmergencyPassScreen: View {
     @State private var failed = false
 
     var body: some View {
-        ScrollView {
-            PassPage(pass: model.pass ?? .available, modelNow: model.now, timeZone: model.timeZone,
-                     failed: failed, use: use, ended: { await model.refresh() })
-                .padding(.horizontal, Spacing.screen)
-                .padding(.vertical, Spacing.l)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        GeometryReader { proxy in
+            ScrollView {
+                PassPage(pass: model.pass ?? .available, modelNow: model.now, timeZone: model.timeZone,
+                         failed: failed, use: use, ended: { await model.refresh() })
+                    .padding(.horizontal, Spacing.screen)
+                    .padding(.vertical, Spacing.l)
+                    .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+            }
         }
         .background(.canvas)
         // The board's small title at the top is the bar's, so Settings'
@@ -87,37 +89,43 @@ private struct PassPage: View {
     let ended: () async -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            switch pass {
-            case .available:
-                available
-            case .running(let use):
-                running(use)
-            case .used(let use, let nextAt):
-                used(use, nextAt: nextAt)
-            }
+        switch pass {
+        case .available:
+            available
+        case .running(let use):
+            running(use)
+        case .used(let use, let nextAt):
+            used(use, nextAt: nextAt)
         }
     }
 
     private var available: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            heading(PassCopy.headline, PassCopy.lede)
+        PassPageLayout {
+            headline(PassCopy.headline)
+            lede(PassCopy.lede)
+        } ring: {
             PassHoldRing(use: use)
-                .padding(.vertical, Spacing.xxl)
-            footnote(failed ? PassCopy.useFailed : PassCopy.passesLeft(1))
+        } bottom: {
+            (failed ? PassCopy.useFailed : PassCopy.passesLeft(1))
+                .shippedFont(.footnote)
+                .foregroundStyle(.textSecondary)
         }
     }
 
     private func running(_ use: PassUse) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            heading(PassCopy.running, PassCopy.locksAgain(at: use.endsAt, timeZone: timeZone))
+        PassPageLayout {
+            headline(PassCopy.running)
+        } ring: {
             PassCountdownRing(use: use, modelNow: modelNow, ended: ended)
-                .padding(.vertical, Spacing.xxl)
+        } bottom: {
+            lede(PassCopy.locksAgain(at: use.endsAt, timeZone: timeZone))
         }
     }
 
     private func used(_ use: PassUse, nextAt: Date) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        PassPageLayout {
+            EmptyView()
+        } ring: {
             PassRing(fraction: 0) {
                 PassCopy.used
                     .shippedFont(.headline)
@@ -128,41 +136,54 @@ private struct PassPage: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(PassCopy.usedLabel(use.startedAt, timeZone: timeZone))
             .accessibilityIdentifier("pass.used")
-            .padding(.vertical, Spacing.xxl)
-            VStack(spacing: Spacing.m) {
-                PassCopy.nextPass(nextAt, timeZone: timeZone)
-                    .shippedFont(.title)
-                    .foregroundStyle(.textPrimary)
-                PassCopy.onePerWeek
-                    .shippedFont(.lede)
-                    .foregroundStyle(.textSecondary)
-            }
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity)
-        }
-    }
-
-    private func heading(_ title: Text, _ lede: Text) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.m) {
-            title
-                .shippedFont(.headline)
+        } bottom: {
+            PassCopy.nextPass(nextAt, timeZone: timeZone)
+                .shippedFont(.title)
                 .foregroundStyle(.textPrimary)
-            lede
-                .shippedFont(.lede)
-                .foregroundStyle(.textSecondary)
+            lede(PassCopy.onePerWeek)
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.top, Spacing.m)
     }
 
-    private func footnote(_ text: Text) -> some View {
+    private func headline(_ text: Text) -> some View {
         text
-            .shippedFont(.footnote)
+            .shippedFont(.headline)
+            .foregroundStyle(.textPrimary)
+    }
+
+    private func lede(_ text: Text) -> some View {
+        text
+            .shippedFont(.lede)
             .foregroundStyle(.textSecondary)
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity)
+    }
+}
+
+/// The page's frame, the same in every state: a heading at the top, the ring
+/// in the middle and the rest of the text at the bottom. The space above and
+/// below the ring is shared equally, so the ring stays put when the state
+/// changes. Text that needs more than its share, at large sizes, pushes the
+/// ring along and the page scrolls.
+private struct PassPageLayout<Top: View, Ring: View, Bottom: View>: View {
+    @ViewBuilder let top: Top
+    @ViewBuilder let ring: Ring
+    @ViewBuilder let bottom: Bottom
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: Spacing.m) { top }
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, Spacing.m)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            ring
+                // Its own height always: a page that scrolls would squeeze it.
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? Spacing.xxl : Spacing.l)
+            VStack(spacing: Spacing.m) { bottom }
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        }
     }
 }
 
