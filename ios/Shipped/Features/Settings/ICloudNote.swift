@@ -14,8 +14,8 @@ enum ICloudNote: Equatable, Sendable {
     /// nothing until they turn sync back on.
     case paused
     /// The device is signed in to a different iCloud account than Shipped
-    /// last synced with: it syncs nothing until the user chooses to add its
-    /// data to the new one.
+    /// last synced with: it syncs nothing until the user chooses to
+    /// combine its data with the new one's.
     case switchedAccount
 
     /// The note for iCloud sync's status, or `nil` when there is nothing to
@@ -88,8 +88,8 @@ struct ICloudNoteView: View {
         // where it shows as a popover.
         .alert(mergeQuestion, isPresented: $confirmingMerge) {
             Button { Task { await model.mergeICloudAccounts() } } label: {
-                Text("Add history", tableName: "Settings",
-                     comment: "Settings, asking after the user switched iCloud accounts: adds this device's data to the new account and syncs with it.")
+                Text("Combine", tableName: "Settings",
+                     comment: "Settings, asking after the user switched iCloud accounts: combines this device's data with the new account's and syncs with it.")
             }
             Button(role: .cancel) {} label: {
                 Text("Not now", tableName: "Settings",
@@ -167,10 +167,7 @@ struct ICloudNoteView: View {
     }
 
     private var mergeQuestion: Text {
-        isPad
-            ? Text("Add this iPad’s Shipped history to the iCloud account you’re using now?", tableName: "Settings",
-                   comment: "Settings, asking after the user switched iCloud accounts, on an iPad: the question.")
-            : Text("Add this iPhone’s Shipped history to the iCloud account you’re using now?", tableName: "Settings",
-                   comment: "Settings, asking after the user switched iCloud accounts, on an iPhone: the question.")
+        Text("Combine settings and history with this iCloud account?", tableName: "Settings",
+             comment: "Settings, asking after the user switched iCloud accounts: the question. Kept short: the alert cuts a longer one off at the largest text size.")
     }
 }

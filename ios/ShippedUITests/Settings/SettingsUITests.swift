@@ -127,9 +127,9 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(element(app, "settings.iCloud").waitForNonExistence(timeout: 5))
     }
 
-    /// After the user switched iCloud accounts, the note asks before adding
-    /// this device's data to the new one: "Not now" changes nothing, "Add
-    /// history" syncs and the note goes.
+    /// After the user switched iCloud accounts, the note asks before
+    /// combining this device's data with the new one's: "Not now" changes
+    /// nothing, "Combine" syncs and the note goes.
     @MainActor
     func testTheSwitchedICloudAccountNoteAsksBeforeMerging() {
         let app = launch("settingsICloudSwitched", fixture: "threeOfFive")
@@ -147,7 +147,7 @@ final class SettingsUITests: XCTestCase {
 
         merge.tap()
         XCTAssertTrue(question.waitForExistence(timeout: 5))
-        question.buttons["Add history"].tap()
+        question.buttons["Combine"].tap()
         XCTAssertTrue(element(app, "settings.iCloud").waitForNonExistence(timeout: 5))
     }
 }

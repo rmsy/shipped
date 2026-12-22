@@ -227,17 +227,14 @@
     "Active" : {
       "comment" : "Settings: the Subscription row's value while subscribed."
     },
-    "Add history" : {
-      "comment" : "Settings, asking after the user switched iCloud accounts: adds this device's data to the new account and syncs with it."
-    },
-    "Add this iPad’s Shipped history to the iCloud account you’re using now?" : {
-      "comment" : "Settings, asking after the user switched iCloud accounts, on an iPad: the question."
-    },
-    "Add this iPhone’s Shipped history to the iCloud account you’re using now?" : {
-      "comment" : "Settings, asking after the user switched iCloud accounts, on an iPhone: the question."
-    },
     "Big moments" : {
       "comment" : "Settings: the Notifications row's value."
+    },
+    "Combine" : {
+      "comment" : "Settings, asking after the user switched iCloud accounts: combines this device's data with the new account's and syncs with it."
+    },
+    "Combine settings and history with this iCloud account?" : {
+      "comment" : "Settings, asking after the user switched iCloud accounts: the question. Kept short: the alert cuts a longer one off at the largest text size."
     },
     "Commits before this time count for the day before. Night owls, set it late." : {
       "comment" : "Day ends page: the line under the headline."
