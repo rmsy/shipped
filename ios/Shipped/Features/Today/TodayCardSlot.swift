@@ -29,21 +29,26 @@ struct TodayCardOffer: Identifiable {
     }
 }
 
-/// Where Today's cards come from. Each feature with a card on Today adds one
-/// line here: a function from the model to its offer, or `nil` when it has
-/// nothing to show. The commits-that-didn't-count card and the outage
-/// banner come with #122, the problem cards with #123, the payment card
-/// with #124.
+/// Where Today's cards come from. A feature with cards on Today lists them
+/// in its own folder, in an extension of this type: each a function from the
+/// model to its offer, or `nil` when it has nothing to show. A card ticket
+/// changes that list, never this file; a feature's first card adds its one
+/// line to `all`. The commits-that-didn't-count card and the outage banner
+/// come with #122.
 enum TodayCardSources {
-    @MainActor static let all: [@MainActor (AppModel) -> TodayCardOffer?] = [
-        ProblemCards.appsUnreadable,
-        ProblemCards.registrationFailing,
-        PaymentProblemCard.offer,
-    ]
+    typealias Source = @MainActor (AppModel) -> TodayCardOffer?
+
+    /// One line per feature, in the order ties go: a new feature's line goes
+    /// last unless its ticket says otherwise.
+    @MainActor static let all: [Source] = [
+        problems,
+        subscription,
+    ].flatMap { $0 }
 }
 
 /// The stacking rule: one card at a time, the most urgent; between equally
-/// urgent cards, the one listed first.
+/// urgent cards, the one listed first: by its feature in
+/// `TodayCardSources.all`, then within its feature's list.
 enum TodayCardStack {
     static func top(of offers: [TodayCardOffer]) -> TodayCardOffer? {
         // `max(by:)` keeps the first of equals.

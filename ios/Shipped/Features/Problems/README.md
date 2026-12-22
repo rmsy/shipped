@@ -40,7 +40,7 @@ Time off, then no GitHub account, then every account to reconnect) and shows
 ## Cards on Today
 
 Two problems leave Shipped working, so they take a card in Today's slot
-(`ProblemCards`, listed in `TodayCardSources.all`) rather than a screen:
+(`ProblemCards`, listed in `TodayCardSources.problems`) rather than a screen:
 
 - **Picked apps unreadable** (a phone restored from a backup): the lock leaves the
   apps open with the reason `appsUnreadable` (`DeviceMarkers.lastLock`). The card

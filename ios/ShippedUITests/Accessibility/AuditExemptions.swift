@@ -27,74 +27,21 @@ struct AuditExemption {
     }
 }
 
-/// Every exemption, in one list. Add one only with a reason and an issue;
-/// remove it with the fix.
+/// Every exemption. Each feature keeps its own in
+/// `Exemptions/AuditExemptions+<Feature>.swift`, and a ticket adds or removes
+/// one there, never here: add one only with a reason and an issue; remove it
+/// with the fix. A feature's first exemption adds its one line to `all`.
 enum AuditExemptions {
+    /// One line per feature, in alphabetical order.
     static let all: [AuditExemption] = [
-        AuditExemption(
-            scene: "auditSelfTest", type: .all, element: "audit\\.unlabelled",
-            reason: "Broken on purpose, so AuditSelfTests sees the audit fail.",
-            issue: 193
-        ),
-
-        // Today
-        AuditExemption(
-            scene: "today", type: .dynamicType, element: #"\d+"#,
-            reason: "The big count stops growing at its maximum size, on purpose (#87).",
-            issue: 210
-        ),
-        AuditExemption(
-            scene: "today", type: .contrast, element: #"Shipped keeps working.*"#,
-            reason: "At the largest size the payment card's line runs below the fold, under the debug controls, "
-                + "which the audit measures it against. Its colours pass ColorTests (textSecondary on surface).",
-            issue: 321
-        ),
-
-        // Recap
-        AuditExemption(
-            scene: "recap", type: [.contrast, .dynamicType], element: "",
-            reason: "The streamed lines, hidden from VoiceOver, caught while they move: faded or clipped at the edges by design.",
-            issue: 258
-        ),
-
-        // After the goal
-        AuditExemption(
-            scene: "afterTheGoal", type: .dynamicType, element: #"\d+"#,
-            reason: "The streak number stops growing at its maximum size, on purpose (#87).",
-            issue: 210
-        ),
-
-        // Settings
-        AuditExemption(
-            scene: "settingsGoal", type: .dynamicType, element: #"\d+"#,
-            reason: "The big goal number stops growing at its maximum size, on purpose (#87).",
-            issue: 210
-        ),
-        AuditExemption(
-            scene: "settingsDayEnd", type: .dynamicType, element: #"\d{1,2}[:.]\d{2}.*"#,
-            reason: "The big chosen time stops growing at its maximum size, on purpose (#87).",
-            issue: 210
-        ),
-        AuditExemption(
-            scene: "settingsLockedApps", type: .sufficientElementDescription, element: "",
-            reason: "Inside Apple's FamilyActivityPicker, which the app can't label. Ours are all labelled.",
-            issue: 295
-        ),
-
-        // Emergency pass
-        AuditExemption(
-            scene: "emergencyPass", type: .dynamicType, element: "60",
-            reason: "The pass's minutes are a numeral, which stops growing at its maximum size, on purpose (#87).",
-            issue: 210
-        ),
-
-        // Design system gallery
-        AuditExemption(
-            scene: "designSystem", type: .dynamicType, element: "30",
-            reason: "The gallery's numeral samples stop growing at their maximum size, on purpose (#87).",
-            issue: 210
-        ),
-    ]
+        designSystem,
+        emergencyPass,
+        recap,
+        settings,
+        shell,
+        subscription,
+        today,
+    ].flatMap { $0 }
 }
 
 extension XCTestCase {

@@ -1,151 +1,42 @@
 // SceneRegistry.swift
 // Debug builds only. Every screen the scene launcher can open alone, with
 // the fixtures it is tested on: SceneRenderTests renders each scene on each
-// of its fixtures. A screen ticket adds or changes its
-// own lines here; that is not an overlap with another ticket.
+// of its fixtures. Each feature keeps its scenes in a
+// `SceneSet+<Feature>.swift` in its own folder, and a screen ticket adds or
+// changes them there, never here. A new feature adds its one line to `sets`.
 #if DEBUG
 import SwiftUI
 
 enum SceneRegistry {
-    @MainActor static let all: [SceneEntry] = [
-        // Set up
-        SceneEntry("onboarding", ticket: 108, fixtures: [.notSetUp], inNavigationStack: false) { OnboardingFlow() },
-        SceneEntry("practiceLocked", ticket: 109, fixtures: [.notSetUp], inNavigationStack: false) {
-            PracticeScene(.locked)
-        },
-        SceneEntry("practiceUnlocked", ticket: 109, fixtures: [.notSetUp], inNavigationStack: false) {
-            PracticeScene(.unlocked)
-        },
-        SceneEntry("practiceDayTwo", ticket: 109, fixtures: [.notSetUp], inNavigationStack: false) {
-            PracticeScene(.dayTwo)
-        },
-        SceneEntry("practiceStreak", ticket: 109, fixtures: [.notSetUp], inNavigationStack: false) {
-            PracticeScene(.streak)
-        },
-        SceneEntry("goShip", ticket: 108, fixtures: [.firstDay, .threeOfFive, .goalMet], inNavigationStack: false) {
-            OnboardingStepHost(.goShip)
-        },
-        SceneEntry("onboardingScreenTime", ticket: 111, fixtures: [.notSetUp], inNavigationStack: false) {
-            OnboardingStepHost(.screenTime)
-        },
-        SceneEntry("onboardingChooseApps", ticket: 111, fixtures: [.notSetUp], inNavigationStack: false) {
-            OnboardingStepHost(.chooseApps)
-        },
-        SceneEntry("onboardingNotifications", ticket: 111, fixtures: [.notSetUp, .threeOfFive],
-                   inNavigationStack: false) { OnboardingStepHost(.notifications) },
-        SceneEntry("onboardingSetup", ticket: 111, fixtures: [.notSetUp], inNavigationStack: false) {
-            SetupStepsHarness()
-        },
-        SceneEntry("secondDevice", ticket: 106, fixtures: [.secondDevice], inNavigationStack: false) {
-            SecondDeviceFlow()
-        },
-        SceneEntry("secondDeviceFinish", ticket: 106, fixtures: [.secondDevice], inNavigationStack: false) {
-            SecondDeviceFlow.afterWelcome()
-        },
-        SceneEntry("secondDeviceOtherICloud", ticket: 106, fixtures: [.secondDevice], inNavigationStack: false) {
-            SecondDeviceFlow().iCloudStatus(.differentAccount)
-        },
-        SceneEntry("iCloudWait", ticket: 106, fixtures: [.notSetUp], inNavigationStack: false) {
-            ICloudWaitScene(answer: .dataAfter(.seconds(3)))
-        },
-        SceneEntry("iCloudWaitNothing", ticket: 106, fixtures: [.notSetUp], inNavigationStack: false) {
-            ICloudWaitScene(answer: .never)
-        },
-        SceneEntry("paywall", ticket: 52, fixtures: [.notSetUp, .subscriptionEnded, .firstDay]) { PaywallScreen() },
-        SceneEntry("trialReminder", ticket: 52, fixtures: [.notSetUp]) { TrialReminderScene() },
-
-        // Every day
-        SceneEntry("today", ticket: 112, fixtures: [
-            .firstDay, .threeOfFive, .goalMet, .sevenOfFive, .dayOff, .streakEnded, .passRunning,
-            .appsUnreadable, .registrationFailing, .paymentProblem,
-        ]) { TodayScreen() },
-        SceneEntry("recap", ticket: 113, fixtures: [
-            .goalMet, .goalMetOneCommit, .goalMetThirty, .goalMetFirstDay, .goalMetSeen,
-        ]) { RecapScreen() },
-        SceneEntry("afterTheGoal", ticket: 113, fixtures: [.goalMet, .goalMetThirty]) { AfterTheGoalScreen() },
-        SceneEntry("share", ticket: 114, fixtures: [.goalMet, .twoAccounts, .firstDay, .dayOff, .subscriptionEnded]) {
-            ShareScreen(subject: .streak)
-        },
-        SceneEntry("cards", ticket: 122, fixtures: [.threeOfFive]) { TodayCards() },
-        SceneEntry("motivation", ticket: 125, fixtures: [.firstDay, .threeOfFive, .goalMet, .sevenOfFive]) {
-            MotivationScene()
-        },
-
-        // History and You
-        SceneEntry("history", ticket: 115, fixtures: [
-            .yearOfHistory, .threeOfFive, .threeDays, .firstDay, .dayOff, .subscriptionEnded,
-        ]) { HistoryScreen() },
-        SceneEntry("you", ticket: 116, fixtures: [.yearOfHistory, .threeOfFive, .firstDay, .streakEnded]) {
-            YouScreen()
-        },
-
-        // Settings and its pages
-        SceneEntry("settings", ticket: 118, fixtures: [.threeOfFive, .twoAccounts, .passRunning, .subscriptionEnded]) {
-            SettingsScreen()
-        },
-        SceneEntry("settingsICloudOff", ticket: 118, fixtures: [.threeOfFive]) {
-            SettingsScreen().iCloudStatus(.signedOut)
-        },
-        SceneEntry("settingsICloudFull", ticket: 118, fixtures: [.threeOfFive]) {
-            SettingsScreen().iCloudStatus(.full)
-        },
-        SceneEntry("settingsICloudPaused", ticket: 270, fixtures: [.threeOfFive]) {
-            SettingsScreen().iCloudStatus(.deletedInICloud)
-        },
-        SceneEntry("settingsGoal", ticket: 118, fixtures: [.threeOfFive, .goalMet]) { SettingsPageScreen(page: .goal) },
-        SceneEntry("settingsDays", ticket: 118, fixtures: [.threeOfFive, .dayOff]) { SettingsPageScreen(page: .days) },
-        SceneEntry("settingsDayEnd", ticket: 118, fixtures: [.threeOfFive]) { SettingsPageScreen(page: .dayEnd) },
-        SceneEntry("settingsLockedApps", ticket: 118, fixtures: [.threeOfFive]) {
-            SettingsPageScreen(page: .lockedApps)
-        },
-        SceneEntry("whatCounts", ticket: 119, fixtures: [.twoAccounts]) { WhatCountsScreen() },
-        SceneEntry("notifications", ticket: 120, fixtures: [.threeOfFive]) { NotificationSettingsScreen() },
-        SceneEntry("notificationsNotAsked", ticket: 120, fixtures: [.threeOfFive]) {
-            NotificationSettingsScreen().environment(\.notificationSystem, FakeNotificationSystem.starting(.notAsked))
-        },
-        SceneEntry("notificationsOff", ticket: 120, fixtures: [.threeOfFive]) {
-            NotificationSettingsScreen().environment(\.notificationSystem, FakeNotificationSystem.starting(.denied))
-        },
-        SceneEntry("accounts", ticket: 104, fixtures: [.twoAccounts, .reconnectGitHub]) { AccountsScreen() },
-        SceneEntry("emergencyPass", ticket: 101, fixtures: [.threeOfFive, .passRunning, .passUsed]) {
-            EmergencyPassScreen()
-        },
-        SceneEntry("subscription", ticket: 124, fixtures: [.threeOfFive, .paymentProblem, .lifetime, .subscriptionEnded]) {
-            SubscriptionScreen()
-        },
-        // Mail is off in Help's scenes, so "Send feedback" opens the copy
-        // page on every simulator.
-        SceneEntry("help", ticket: 67, fixtures: [.threeOfFive]) {
-            HelpScreen(canSendMail: { false })
-        },
-        SceneEntry("helpTranslation", ticket: 67, fixtures: [.threeOfFive]) {
-            HelpScreen(canSendMail: { false }, context: .german)
-        },
-        SceneEntry("helpCopy", ticket: 67, fixtures: [.threeOfFive, .twoAccounts]) { HelpCopyScene() },
-
-        // When something is off
-        SceneEntry("subscriptionEnded", ticket: 124, fixtures: [.subscriptionEnded, .billingRetry],
-                   inNavigationStack: false) { SubscriptionEndedScreen() },
-        SceneEntry("reconnectGitHub", ticket: 123, fixtures: [.reconnectGitHub]) {
-            ProblemScreen(problem: .reconnectGitHub)
-        },
-        SceneEntry("gitHubNotConnected", ticket: 123, fixtures: [.gitHubNotConnected]) {
-            ProblemScreen(problem: .gitHubNotConnected)
-        },
-        SceneEntry("screenTimeOff", ticket: 123, fixtures: [.screenTimeOff]) {
-            ProblemScreen(problem: .screenTimeOff)
-        },
-
-        // Tools
-        SceneEntry("designSystem", ticket: 87, fixtures: [.threeOfFive]) { DesignSystemGallery() },
-        SceneEntry("dotField", ticket: 107, fixtures: [.threeOfFive], inNavigationStack: false) { DotFieldGallery() },
-        // Broken on purpose: a button with no label, so the accessibility
-        // audit's own test sees the audit fail. Exempt in AuditExemptions.
-        SceneEntry("auditSelfTest", ticket: 193, fixtures: [.threeOfFive]) {
-            Button {} label: { Rectangle().fill(.textPrimary).frame(width: 44, height: 44) }
-                .accessibilityIdentifier("audit.unlabelled")
-        },
+    /// One line per feature, in alphabetical order.
+    @MainActor static let sets: [SceneSet] = [
+        .accounts,
+        .cards,
+        .designSystem,
+        .emergencyPass,
+        .filters,
+        .help,
+        .history,
+        .motivation,
+        .notifications,
+        .onboarding,
+        .paywall,
+        .problems,
+        .recap,
+        .secondDevice,
+        .settings,
+        .share,
+        .shell,
+        .subscription,
+        .today,
+        .you,
     ]
+
+    /// Every scene, each on its own fixtures and then on those other features
+    /// add to it.
+    @MainActor static let all: [SceneEntry] = sets.flatMap(\.scenes).map { entry in
+        entry.adding(fixtures: sets.flatMap { $0.alsoOn[entry.name] ?? [] })
+    }
 
     @MainActor static func entry(named name: String) -> SceneEntry? {
         all.first { $0.name == name }
@@ -163,7 +54,7 @@ struct SceneEntry: Identifiable {
     /// The ticket that builds the screen.
     let ticket: Int
     /// The fixtures it is rendered on in tests; the first is the default.
-    let fixtures: [Fixture]
+    private(set) var fixtures: [Fixture]
     /// Whether it opens as the root of a navigation stack, as a tab or a
     /// pushed screen does. A flow with a stack of its own doesn't.
     let inNavigationStack: Bool
@@ -179,5 +70,21 @@ struct SceneEntry: Identifiable {
         self.inNavigationStack = inNavigationStack
         self.make = { AnyView(make()) }
     }
+
+    /// The same scene, on these fixtures too.
+    func adding(fixtures more: [Fixture]) -> SceneEntry {
+        var entry = self
+        entry.fixtures += more
+        return entry
+    }
+}
+
+/// One feature's scenes, and the fixtures of its own that it adds to another
+/// feature's scene: a card puts Today on the fixture that shows it.
+struct SceneSet {
+    let scenes: [SceneEntry]
+    /// By the other scene's name. They come after the scene's own fixtures,
+    /// in the order of `SceneRegistry.sets`.
+    var alsoOn: [String: [Fixture]] = [:]
 }
 #endif
