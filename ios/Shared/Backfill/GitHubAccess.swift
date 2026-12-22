@@ -20,7 +20,7 @@ struct GitHubAccess: Sendable {
         let tokens = GitHubTokenStore()
         self.init(heldAccounts: { try tokens.accounts() }, accessToken: { account in
             try await tokens.manager(for: account, client: client).currentAccessToken()
-        }, now: { Date() }, transport: { try await URLSession.shared.data(for: $0) })
+        }, now: { Date() }, transport: GitHubHistory.liveTransport)
     }
 
     init(heldAccounts: @escaping @Sendable () throws -> Set<GitHubUserID>,
@@ -49,10 +49,9 @@ struct GitHubAccess: Sendable {
     /// `account`'s access token. Throws `tokenStopped` when GitHub no
     /// longer accepts it, and `unreachable` when renewing it got no answer.
     ///
-    /// A refusal is asked once more: another renewal in this process (the
-    /// account refresh, or another run) may have just replaced the token,
-    /// and GitHub refuses a refresh token used twice. The second ask reads
-    /// the token it saved.
+    /// Renewals at the same moment share one request (`TokenManager`). A
+    /// refusal is still asked once more: the user may have signed in again
+    /// meanwhile, and the second ask reads the token that saved.
     func token(for account: GitHubUserID) async throws -> String {
         do {
             return try await accessToken(account)

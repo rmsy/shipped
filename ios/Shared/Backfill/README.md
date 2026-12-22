@@ -5,7 +5,9 @@ Paths are from `ios/`.
 `Shared/Backfill/` reads from GitHub with this device's GitHub token (#103), for
 three things the Worker can't give: the user's last 28 days for the goal step,
 holes in history older than the Worker's 7-day log, and the list of orgs and repos
-for the filter screens. The REST calls are in `Shared/Backend/GitHubHistory.swift`.
+for the filter screens. The REST calls are in `Shared/Backend/GitHubHistory.swift`,
+the device's one GitHub client: every request to GitHub's API is built there and its
+answer read there, the connect step's `GET /user` included (#404).
 
 Only a device that holds a token does any of this: it gets one by connecting or
 reauthorizing (see [Accounts](../Accounts/README.md)). An expired or revoked token
@@ -99,11 +101,19 @@ the repo list then wait until the time GitHub gave, or a minute when it gave non
 ## Tokens
 
 Each account's token is renewed through the Worker when it is close to expiring
-(`TokenManager`). A refused renewal is asked once more, since another renewal in
-the app (the account refresh, or another run) may have just replaced the token and
-GitHub refuses a refresh token used twice. Refused again, or a 401 from GitHub,
-and the token has stopped: that account is left alone, quietly, until the device
-reauthorizes.
+(`TokenManager`), and callers that need one at the same moment share it (see
+[Accounts](../Accounts/README.md#refreshing)). A refused renewal is still asked once
+more, since the user may have signed in again meanwhile. Refused again, or a 401 from
+GitHub, and the token has stopped: that account is left alone, quietly, for the rest
+of the run. The next run asks again, so reauthorizing on this device is all it takes.
+
+**A 401 doesn't force a renewal** (#404). A token is renewed five minutes before it
+expires, so GitHub refusing one that should still work almost always means it was
+revoked, and then its refresh token is refused too. Forcing one would only add a
+request that uses up a refresh token. Where the token was good after all (another
+renewal replaced it mid-run, or the phone's clock is wrong), nothing is lost: gap
+filling keeps the hole and the repo list stays as it was, and a later run reads them
+with the token saved by then.
 
 ## The app's way in (`Backfill`)
 

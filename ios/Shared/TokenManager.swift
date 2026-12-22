@@ -48,8 +48,8 @@ public enum TokenManagerError: Error, Equatable, CustomStringConvertible {
 }
 
 /// Actor that owns GitHub OAuth tokens. Handles the initial PKCE code
-/// exchange, proactive refresh near expiry, and forced refresh after a 401
-/// from the REST client. Never exposes mutating state outside its isolation.
+/// exchange, and the refresh near expiry, one at a time whoever asks. Never
+/// exposes mutating state outside its isolation.
 public actor TokenManager {
     // MARK: - Keychain account names
     public static let accessAccount = "github.oauth.access"
@@ -66,6 +66,11 @@ public actor TokenManager {
     private let now: @Sendable () -> Date
     private let proactiveRefreshWindow: TimeInterval
     private let authorizer: RequestAuthorizer?
+
+    /// The renewal under way, if any. An actor lets another call in at each
+    /// `await`, and GitHub refuses a refresh token used twice, so whoever
+    /// needs a renewal meanwhile shares this one.
+    private var renewal: Task<String, Error>?
 
     public init(storage: TokenStorage,
                 workerBaseURL: URL,
@@ -108,22 +113,18 @@ public actor TokenManager {
             throw TokenManagerError.notSignedIn
         }
         if existing.accessExpiresAt.timeIntervalSince(now()) < proactiveRefreshWindow {
-            let refreshed = try await refresh(using: existing)
-            try persist(refreshed)
-            return refreshed.accessToken
+            return try await renew(existing)
         }
         return existing.accessToken
     }
 
-    /// Unconditional refresh — called after a 401 from `GitHubClient`.
+    /// Unconditional refresh, or the one already under way.
     @discardableResult
     public func forceRefresh() async throws -> String {
         guard let existing = try load() else {
             throw TokenManagerError.notSignedIn
         }
-        let refreshed = try await refresh(using: existing)
-        try persist(refreshed)
-        return refreshed.accessToken
+        return try await renew(existing)
     }
 
     /// Returns the currently-persisted tokens, if any.
@@ -145,6 +146,30 @@ public actor TokenManager {
     }
 
     // MARK: - Internals
+
+    /// Renews `existing` and saves the result, or waits for the renewal
+    /// already under way. A caller that is cancelled stops waiting at once,
+    /// but the renewal goes on: GitHub may have replaced the refresh token
+    /// already, and the new one must be saved.
+    private func renew(_ existing: Tokens) async throws -> String {
+        let renewal = self.renewal ?? Task {
+            defer { self.renewal = nil }
+            let refreshed = try await refresh(using: existing)
+            try persist(refreshed)
+            return refreshed.accessToken
+        }
+        self.renewal = renewal
+        // Waiting on the task itself would ignore the caller's cancellation;
+        // a stream ends with it.
+        let answer = AsyncThrowingStream<String, Error> { continuation in
+            Task {
+                continuation.yield(with: await renewal.result)
+                continuation.finish()
+            }
+        }
+        for try await token in answer { return token }
+        throw CancellationError()
+    }
 
     private func refresh(using existing: Tokens) async throws -> Tokens {
         let payload: [String: String] = [

@@ -9,6 +9,9 @@ public protocol GitHubTokenStoring: Sendable {
     /// The accounts this device holds a token for.
     func accounts() throws -> Set<GitHubUserID>
     func delete(for account: GitHubUserID) throws
+    /// The token manager for `account`'s tokens here, which renews them
+    /// through `client`'s Worker.
+    func manager(for account: GitHubUserID, client: WorkerClient) -> TokenManager
 }
 
 /// This device's GitHub tokens, one set per linked account, in the
@@ -40,6 +43,29 @@ public struct GitHubTokenStore: GitHubTokenStoring {
             try items.delete(account: name)
         }
     }
+
+    /// The same manager each time for one account and Worker, in this
+    /// process: it is what keeps two callers from renewing at once.
+    public func manager(for account: GitHubUserID, client: WorkerClient) -> TokenManager {
+        let key = ManagerKey(service: items.service, accessGroup: items.accessGroup, account: account,
+                             worker: client.baseURL)
+        return Self.managers.withLock { managers in
+            if let manager = managers[key] { return manager }
+            let manager = TokenManager(storage: storage(for: account), workerBaseURL: client.baseURL,
+                                       authorizer: client.authorizer)
+            managers[key] = manager
+            return manager
+        }
+    }
+
+    private struct ManagerKey: Hashable {
+        let service: String
+        let accessGroup: String?
+        let account: GitHubUserID
+        let worker: URL
+    }
+
+    private static let managers = Locked<[ManagerKey: TokenManager]>([:])
 }
 
 /// One account's slice of the token items: `TokenManager`'s names, each
@@ -72,8 +98,7 @@ struct AccountTokenStorage: TokenStorage {
 }
 
 extension GitHubTokenStoring {
-    /// The token manager for `account`'s tokens here, which renews them
-    /// through `client`'s Worker.
+    /// A new manager each time, for a store in a test.
     public func manager(for account: GitHubUserID, client: WorkerClient) -> TokenManager {
         TokenManager(storage: storage(for: account), workerBaseURL: client.baseURL, authorizer: client.authorizer)
     }
