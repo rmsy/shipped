@@ -85,12 +85,16 @@ final class WidgetRefreshTests: StoreTestCase {
 
     func testTheLockReasonReloadsOnlyWhenItChangesTheFace() throws {
         let (store, reloads) = try refreshedStore()
+        try store.update(.deviceMarkers) { $0.lastLock = LockOutcome(reason: .reconnect) }
+        XCTAssertEqual(reloads.count, 1, "still locked, with the same progress")
         try store.update(.deviceMarkers) { $0.lastLock = LockOutcome(reason: .passRunning) }
-        XCTAssertEqual(reloads.count, 1, "a running pass shows the same progress")
+        XCTAssertEqual(reloads.count, 2, "a running pass opens the apps before the goal")
+        try store.update(.deviceMarkers) { $0.lastLock = LockOutcome(reason: .goalNotMet) }
+        XCTAssertEqual(reloads.count, 3, "the pass ended")
         try store.update(.deviceMarkers) { $0.lastLock = LockOutcome(reason: .subscriptionEnded) }
-        XCTAssertEqual(reloads.count, 2)
+        XCTAssertEqual(reloads.count, 4)
         try store.update(.deviceMarkers) { $0.lastLock = LockOutcome(reason: .notSetUp) }
-        XCTAssertEqual(reloads.count, 3)
+        XCTAssertEqual(reloads.count, 5)
     }
 
     func testOtherMarkersReloadNothing() throws {

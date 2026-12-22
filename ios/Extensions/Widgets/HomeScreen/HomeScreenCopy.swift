@@ -66,12 +66,17 @@ enum HomeScreenCopy {
     }
 
     /// The medium Today widget's last line: what's left, or how the day
-    /// stands.
+    /// stands. It promises an unlock only while the apps wait for the goal.
     static func status(_ model: WidgetModel) -> Text? {
         switch model.state {
         case .counting:
             guard !model.isGoalMet else { return WidgetCopy.goalMet }
-            return Text("\(model.remaining ?? 0) more to unlock", tableName: table,
+            let remaining = model.remaining ?? 0
+            if model.appsAlreadyOpen {
+                return Text("\(remaining) more to your goal", tableName: table,
+                            comment: "Medium Today widget, while apps are already open, as during an emergency pass: commits left before today's goal is met.")
+            }
+            return Text("\(remaining) more to unlock", tableName: table,
                         comment: "Medium Today widget: commits left before today's goal is met and apps unlock.")
         case .dayOff:
             return WidgetCopy.dayOff

@@ -178,6 +178,58 @@ final class WidgetModelTests: XCTestCase {
         XCTAssertEqual(entries[1].model.streak, 1)
     }
 
+    // MARK: An emergency pass
+
+    /// Thursday's input, 3 of 5 with `lock` the last decision.
+    private func threeOfFive(_ lock: LockOutcome?) throws -> WidgetInput {
+        WidgetInput(settings: try Counting.settings(goal: 5), days: [try today(3)], lastLock: lock)
+    }
+
+    private func appsAlreadyOpen(_ lock: LockOutcome?) throws -> Bool {
+        try WidgetModel.make(threeOfFive(lock), at: thursday(), timeZone: Counting.chicago()).appsAlreadyOpen
+    }
+
+    func testARunningPassLeavesTheAppsOpen() throws {
+        let pass = LockOutcome(reason: .passRunning, until: try thursday().addingTimeInterval(60))
+        XCTAssertTrue(try appsAlreadyOpen(pass))
+        let met = WidgetInput(settings: try Counting.settings(goal: 3), days: [try today(3)], lastLock: pass)
+        XCTAssertFalse(try WidgetModel.make(met, at: thursday(), timeZone: Counting.chicago()).appsAlreadyOpen,
+                       "nothing waits for a goal that is met")
+    }
+
+    func testAnEndedPassSaysNothingAboutNow() throws {
+        XCTAssertFalse(try appsAlreadyOpen(LockOutcome(reason: .passRunning, until: try thursday())))
+    }
+
+    func testWithNoPassTheGoalOpensTheApps() throws {
+        XCTAssertFalse(try appsAlreadyOpen(nil), "no decision yet")
+        for reason in [LockReason.goalNotMet, .reconnect, .goalMet] {
+            XCTAssertFalse(try appsAlreadyOpen(LockOutcome(reason: reason, until: try thursdayEnds())), "\(reason)")
+        }
+    }
+
+    func testTimelineTurnsBackWhenThePassEnds() throws {
+        let ends = try thursday().addingTimeInterval(30 * 60)
+        let entries = try WidgetModel.timeline(threeOfFive(LockOutcome(reason: .passRunning, until: ends)),
+                                               from: thursday(), timeZone: Counting.chicago())
+        XCTAssertEqual(entries.map(\.date), [try thursday(), ends, try thursdayEnds()])
+        XCTAssertEqual(entries.map(\.model.appsAlreadyOpen), [true, false, false])
+        XCTAssertEqual(entries[1].model.state, .counting(counted: 3, goal: 5))
+    }
+
+    func testTimelineWithAPassPastTheDaysEnd() throws {
+        // 3:30 AM on Friday, half an hour before Thursday ends.
+        let now = try thursdayEnds().addingTimeInterval(-30 * 60)
+        let ends = try thursdayEnds().addingTimeInterval(20 * 60)
+        let entries = try WidgetModel.timeline(threeOfFive(LockOutcome(reason: .passRunning, until: ends)),
+                                               from: now, timeZone: Counting.chicago())
+        XCTAssertEqual(entries.map(\.date), [now, try thursdayEnds(), ends])
+        XCTAssertEqual(entries.map(\.model.appsAlreadyOpen), [true, true, false])
+        let friday = try Counting.day("2026-12-18")
+        XCTAssertEqual(entries.map(\.model.day), [try Counting.day("2026-12-17"), friday, friday])
+        XCTAssertEqual(entries[2].model.state, .counting(counted: 0, goal: 5))
+    }
+
     // MARK: The latest commits
 
     /// A commit with a message, pushed straight to the default branch at

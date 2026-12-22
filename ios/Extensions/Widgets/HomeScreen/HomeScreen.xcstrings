@@ -4,6 +4,9 @@
     "%lld more to unlock" : {
       "comment" : "Medium Today widget: commits left before today's goal is met and apps unlock."
     },
+    "%lld more to your goal" : {
+      "comment" : "Medium Today widget, while apps are already open, as during an emergency pass: commits left before today's goal is met."
+    },
     "%lld-day streak." : {
       "comment" : "VoiceOver, Streak widget: the current streak, in days."
     },

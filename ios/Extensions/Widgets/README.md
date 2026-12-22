@@ -14,9 +14,10 @@ only: no network, no Firebase, no Sentry.
   sentence for today's progress), so each string is approved and
   translated once. Each family's own copy type and catalog keep only the
   strings it alone shows. `WidgetTimeline` is the one timeline rule: the
-  entries for now and for when today ends, a fresh timeline within the
-  hour, and, when the store can't be read, one entry with no model and
-  another try in 15 minutes. A new widget builds its timeline with it.
+  entries for now and for each later change known in advance (below), a
+  fresh timeline within the hour, and, when the store can't be read, one
+  entry with no model and another try in 15 minutes. A new widget builds its
+  timeline with it.
 
 - **What they show** comes from `WidgetModel` in SharedKit
   (`Shared/Widgets/`): today's progress toward the goal, the streak, the
@@ -25,8 +26,13 @@ only: no network, no Firebase, no Sentry.
   This week, starting on the locale's first weekday as History does.
   Days before the user started fresh are left out, as in the app.
   `WidgetInput.read(from:)` reads what they need, and
-  `WidgetModel.timeline(_:from:timeZone:)` gives the entries for now and for
-  when today ends, so a widget moves to the next day on time by itself.
+  `WidgetModel.timeline(_:from:timeZone:)` gives the entries for now, for
+  when today ends and for when a running emergency pass ends, so a widget
+  moves on by itself, on time.
+- **While the apps are already open** for a reason other than the goal, such
+  as a running pass, Today's commits doesn't say they will unlock
+  (`WidgetModel.appsAlreadyOpen`, from the last lock decision by
+  `LockOutcome.appsAlreadyOpen(at:)`).
 - **The Home Screen widgets** are small Today, Today's commits (medium),
   Streak (small) and This week (medium). Today's commits hides the commits'
   messages until the user turns them on in the widget's settings, and shows
