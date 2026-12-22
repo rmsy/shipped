@@ -20,6 +20,12 @@ enum Arrival {
         /// ask from next time (`nil`: all 7 days).
         var isCatchUp = false
         var logAsOf: Date?
+        /// The Worker sent this, in a push or its log, so each commit's
+        /// times are when GitHub received it: only then can a commit count
+        /// on a day that already closed. Off unless the caller says so: the
+        /// gap fill's times can be a commit's own date, which anyone can
+        /// set.
+        var fromWorker = false
     }
 
     /// Takes in `contents` at `now`. Returns whether anything in the store
@@ -36,7 +42,8 @@ enum Arrival {
                 try transaction.write(.settings, settings)
                 changed = true
             }
-            if try addCommits(contents.commits, transaction, settings: settings, now: now, timeZone: timeZone) {
+            if try addCommits(contents.commits, fromWorker: contents.fromWorker, transaction, settings: settings,
+                              now: now, timeZone: timeZone) {
                 changed = true
             }
 
@@ -59,22 +66,28 @@ enum Arrival {
     }
 
     /// Files each commit into its days (`DayLedger.filing`) and saves the
-    /// days that changed. A day that already closed keeps its close. Today's
+    /// days that changed. A day that already closed keeps its close, unless
+    /// the Worker received the commits inside it (`fromWorker`): then it is
+    /// worked out again with them (`DayProgress.countingLate`). Today's
     /// record notes when the goal was first met, once. A day written by a
     /// newer version of the app is left as it is.
-    private static func addCommits(_ commits: [WireCommit], _ transaction: StoreTransaction,
+    private static func addCommits(_ commits: [WireCommit], fromWorker: Bool, _ transaction: StoreTransaction,
                                    settings: UserSettings, now: Date, timeZone: TimeZone) throws -> Bool {
         guard !commits.isEmpty else { return false }
         // Every day that could be read; one missing was written by a newer app.
         var stored: [DayKey: DayRecord] = [:]
-        let filed = try DayLedger.filing(commits.map(CommitRecord.init(wire:)), dayEnd: settings.dayEnd.value,
-                                         timeZone: timeZone) { day -> DayRecord? in
+        let delivered = commits.map(CommitRecord.init(wire:))
+        func read(_ day: DayKey) throws -> DayRecord? {
             do {
-                stored[day] = try transaction.read(.day(day))
-                return stored[day]
+                return try transaction.read(.day(day))
             } catch SharedStoreError.newerFormat {
                 return nil
             }
+        }
+        let filed = try DayLedger.filing(delivered, dayEnd: settings.dayEnd.value,
+                                         timeZone: timeZone) { day -> DayRecord? in
+            stored[day] = try read(day)
+            return stored[day]
         }
         let today = try DayBoundary.day(containing: now, dayEnd: settings.dayEnd.value, timeZone: timeZone).day
 
@@ -84,6 +97,11 @@ enum Arrival {
             var record = filedRecord
             if day == today, record.close == nil, record.goalMetAt == nil {
                 record.goalMetAt = try DayProgress.goalMetAt(record, settings: settings, timeZone: timeZone)
+            }
+            if fromWorker, record.close != nil {
+                let dayBefore = try day.adding(days: -1).flatMap(read)?.close
+                record = try DayProgress.countingLate(record, delivered: delivered, since: old,
+                                                      dayBefore: dayBefore, settings: settings, timeZone: timeZone)
             }
             guard record != old else { continue }
             try transaction.write(.day(day), record)

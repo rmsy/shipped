@@ -69,7 +69,8 @@ public enum CatchUp {
             // A refused account's rows weren't in this answer: keep asking
             // from where it was, so they come back once its key works.
             contents = Arrival.Contents(commits: answer.commits, accounts: answer.accounts, refused: refused,
-                                        isCatchUp: true, logAsOf: refused.isEmpty ? answer.asOf : markers.logAsOf)
+                                        isCatchUp: true, logAsOf: refused.isEmpty ? answer.asOf : markers.logAsOf,
+                                        fromWorker: true)
         } catch WorkerError.unreachable {
             return .offline
         } catch WorkerError.worker(let body, _) where body.code == .badLinkKey || body.code == .needsReconnect {

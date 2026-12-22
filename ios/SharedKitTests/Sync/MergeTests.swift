@@ -101,6 +101,34 @@ final class MergeTests: XCTestCase {
         XCTAssertNil(merged.goalMetAt)
     }
 
+    /// #565: a close worked out again with commits that arrived late.
+    func testAReopenedCloseWinsOverTheMissedOneOnEveryDevice() throws {
+        let t = try C.time("2026-12-16T05:50:00Z")
+        let basis = DayEndBasis(dayEnd: .fourAM, timeZone: "America/Chicago",
+                                changedAt: try C.time("2026-12-01T00:00:00Z"))
+        let missed = DayClose(goal: 2, counted: 0, kind: .counting, closedAt: try C.time("2026-12-16T10:00:00Z"),
+                              countedBy: basis)
+        var met = missed
+        met.counted = 2
+        let commits = try [C.direct(1, at: t), C.direct(2, at: t)]
+        let reopened = try day(commits, goalMetAt: t, close: met)
+        // The other device closed it at another moment, and may or may not
+        // hold the commits yet.
+        var theirs = missed
+        theirs.closedAt = try C.time("2026-12-16T09:59:58Z")
+        for other in try [day([], close: missed), day([], close: theirs), day(commits, close: theirs)] {
+            let merged = try symmetric(reopened, other, Merge.days)
+            XCTAssertEqual(merged.close, met)
+            XCTAssertEqual(merged.goalMetAt, t)
+            XCTAssertEqual(merged.commits.count, 2)
+            // Syncing the same versions again changes nothing.
+            XCTAssertEqual(try symmetric(merged, other, Merge.days), merged)
+            XCTAssertEqual(try symmetric(merged, reopened, Merge.days), merged)
+        }
+        XCTAssertEqual(try threeWay(reopened, try day([], close: missed), try day(commits, close: theirs),
+                                    Merge.days).close, met)
+    }
+
     func testAClosedDayKeepsItsGoalWhenAnotherDeviceStillHasItOpen() throws {
         let t = try C.time("2026-12-15T15:00:00Z")
         let met = DayClose(goal: 1, counted: 1, kind: .counting, closedAt: try C.time("2026-12-16T10:00:00Z"))

@@ -27,9 +27,11 @@ public struct CountedCommit: Equatable, Sendable {
 /// Foundation's `Progress`.)
 ///
 /// A day that has ended keeps the progress and goal it ended with: only
-/// `countedCommits` works it out again by the settings passed in. The one
-/// exception is a change of the day end or the time zone, which moves
-/// commits across the bounds of the day before today (`movingBounds`).
+/// `countedCommits` works it out again by the settings passed in. Two
+/// things change a close after the fact: a change of the day end or the
+/// time zone, which moves commits across the bounds of the day before today
+/// (`movingBounds`), and commits the Worker received inside the day that
+/// reached the phone after it closed (`countingLate`).
 public enum DayProgress {
     /// The day's commits that count, each once, in commit ID order, by the
     /// settings passed in, even for a day that has ended.
@@ -96,7 +98,8 @@ public enum DayProgress {
     /// when the goal was met (`nil` unless it was met on a counting day). A
     /// day that already ended is returned unchanged, so later changes to the
     /// goal, filters or rules never rewrite it (only a moved day end does,
-    /// through `movingBounds`).
+    /// through `movingBounds`, and commits received in time that arrived
+    /// late, through `countingLate`).
     public static func closeDay(_ record: DayRecord, settings: UserSettings, timeZone: TimeZone,
                                 closedAt: Date, subscriptionLapsed: Bool) throws -> DayRecord {
         guard record.close == nil else { return record }
@@ -163,6 +166,117 @@ public enum DayProgress {
         // goal on top of what it closed with.
         result.goalMetAt = metAt(counted, goal: close.goal)
             ?? (came.isEmpty ? record.goalMetAt : metAt(came, goal: close.goal - before.counted))
+        return result
+    }
+
+    /// A closed day worked out again after the Worker delivered commits it
+    /// received inside the day: a push that came late, or the log's answer
+    /// after the phone was unreachable when the day ended (Isaac's ruling on
+    /// #565). It only ever raises the count: the goal, the kind and the
+    /// close time stay as they were, so a met day stays met, and a day off
+    /// or a lapsed day gains the commits and still isn't a met day. A met
+    /// day's "met" time is when its commits, in the order they arrived,
+    /// first reached the goal. A day that isn't closed, or that gains
+    /// nothing, is returned unchanged.
+    ///
+    /// The close doesn't say which commits it counted, so the count rises
+    /// only by what it can't have counted. A delivered commit is weighed
+    /// when both the Worker's own times and the day's record put it inside
+    /// the day as it closed (`closedInterval`), with the weight the Worker
+    /// gives it, by `settings`. Then the count gains the larger of:
+    /// - what the delivery adds to what `before` held: a commit new to the
+    ///   day, one that has now landed, a weight that rose;
+    /// - what the delivered commits weigh beyond the close's whole count.
+    ///   A commit can reach the day after it closed without passing here
+    ///   (iCloud, from a device that had it in time, or the gap fill), so
+    ///   it is held already when the Worker delivers it.
+    ///
+    /// So a commit delivered twice never counts twice, and a commit the
+    /// Worker didn't deliver never raises a count. It can count too little:
+    /// a commit held already, delivered without the ones the close
+    /// counted, adds nothing.
+    ///
+    /// A commit doesn't count at all once a setting that decides it changed
+    /// after the day closed (`rulesChanged`): nothing says whether it would
+    /// have counted then, and later changes never rewrite a day.
+    ///
+    /// - Parameters:
+    ///   - record: The day with the delivery filed in.
+    ///   - delivered: The commits as a push or the Worker's log just
+    ///     delivered them, never ones read from GitHub
+    ///     (`Arrival.Contents.fromWorker`).
+    ///   - before: The day as it was stored before the delivery.
+    ///   - dayBefore: The close of the day before, if it has one.
+    public static func countingLate(_ record: DayRecord, delivered: [CommitRecord], since before: DayRecord,
+                                    dayBefore: DayClose?, settings: UserSettings,
+                                    timeZone: TimeZone) throws -> DayRecord {
+        guard let closed = record.close else { return record }
+        let interval = try closedInterval(of: record.day, close: closed, dayBefore: dayBefore, settings: settings,
+                                          timeZone: timeZone)
+        func counted(_ commits: [CommitRecord]) -> [CountedCommit] {
+            commits.compactMap { counting($0, in: interval, settings: settings) }
+        }
+        // Each delivered commit once, as the Worker has it.
+        var arrived = counted(DayLedger.adding(delivered, to: DayRecord(day: record.day)).commits
+            .filter { !rulesChanged(for: $0, after: closed.closedAt, settings) })
+        guard !arrived.isEmpty else { return record }
+        let all = counted(record.commits)
+        let inside = Set(all.map(\.commit.id))
+        arrived.removeAll { !inside.contains($0.commit.id) }
+
+        let ids = Set(arrived.map(\.commit.id))
+        let held = Dictionary(counted(before.commits.filter { ids.contains($0.id) }).map { ($0.commit.id, $0.weight) },
+                              uniquingKeysWith: max)
+        let late = arrived.reduce(0) { $0 + max($1.weight - (held[$1.commit.id] ?? 0), 0) }
+        let gained = max(late, total(arrived) - closed.counted)
+        guard gained > 0 else { return record }
+
+        var close = closed
+        close.counted += gained
+        var result = record
+        result.close = close
+        guard close.met else { return result }
+        // If the filters now count less than the close did, the day's
+        // commits don't reach the goal by themselves: then it was met by
+        // the last of the delivered ones.
+        let met = metAt(all, goal: close.goal) ?? arrived.map(\.countedAt).max()
+        // A day that was met already can only have been met sooner.
+        result.goalMetAt = [closed.met ? record.goalMetAt : nil, met].compactMap { $0 }.min()
+        return result
+    }
+
+    /// Whether a setting that decides if `commit` counts changed after
+    /// `time`: the branch rule or its repo's own, the co-authored setting,
+    /// or its owner's or repo's switch. A setting added to `counting`
+    /// belongs here too. Not the accounts: the Worker holds a commit only
+    /// for an account that was linked when it was pushed.
+    private static func rulesChanged(for commit: CommitRecord, after time: Date, _ settings: UserSettings) -> Bool {
+        let repo = commit.repo.lowercased()
+        let owner = String(repo.prefix { $0 != "/" })
+        let changes = [settings.branchRule.changedAt, settings.coAuthored.changedAt,
+                       settings.repoBranchRules[repo]?.changedAt, settings.ownerSwitches[owner]?.changedAt,
+                       settings.repoSwitches[repo]?.changedAt]
+        return changes.contains { $0.map { $0 > time } ?? false }
+    }
+
+    /// The bounds a closed day was counted by. It ends by its close's day
+    /// end and zone (`DayClose.countedBy`), or by the ones passed in for a
+    /// close from before that was recorded. It starts where the day before
+    /// ended by that day's own close: a day whose end moved keeps the
+    /// start it closed with (`DayRefiler`), and a commit never counts on
+    /// two closed days.
+    private static func closedInterval(of day: DayKey, close: DayClose, dayBefore: DayClose?,
+                                       settings: UserSettings, timeZone: TimeZone) throws -> DayInterval {
+        func interval(of day: DayKey, by basis: DayEndBasis?) throws -> DayInterval {
+            if let basis, let zone = TimeZone(identifier: basis.timeZone) {
+                return try DayBoundary.interval(of: day, dayEnd: basis.dayEnd, timeZone: zone)
+            }
+            return try DayBoundary.interval(of: day, dayEnd: settings.dayEnd.value, timeZone: timeZone)
+        }
+        var result = try interval(of: day, by: close.countedBy)
+        if let basis = dayBefore?.countedBy, let yesterday = day.adding(days: -1) {
+            result.start = try interval(of: yesterday, by: basis).end
+        }
         return result
     }
 

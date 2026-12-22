@@ -368,4 +368,220 @@ final class ProgressTests: XCTestCase {
         XCTAssertEqual(moved.close?.met, false)
         XCTAssertNil(moved.goalMetAt)
     }
+
+    // MARK: Commits received in time that arrived late (#565)
+
+    /// `day` after the Worker delivered `commits`, which it didn't hold.
+    private func late(_ day: DayRecord, _ commits: [CommitRecord], _ settings: UserSettings) throws -> DayRecord {
+        try DayProgress.countingLate(DayLedger.adding(commits, to: day), delivered: commits, since: day,
+                                     dayBefore: nil, settings: settings, timeZone: try Counting.chicago())
+    }
+
+    /// `day`, which holds `commits` already, after the Worker delivered them.
+    private func redelivered(_ day: DayRecord, _ commits: [CommitRecord],
+                             _ settings: UserSettings) throws -> DayRecord {
+        try DayProgress.countingLate(day, delivered: commits, since: day, dayBefore: nil, settings: settings,
+                                     timeZone: try Counting.chicago())
+    }
+
+    func testLateCommitsReceivedInsideAClosedDayMeetIt() throws {
+        let settings = try Counting.settings(goal: 2)
+        let day = try closed([], goal: 2)
+        XCTAssertEqual(day.close?.met, false)
+        // 11:50 PM and 11:51 PM on the 15th.
+        let first = try Counting.direct(1, at: try Counting.time("2026-12-16T05:50:00Z"))
+        let second = try Counting.direct(2, at: try Counting.time("2026-12-16T05:51:00Z"))
+
+        let met = try late(day, [first, second], settings)
+        var close = try XCTUnwrap(day.close)
+        close.counted = 2
+        XCTAssertEqual(met.close, close, "the goal, kind, close time and day end stay")
+        XCTAssertEqual(met.close?.met, true)
+        XCTAssertEqual(met.goalMetAt, second.landedAt)
+        XCTAssertEqual(met.commits.count, 2)
+    }
+
+    func testALateCommitCountsByTheDayEndTheCloseNames() throws {
+        // The day closed by a 4:00 AM day end; the setting is now 2:00 AM.
+        var settings = try Counting.settings(goal: 1)
+        settings.dayEnd = Stamped(try Counting.dayEnd(120), changedAt: try Counting.time("2026-12-18T00:00:00Z"))
+        let day = try closed([], goal: 1)
+        let threeAM = try Counting.direct(1, at: try Counting.time("2026-12-16T09:00:00Z"))
+        let pastFour = try Counting.direct(2, at: try Counting.time("2026-12-16T10:01:00Z"))
+
+        XCTAssertEqual(try late(day, [threeAM], settings).close?.met, true)
+        XCTAssertEqual(try late(day, [pastFour], settings), DayLedger.adding([pastFour], to: day),
+                       "received a minute after the day ended")
+
+        // A close from before the day end was recorded counts by the setting.
+        var unnamed = day
+        unnamed.close?.countedBy = nil
+        XCTAssertEqual(try late(unnamed, [threeAM], settings).close?.met, false)
+    }
+
+    func testACommitTheDayAlreadyHeldCountsOnlyWhereTheCloseIsShort() throws {
+        let settings = try Counting.settings(goal: 2)
+        let onTime = try Counting.direct(1, at: try Counting.time("2026-12-15T15:00:00Z"))
+        let day = try closed([onTime], goal: 2)
+        XCTAssertEqual(day.close?.counted, 1)
+
+        // Delivered again, the commit the close counted adds nothing.
+        XCTAssertEqual(try redelivered(day, [onTime], settings), day)
+
+        // iCloud added another after the day closed. Delivered by itself,
+        // nothing says the close didn't count it; with the one the close
+        // counted, one of the two can't have counted.
+        let synced = try Counting.direct(2, at: try Counting.time("2026-12-16T05:50:00Z"))
+        let held = DayLedger.adding([synced], to: day)
+        XCTAssertEqual(try redelivered(held, [synced], settings), held)
+        let met = try redelivered(held, [onTime, synced], settings)
+        XCTAssertEqual(met.close?.counted, 2)
+        XCTAssertEqual(met.goalMetAt, synced.landedAt)
+        XCTAssertEqual(try redelivered(met, [onTime, synced], settings), met)
+    }
+
+    func testACommitTheWorkerDidNotDeliverNeverRaisesACount() throws {
+        let settings = try Counting.settings(goal: 2)
+        let onTime = try Counting.direct(1, at: try Counting.time("2026-12-15T15:00:00Z"))
+        let day = try closed([onTime], goal: 2)
+        // The gap fill added a commit after the day closed, with a time
+        // inside it. Then the log delivers the counted one again.
+        let fromGitHub = try Counting.direct(2, at: try Counting.time("2026-12-16T05:50:00Z"))
+        let held = DayLedger.adding([fromGitHub], to: day)
+        XCTAssertEqual(try redelivered(held, [onTime], settings), held)
+    }
+
+    func testARuleChangedSinceTheCloseIsNotMistakenForALateCommit() throws {
+        // Closed at 1 of 2: one commit counted, and one from a repo that was
+        // switched off.
+        var then = try Counting.settings(goal: 2)
+        then.dayEnd = Counting.stamped(.fourAM)
+        then.repoSwitches["rmsy/other"] = Counting.stamped(false)
+        let counted = try Counting.direct(1, at: try Counting.time("2026-12-15T15:00:00Z"))
+        let other = try Counting.direct(2, repo: "rmsy/other", at: try Counting.time("2026-12-15T16:00:00Z"))
+        let day = try close(try record("2026-12-15", [counted, other]), then, at: "2026-12-16T10:00:00Z")
+        XCTAssertEqual(day.close?.counted, 1)
+
+        // The repo is switched on the next morning; then the log delivers
+        // both commits again.
+        var now = then
+        now.repoSwitches["rmsy/other"] = Stamped(true, changedAt: try Counting.time("2026-12-16T14:00:00Z"))
+        XCTAssertEqual(try redelivered(day, [counted, other], now), day)
+    }
+
+    func testALateCommitWhoseRuleChangedSinceTheCloseDoesNotCount() throws {
+        // Closed at 0 of 1 with the repo switched off.
+        var then = try Counting.settings(goal: 1)
+        then.dayEnd = Counting.stamped(.fourAM)
+        then.repoSwitches["rmsy/other"] = Counting.stamped(false)
+        let day = try close(try record("2026-12-15", []), then, at: "2026-12-16T10:00:00Z")
+        // Switched on the next morning, before the log delivers the commit
+        // pushed there in time.
+        var now = then
+        now.repoSwitches["rmsy/other"] = Stamped(true, changedAt: try Counting.time("2026-12-16T14:00:00Z"))
+        let other = try Counting.direct(1, repo: "rmsy/other", at: try Counting.time("2026-12-16T05:50:00Z"))
+        XCTAssertEqual(try late(day, [other], now), DayLedger.adding([other], to: day))
+
+        // The same for its owner's switch, its branch rule and the
+        // co-authored setting.
+        let after = try Counting.time("2026-12-16T14:00:00Z")
+        var owner = then
+        owner.ownerSwitches["rmsy"] = Stamped(true, changedAt: after)
+        var rule = then
+        rule.repoBranchRules["rmsy/shipped"] = Stamped(.anyBranch, changedAt: after)
+        var coAuthored = then
+        coAuthored.coAuthored = Stamped(true, changedAt: after)
+        let lateOne = try Counting.direct(2, at: try Counting.time("2026-12-16T05:50:00Z"))
+        for changed in [owner, rule, coAuthored] {
+            XCTAssertEqual(try late(day, [lateOne], changed).close?.counted, 0)
+        }
+        // A change to another repo leaves it counting.
+        XCTAssertEqual(try late(day, [lateOne], now).close?.met, true)
+    }
+
+    func testALateCommitNeverCountsOnTwoClosedDays() throws {
+        // The day end moved from 4:00 AM to 2:00 AM. The 15th was worked
+        // out again by it and kept the start it closed with; the 14th
+        // still ends at 4:00 AM on the 15th.
+        var settings = try Counting.settings(goal: 1)
+        settings.dayEnd = Counting.stamped(.fourAM)
+        let fourAM = try close(try record("2026-12-14", []), settings, at: "2026-12-15T10:00:00Z")
+        settings.dayEnd = Stamped(try Counting.dayEnd(120), changedAt: try Counting.time("2026-12-16T09:00:00Z"))
+        let day = try close(try record("2026-12-15", []), settings, at: "2026-12-16T10:00:00Z")
+        // 3:00 AM on the 15th: the 14th's.
+        let threeAM = try Counting.direct(1, at: try Counting.time("2026-12-15T09:00:00Z"))
+        let filed = DayLedger.adding([threeAM], to: day)
+
+        XCTAssertEqual(try DayProgress.countingLate(filed, delivered: [threeAM], since: day,
+                                                    dayBefore: fourAM.close, settings: settings,
+                                                    timeZone: try Counting.chicago()), filed)
+        // With no close the day before, the day starts by its own day end.
+        XCTAssertEqual(try late(day, [threeAM], settings).close?.met, true)
+    }
+
+    func testATimeThatDidNotComeFromTheWorkerNeverPutsACommitInsideTheDay() throws {
+        let settings = try Counting.settings(goal: 1)
+        // The day holds the commit with a landing time read from GitHub,
+        // inside the day; it didn't count when the day closed (its repo was
+        // switched off then, say).
+        let inside = try Counting.time("2026-12-16T05:50:00Z")
+        var day = try closed([], goal: 1)
+        day = DayLedger.adding([try Counting.direct(1, at: inside)], to: day)
+        // The Worker has it pushed to a branch then, and landed after the
+        // day ended.
+        let fromWorker = try Counting.commit(1, branch: "feature", receivedAt: inside,
+                                             landedAt: try Counting.time("2026-12-16T20:00:00Z"))
+        let filed = DayLedger.adding([fromWorker], to: day)
+        XCTAssertEqual(try DayProgress.countingLate(filed, delivered: [fromWorker], since: day, dayBefore: nil,
+                                                    settings: settings, timeZone: try Counting.chicago()), filed)
+    }
+
+    func testALateCommitBringsAlongNothingTheFiltersHaveLetInSince() throws {
+        // Closed with a commit from a repo that was switched off, since
+        // switched on.
+        var then = try Counting.settings(goal: 2)
+        then.dayEnd = Counting.stamped(.fourAM)
+        then.repoSwitches["rmsy/other"] = Counting.stamped(false)
+        let other = try Counting.direct(1, repo: "rmsy/other", at: try Counting.time("2026-12-15T15:00:00Z"))
+        let day = try close(try record("2026-12-15", [other]), then, at: "2026-12-16T10:00:00Z")
+        XCTAssertEqual(day.close?.counted, 0)
+        let now = try Counting.settings(goal: 2)
+
+        let lateOne = try Counting.direct(2, at: try Counting.time("2026-12-16T05:50:00Z"))
+        let result = try late(day, [lateOne], now)
+        XCTAssertEqual(result.close?.counted, 1, "only the late commit")
+        XCTAssertEqual(result.close?.met, false)
+        XCTAssertNil(result.goalMetAt)
+    }
+
+    func testALateCommitCountsOnTopOfACloseTheFiltersNowCountLessFor() throws {
+        // Closed at 2 of 3 with commits from a repo since switched off.
+        var then = try Counting.settings(goal: 3)
+        then.dayEnd = Counting.stamped(.fourAM)
+        let counted = try [1, 2].map {
+            try Counting.direct($0, repo: "rmsy/other", at: try Counting.time("2026-12-15T15:00:00Z"))
+        }
+        let day = try close(try record("2026-12-15", counted), then, at: "2026-12-16T10:00:00Z")
+        var now = then
+        now.repoSwitches["rmsy/other"] = Counting.stamped(false)
+
+        let lateOne = try Counting.direct(3, at: try Counting.time("2026-12-16T05:50:00Z"))
+        let result = try late(day, [lateOne], now)
+        XCTAssertEqual(result.close?.counted, 3)
+        XCTAssertEqual(result.close?.met, true)
+        XCTAssertEqual(result.goalMetAt, lateOne.landedAt)
+    }
+
+    func testALateCommitLeavesAnOpenDayAndADayOffAsTheyAre() throws {
+        let settings = try Counting.settings(goal: 1)
+        let lateOne = try Counting.direct(1, at: try Counting.time("2026-12-16T05:50:00Z"))
+        let open = try record("2026-12-15", [])
+        XCTAssertEqual(try late(open, [lateOne], settings), DayLedger.adding([lateOne], to: open))
+
+        let lapsed = try late(try closed([], goal: 1, lapsed: true), [lateOne], settings)
+        XCTAssertEqual(lapsed.close?.counted, 1)
+        XCTAssertEqual(lapsed.close?.kind, .lapsed)
+        XCTAssertEqual(lapsed.close?.met, false)
+        XCTAssertNil(lapsed.goalMetAt)
+    }
 }
