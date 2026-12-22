@@ -30,8 +30,8 @@ private struct SearchableRepos: View {
     var body: some View {
         let matching = CountsList.matching(search, in: owners)
         ScrollView {
-            // Lazy: the list can hold hundreds of repos.
-            LazyVStack(alignment: .leading, spacing: 0) {
+            // Not lazy, for the accessibility audit: see `CountsOwnerPage`.
+            VStack(alignment: .leading, spacing: 0) {
                 CountsText.pickRepo
                     .shippedFont(.title)
                     .foregroundStyle(.textPrimary)

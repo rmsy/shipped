@@ -31,8 +31,9 @@ struct CountsOwnerPage: View {
                     ListSectionHeader(CountsText.repos)
                         .padding(.top, Spacing.card)
                         .padding(.bottom, Spacing.xxs)
-                    // Lazy: an org can have hundreds.
-                    LazyVStack(alignment: .leading, spacing: 0) {
+                    // Not lazy: the accessibility audit raises the text size
+                    // live, and fails rows a lazy stack drops off screen.
+                    VStack(alignment: .leading, spacing: 0) {
                         ForEach(owner.repos) { repo in
                             CountsToggle(title: Text(verbatim: repo.name),
                                          detail: today[repo.id].map(CountsText.shippedToday),
