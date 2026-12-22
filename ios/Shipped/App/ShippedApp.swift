@@ -1,7 +1,19 @@
 // ShippedApp.swift
 import SwiftUI
 
+/// The app's entry point: Shipped, or an idle app while it hosts unit tests.
 @main
+enum Main {
+    @MainActor
+    static func main() {
+        if UnitTestHost.isRunning {
+            UnitTestHost.main()
+        } else {
+            ShippedApp.main()
+        }
+    }
+}
+
 struct ShippedApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     private let launch = LaunchOptions.current

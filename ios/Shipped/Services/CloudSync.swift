@@ -66,7 +66,7 @@ actor CloudSync {
     /// device's own; and not in a simulator build without the entitlement
     /// (CI's unsigned builds), where CloudKit would stop the app.
     static func mayRun(launch: LaunchOptions, environment: [String: String], hasEntitlement: Bool) -> Bool {
-        launch == .normal && environment["XCTestConfigurationFilePath"] == nil && hasEntitlement
+        launch == .normal && !UnitTestHost.runs(in: environment) && hasEntitlement
     }
 
     // MARK: Starting
