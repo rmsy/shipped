@@ -16,8 +16,9 @@ export interface Env {
   readonly GITHUB_CLIENT_ID: string;
 
   /** GitHub App OAuth client secret — server-side only. The iOS app never
-   *  sees this; the Worker appends it to the /oauth/{exchange,refresh} body
-   *  before forwarding to GitHub. */
+   *  sees this. The Worker appends it to the /oauth/{exchange,refresh} body
+   *  before forwarding to GitHub, and signs the token check of
+   *  /accounts/connect and /accounts/:id/refresh with it. */
   readonly GITHUB_CLIENT_SECRET: string;
 
   /** HMAC key for the stored hashes of linked accounts' email addresses
@@ -42,6 +43,9 @@ export interface Env {
 
   /** Limits `GET /log` per set of link keys (wrangler.toml). */
   readonly LOG_RATE_LIMIT: RateLimit;
+
+  /** Limits `POST /accounts/connect` per network (wrangler.toml). */
+  readonly CONNECT_RATE_LIMIT: RateLimit;
 
   /** Firebase project number (not project id). Used as `iss`/`aud` claim
    *  values when verifying App Check JWTs. Public identifier; safe to commit. */

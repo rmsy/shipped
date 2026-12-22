@@ -26,7 +26,7 @@ use the contract's body. The webhook answers GitHub in its own small shape.
 
 | Method | Path                    | Description                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ------ | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| POST   | `/accounts/connect`     | Body `githubToken`, from Shipped's own sign-in, and optionally the device's link keys in `Shipped-Link-Keys`. The Worker asks GitHub whether Shipped's App issued it and who it belongs to, then which installations of the App it reaches and its verified emails, stores those and returns the account and a new link key, unless one of the keys sent is already the account's. 422 if it reaches no installation |
+| POST   | `/accounts/connect`     | Body `githubToken`, from Shipped's sign-in, and optionally the device's link keys in `Shipped-Link-Keys`. The Worker asks GitHub whether Shipped's App issued it and whose it is, then which App installations it reaches and its verified emails, stores those and returns the account and a new link key, unless any key sent is already the account's. 422 if it reaches no installation. 10 a minute per network |
 | POST   | `/accounts/:id/refresh` | Body `githubToken`, link key in `Shipped-Link-Keys`. Updates the username, installations and email hashes. The token must be the same account's                                                                                                                                                                                                                                                                      |
 | DELETE | `/accounts/:id`         | Link key in `Shipped-Link-Keys`. 204. Deletes every key, device link, installation, email hash and log row of the account at once                                                                                                                                                                                                                                                                                    |
 | POST   | `/device/register`      | Body `deviceId`, `pushToken`, `environment`, `linkKeys`. One result per key, in order: `linked` with its account, or `refused` (`badLinkKey`, `needsReconnect`). The device's links become exactly the linked accounts. 10 a minute per device                                                                                                                                                                       |
@@ -78,6 +78,17 @@ GitHub vouches for. The token is used for that one request and not stored.
 - **The account routes check the key before asking GitHub**, so they can't be
   used to test tokens, and an unknown account answers the same `badLinkKey` as a
   wrong key, so they don't reveal which accounts are connected.
+- **Connect is rate limited** (#460), before GitHub is asked: each one spends a
+  token check from the quota GitHub gives the App (5,000 an hour, going by its
+  docs for apps' client ID and secret), which every connect and refresh shares.
+  The limit is 10 a minute (`CONNECT_RATE_LIMIT`) per network the call came
+  from, because a connect names no device and its token is unproven: the IPv4
+  address Cloudflare gives in `CF-Connecting-IP`, or an IPv6 address's first 56
+  bits, since a home line is often given all the addresses under them. That
+  leaves room for people who share an address. Cloudflare counts per location
+  and approximately, so it slows a caller on one network, not one with many.
+  The address is neither stored nor logged. Refresh needs a link key before it
+  asks GitHub and has no limit yet (#491).
 - **Email hashes are keyed**: HMAC-SHA256 of the trimmed, lower-cased address,
   with the `EMAIL_HASH_KEY` secret, which the database never holds. Only
   verified addresses are kept. If GitHub won't list the emails (the App's Email
@@ -102,10 +113,10 @@ Keychain brought it.
   clears no links.
 - **State** (`PUT /device/state`) needs a link key of an account the device is
   linked to, and answers `notFound` for a device that never registered.
-- **Rate limits** use Cloudflare's rate limiting bindings (`REGISTER_RATE_LIMIT`
-  and `LOG_RATE_LIMIT` in `wrangler.toml`). Over the limit, the answer is
-  `rateLimited` with `retryAfter: 60`. The log has no device ID, so it is
-  limited per set of keys, which a user's devices share.
+- **Rate limits** use Cloudflare's rate limiting bindings (`REGISTER_RATE_LIMIT`,
+  `LOG_RATE_LIMIT` and `CONNECT_RATE_LIMIT` in `wrangler.toml`). Over the
+  limit, the answer is `rateLimited` with `retryAfter: 60`. The log has no
+  device ID, so it is limited per set of keys, which a user's devices share.
 
 ### The 7-day log
 
@@ -380,7 +391,7 @@ pnpm --filter worker dev                     # wrangler dev
 
 Non-secret config (`APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID`,
 `GITHUB_CLIENT_ID`, `FIREBASE_PROJECT_NUMBER`) lives in `wrangler.toml` under
-`[vars]` and is committed, as are the two rate limiting bindings. Edit it
+`[vars]` and is committed, as are the rate limiting bindings. Edit it
 directly, in both environments (see "Environments").
 
 Only true secrets go through `wrangler secret put`, once per environment. For
@@ -556,8 +567,9 @@ pnpm --filter worker exec wrangler tail --env staging   # staging
 | `pnpm typecheck`          | `tsc --noEmit`                                               |
 | `node scripts/smoke.ts`   | Checks a deployed Worker (see "The smoke script")            |
 
-`vitest.config.ts` gives the tests the Worker's bindings, the two rate
-limiters included, as in `wrangler.toml`, and both of its environments as
+`vitest.config.ts` gives the tests the Worker's bindings, the rate
+limiters included, as in `wrangler.toml` (connect's allows more, since every
+test calls from one address), and both of its environments as
 wrangler reads them, for `test/config.test.ts`. A route test that checks a limit
 swaps in fakes with `envWithFakeLimiters` from `test/helpers.ts`, which also
 holds `seedAccount` and `expectError`.

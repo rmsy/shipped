@@ -285,13 +285,21 @@ export function envWithFakeLimiters(): {
   env: Env;
   register: FakeLimiter;
   log: FakeLimiter;
+  connect: FakeLimiter;
 } {
   const register = fakeLimiter();
   const log = fakeLimiter();
+  const connect = fakeLimiter();
   return {
-    env: { ...env, REGISTER_RATE_LIMIT: register, LOG_RATE_LIMIT: log },
+    env: {
+      ...env,
+      REGISTER_RATE_LIMIT: register,
+      LOG_RATE_LIMIT: log,
+      CONNECT_RATE_LIMIT: connect,
+    },
     register,
     log,
+    connect,
   };
 }
 

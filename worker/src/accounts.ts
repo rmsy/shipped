@@ -15,6 +15,7 @@
  */
 
 import { Hono, type Context } from "hono";
+import { expandIPv6 } from "hono/utils/ipaddr";
 
 import { requireAppCheck, type AppCheckEnv } from "./app-check";
 import {
@@ -26,7 +27,7 @@ import {
   type ErrorCode,
   type RefreshResponse,
 } from "./contract";
-import { placeholders } from "./devices";
+import { placeholders, rateLimited, withinLimit } from "./devices";
 import { emailHashes } from "./email-hash";
 import type { Env } from "./env";
 import { contractError, parseBody, parseLinkKeys, unixNow } from "./errors";
@@ -60,6 +61,11 @@ accounts.onError((err, c) => {
 });
 
 accounts.post("/connect", async (c) => {
+  // Every connect spends the GitHub quota all accounts share, and nothing but
+  // App Check comes before it, so one caller only gets so many (#460).
+  if (!(await withinLimit(c.env.CONNECT_RATE_LIMIT, connectLimitKey(c)))) {
+    return rateLimited(c);
+  }
   const body = await parseBody(c, connectRequestSchema);
   if (!body.ok) return body.response;
   const held = heldKeys(c);
@@ -384,6 +390,25 @@ function parseAccountId(c: Ctx): number | null {
   if (!/^[1-9][0-9]{0,15}$/.test(raw)) return null;
   const id = Number(raw);
   return Number.isSafeInteger(id) ? id : null;
+}
+
+/**
+ * What a connect is limited by: the network it came from, since it names no
+ * device and its token is unproven. Cloudflare sets the header on every
+ * request; any without it share one count.
+ */
+function connectLimitKey(c: Ctx): string {
+  return `connect:${network(c.req.header("cf-connecting-ip") ?? "unknown")}`;
+}
+
+/**
+ * An IPv4 address as it is, and an IPv6 one's first 56 bits: a home line is
+ * often given that much, so one caller there can use any address under them.
+ */
+function network(ip: string): string {
+  if (!ip.includes(":") || ip.includes(".")) return ip;
+  // Expanded, every group is four digits: three groups and half the fourth.
+  return `${expandIPv6(ip).slice(0, 17)}00::/56`;
 }
 
 function active(user: GitHubUser): Account {

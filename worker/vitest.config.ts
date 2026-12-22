@@ -34,11 +34,14 @@ export default defineWorkersConfig(async () => {
             compatibilityDate: "2024-12-30",
             compatibilityFlags: ["nodejs_compat"],
             d1Databases: ["DB"],
-            // As in wrangler.toml. Tests that check a limit swap in fakes
-            // (envWithFakeLimiters in test/helpers.ts).
+            // As in wrangler.toml, but for connect: tests' connects all come
+            // from one address, and the real limit would stop
+            // test/security/conditions.test.ts. Tests that check a limit swap
+            // in fakes (envWithFakeLimiters in test/helpers.ts).
             ratelimits: {
               REGISTER_RATE_LIMIT: { simple: { limit: 10, period: 60 } },
               LOG_RATE_LIMIT: { simple: { limit: 30, period: 60 } },
+              CONNECT_RATE_LIMIT: { simple: { limit: 10_000, period: 60 } },
             },
             bindings: {
               GITHUB_WEBHOOK_SECRET: "test-webhook-secret",
