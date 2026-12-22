@@ -94,6 +94,14 @@ enum AuditExemptions {
             issue: 210
         ),
 
+        // Onboarding
+        AuditExemption(
+            scene: "onboardingPromise", type: .contrast, element: #"onboarding\.continue"#,
+            reason: "\"I promise\" is disabled until the promise is signed, and a disabled button is dimmed. "
+                + "It passes in the onboardingPromiseSigned scene.",
+            issue: 617
+        ),
+
         // Design system gallery
         AuditExemption(
             scene: "designSystem", type: .dynamicType, element: "30",

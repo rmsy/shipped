@@ -59,9 +59,8 @@ on screen (the flow moves a moment after a tap, so a tap on the page before
 would be lost), and taps go inside the page it returns.
 `app.finishOnboardingStep(step)` finishes a step as a walk through the flow
 does: Continue by default, or the step's line in `OnboardingWalk.finishes`,
-as the practice's locks ship their commits, the promise is signed and steps 9
-to 11 answer their fake prompts. A step that finishes some other way adds its
-line there.
+as the practice's locks ship their commits and steps 9 to 11 answer their
+fake prompts. A step that finishes some other way adds its line there.
 
 ## The practice ship (steps 1 to 4)
 
@@ -83,7 +82,5 @@ heading. In debug builds each practice page opens alone with
 
 ## The steps
 
-- Steps 5 to 8, Connect GitHub, the daily goal, the promise and which days
-  count (#110): [Goal/README.md](Goal/README.md).
 - Steps 9 to 11, Screen Time, Choose apps and Notifications (#111):
   [Setup/README.md](Setup/README.md).
