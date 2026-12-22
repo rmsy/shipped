@@ -13,6 +13,9 @@ either side change without breaking the other.
   (`ios/SharedKitTests/Contract/`) both decode every file and check that it
   encodes back to the same JSON. `fixtures/github/` holds GitHub's own deliveries
   (#84) and is not one of our formats.
+- **Releases**: [`releases.json`](releases.json), every app version released on the App Store with the day it was, oldest first: `{ "version": "1.0", "released": "2027-01-15" }`.
+  The Worker reads it to work out which versions it still supports.
+  Add a version's line when it is released, never for a TestFlight build.
 
 Both sides are frozen: see "Changing a format" below.
 
@@ -99,6 +102,19 @@ since the log never carries one. The emails are passed through and never stored.
 
 Every call from the app carries App Check. Calls for an account carry its link
 key in the `Shipped-Link-Keys` header.
+
+Two more headers let the app and the Worker know each other's versions (#375).
+Both are optional, and neither side refuses a call for a missing or malformed one:
+
+- **`Shipped-App-Version: <version> (<build>)`**, for example `1.0 (42)`, may be on every call from the app.
+  The version and the build are each one to three whole numbers separated by dots, without leading zeros.
+  Missing or malformed means "before 1.0".
+
+- **`Shipped-Minimum-Version: <version>`**, for example `1.0`, is on answers to the app, errors included, once there is a minimum: the oldest app version the Worker supports.
+  It is never lowered.
+  An app keeps the last one it saw, since an answer goes out without it when the Worker can't read it in time, and an app that doesn't know the header ignores it.
+  The Worker answers older versions all the same: telling the user to update is the app's part.
+  Versions compare number by number, so `1.10` is above `1.9`, and `1.0` is `1.0.0`.
 
 | Call                         | Body                                                                                           | Answer                                                                                                                             |
 | ---------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |

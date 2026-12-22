@@ -66,7 +66,9 @@ In the order they matter:
 - There was one environment, `shipped` on workers.dev. #137 added staging,
   `shipped-staging`, which Debug builds of the app are to use
   (`ios/Shared/Backend/Environment.swift`).
-- The app does not tell the Worker its version. The `/oauth` calls send
+- The app does not tell the Worker its version yet.
+  The Worker reads and answers the two headers of section 3 (#375), and #376 makes the app send and read them.
+  The `/oauth` calls send
   `User-Agent: Shipped/0.1 (iOS)`, a fixed string (`ios/Shared/TokenManager.swift`).
   The other calls send URLSession's default User-Agent, which names the build
   number, but nothing in the contract promises that.
@@ -90,8 +92,9 @@ In the order they matter:
 **Recommended.** A new workflow, `.github/workflows/worker-deploy.yml`, started by
 a push to `main` whose changes touch what the deployed Worker is made of:
 `worker/src/`, `worker/src-public/`, `worker/scripts/` (which builds the landing
-page), `worker/migrations/`, `worker/wrangler.toml`, `worker/package.json` and the
-lockfile. A change to tests or docs alone deploys
+page), `worker/migrations/`, `worker/wrangler.toml`, `worker/package.json`,
+`contract/releases.json` (the release dates of section 3) and the lockfile.
+A change to tests or docs alone deploys
 nothing. Its jobs, in order:
 
 1. **Test.** Install, typecheck, lint, the Worker's tests and the compatibility
@@ -175,7 +178,8 @@ rates per version can be read, and add an error-rate check to the production job
 ## 3. App compatibility
 
 **Who the Worker serves.** Every app version at or above a minimum version.
-TestFlight builds count like App Store builds. A version drops below the minimum
+A TestFlight build counts as the version it carries, and only once that version is on the App Store.
+A version drops below the minimum
 once it hasn't called the Worker in 30 days, or was released more than 12 months
 ago. Isaac asked on December 18, 2026 for both to be automatic, and both can be:
 

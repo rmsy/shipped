@@ -35,7 +35,7 @@ use the contract's body. The webhook answers GitHub in its own small shape.
 | GET    | `/log`                  | Link keys in `Shipped-Link-Keys`, optional `?since=<asOf>`. The accounts' counted commits of the last 7 days (see "The 7-day log"). 30 a minute per set of keys                                                                                                                                                                                                                                                      |
 | POST   | `/oauth/exchange`       | Shipped's sign-in: PKCE code → tokens, with the client secret added. GitHub's answer is passed back as is                                                                                                                                                                                                                                                                                                            |
 | POST   | `/oauth/refresh`        | Shipped's sign-in: refresh token → new tokens                                                                                                                                                                                                                                                                                                                                                                        |
-| GET    | `/health`               | No App Check. `version`, the running version's ID, and `migration`, the file name of the newest migration applied to the database (`null` if none ever was). Nothing else. A deploy checks itself with it (see "The smoke script")                                                                                                                                                                                   |
+| GET    | `/health`               | No App Check. `version`, the running version's ID, `migration`, the file name of the newest migration applied to the database, and `minimumAppVersion` (see "App versions"), each of the last two `null` while there is none. Nothing else. A deploy checks itself with it (see "The smoke script")                                                                                                                  |
 | POST   | `/github/webhook`       | HMAC-verified webhook. Counts `push` and merged `pull_request` deliveries, writes the 7-day log and pushes to devices (see "Counting"). Acts on lost access (see "Lost access"). Anything else is acked and ignored                                                                                                                                                                                                  |
 
 ### Linked accounts and link keys
@@ -321,10 +321,39 @@ answer does to the device (`pushToDevice` in `src/apns.ts`):
 
 A removal applies only while the row still holds the token that was pushed to.
 
+### App versions
+
+The Worker learns which app versions still call it, keeps the oldest one it supports as a minimum, raises that minimum by itself and tells every app what it is (`src/app-version.ts`, #375).
+The app shows "Update Shipped" below the minimum (#376); the Worker refuses no version.
+The two headers are in `contract/README.md`, "Calls".
+
+- **Versions seen.** A call whose App Check token is valid and whose `Shipped-App-Version` names a version in `contract/releases.json` puts that version in `app_versions` with today's date (UTC): one write a day per version.
+  No other version, such as TestFlight's, is stored, since the rule looks only at released ones.
+  It counts versions, not people: no device, account or address is with it.
+  A missing or malformed header is "before 1.0" and notes nothing, so builds from before the header are never measured.
+
+- **Per device.** `POST /device/register` also keeps the version and build on the device's row (`app_version`, `NULL` for before 1.0), so a later release can send each device a push payload it reads.
+  It is written apart from the registration, which succeeds even when that write fails (logged as `app version: not kept`).
+
+- **The rule.** The daily job sets the minimum to the oldest version in `contract/releases.json` that is still in use: it called in the last 30 days and was released no more than 12 months ago.
+  The release dates are built into the Worker, so a new line there counts from the next deploy, and so do that version's calls.
+  Until its first call after that, a version counts as in use, so listing it late can't raise the minimum past the people on it.
+
+- **The guards.** The minimum is never lowered.
+  It never passes the newest version that has been on the App Store for 30 days, so nobody is told to update to a version that has only just come out.
+  When no released version is in use, or none has been out for 30 days, it stays as it was.
+
+- **Where a raise shows.** The daily job logs `app version: minimum raised from 1.0 to 1.1`, `/health` answers `minimumAppVersion`, and `minimum_app_version` keeps when it was raised.
+
+- **On answers.** Every answer to the app carries `Shipped-Minimum-Version` once there is a minimum, errors included; the webhook's answers and `/health` don't.
+  Each running copy of the Worker reads it at most every five minutes, so a raise takes that long to reach every answer.
+  When it can't be read within half a second (logged as `app version: minimum not read`), the answer goes out with the last one read, or without the header if there is none.
+
 ## What the Worker keeps
 
 The schema is `migrations/0002_v1.sql`, plus an index in
-`migrations/0003_commit_log_commit_id.sql`. Times are Unix seconds. Nothing
+`migrations/0003_commit_log_commit_id.sql` and app versions in
+`migrations/0004_app_versions.sql`. Times are Unix seconds. Nothing
 here is a GitHub token, a link key, an email address, a commit message, a
 filter or a goal.
 
@@ -334,9 +363,11 @@ filter or a goal.
 | `link_keys`             | SHA-256 of each of the account's link keys                                                                                                                                                   |
 | `account_emails`        | Keyed hashes of the account's verified emails, for matching co-authors                                                                                                                       |
 | `account_installations` | The App installations GitHub confirmed the account can reach                                                                                                                                 |
-| `devices`               | Device ID, push token, push environment, push mode, "goal met until", commits left                                                                                                           |
+| `devices`               | Device ID, push token, push environment, push mode, "goal met until", commits left, app version and build                                                                                    |
 | `device_accounts`       | Which devices hear which accounts' commits                                                                                                                                                   |
 | `commit_log`            | 7 days of counted commits, one row per commit and account: repo, branches, both arrival times, weight, squash, co-author or not. Also a merged pull request's pending squash, until its push |
+| `app_versions`          | Each released app version that has called, and the last day it did (see "App versions")                                                                                                      |
+| `minimum_app_version`   | The minimum supported app version and when it was raised                                                                                                                                     |
 
 The 0.1 `devices` rows are dropped by the migration, not kept.
 
