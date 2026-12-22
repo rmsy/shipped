@@ -25,7 +25,11 @@ const REQUIRED_VARS = [
   "GITHUB_CLIENT_ID",
   "FIREBASE_PROJECT_NUMBER",
 ];
-const RATE_LIMITS = ["REGISTER_RATE_LIMIT", "LOG_RATE_LIMIT"];
+const RATE_LIMITS = [
+  "REGISTER_RATE_LIMIT",
+  "LOG_RATE_LIMIT",
+  "CONNECT_RATE_LIMIT",
+];
 
 const database = (e: WranglerEnvironment) =>
   e.d1_databases.find((d) => d.binding === "DB");
@@ -44,7 +48,7 @@ describe.each(environments)("wrangler.toml, %s", (_, config) => {
     expect(db?.migrations_dir).toBe("migrations");
   });
 
-  it("has both rate limits", () => {
+  it("has every rate limit", () => {
     for (const name of RATE_LIMITS) {
       expect(
         config.ratelimits.find((r) => r.name === name),

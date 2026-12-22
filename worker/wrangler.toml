@@ -11,8 +11,9 @@ migrations_dir = "migrations"
 
 # Non-secret configuration — committed and visible in the Cloudflare dashboard.
 # The Worker proxies GitHub's OAuth token-exchange with client_secret added
-# server-side (GitHub requires client_secret even with PKCE). It never calls
-# the GitHub App API itself, so no GITHUB_APP_ID / GITHUB_APP_PRIVATE_KEY.
+# server-side (GitHub requires client_secret even with PKCE), and checks tokens
+# on connect and refresh with the same client ID and secret. It never signs in
+# as the GitHub App itself, so no GITHUB_APP_ID / GITHUB_APP_PRIVATE_KEY.
 [vars]
 APNS_KEY_ID = "NFV939798U"                             # 10-char Key ID from App Store Connect
 APNS_TEAM_ID = "N6KVBQWA3D"                            # Apple Developer Team ID
@@ -23,8 +24,10 @@ FIREBASE_PROJECT_NUMBER = "506893557874"               # Firebase project number
 # Each device's pushes go to Apple's production or sandbox host by the
 # environment it registered with, so there is no APNs host setting.
 
-# Per-device rate limits (src/devices.ts, src/log.ts). A namespace ID is any
-# number unique within the Cloudflare account; nothing has to be created first.
+# Rate limits: registration per device ID (src/devices.ts), the log per set of
+# link keys (src/log.ts), connect per network (src/accounts.ts). A namespace ID
+# is any number unique within the Cloudflare account; nothing has to be created
+# first.
 # A limited caller is told to retry after 60 s (RATE_LIMIT_RETRY_AFTER in
 # src/devices.ts): change both together.
 [[ratelimits]]
@@ -36,6 +39,13 @@ simple = { limit = 10, period = 60 }
 name = "LOG_RATE_LIMIT"
 namespace_id = "9002"
 simple = { limit = 30, period = 60 }
+
+# Every connect and refresh shares GitHub's quota for the App: see "Connect is
+# rate limited" in README.md.
+[[ratelimits]]
+name = "CONNECT_RATE_LIMIT"
+namespace_id = "9003"
+simple = { limit = 10, period = 60 }
 
 # The running version's ID, which GET /health answers (src/health.ts).
 [version_metadata]
@@ -49,7 +59,8 @@ crons = ["17 9 * * *"]
 # Secrets set via `wrangler secret put` (values NOT committed), in each
 # environment (`--env staging` for staging):
 #   GITHUB_WEBHOOK_SECRET  — HMAC-SHA256 key for verifying webhook signatures
-#   GITHUB_CLIENT_SECRET   — GitHub App OAuth client secret; added server-side to /oauth/{exchange,refresh}
+#   GITHUB_CLIENT_SECRET   — GitHub App OAuth client secret; added server-side to /oauth/{exchange,refresh},
+#                            and signs the token check of /accounts/connect and /accounts/:id/refresh
 #   APNS_AUTH_KEY_P8       — full .p8 PEM contents (BEGIN/END lines included)
 #   EMAIL_HASH_KEY         — HMAC key for linked accounts' email hashes (at least 32 characters)
 
@@ -99,6 +110,11 @@ simple = { limit = 10, period = 60 }
 name = "LOG_RATE_LIMIT"
 namespace_id = "9102"
 simple = { limit = 30, period = 60 }
+
+[[env.staging.ratelimits]]
+name = "CONNECT_RATE_LIMIT"
+namespace_id = "9103"
+simple = { limit = 10, period = 60 }
 
 [env.staging.version_metadata]
 binding = "CF_VERSION_METADATA"

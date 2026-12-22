@@ -14,21 +14,26 @@ import type { Env } from "../src/env";
 import { hashLinkKey, newLinkKey } from "../src/link-keys";
 import {
   appCheckJwksHandler,
+  envWithFakeLimiters,
   expectError,
   mockFetch,
   resetDb,
   withValidAppCheck,
+  type FakeLimiter,
   type FetchCall,
   type FetchMockHandle,
 } from "./helpers";
 
 const EMAIL_KEY = "test-email-hash-key-0123456789abcdef";
 const TOKEN = "ghu_connectTokenForTests";
-const workerEnv: Env = { ...env, EMAIL_HASH_KEY: EMAIL_KEY };
-
+let workerEnv: Env = env;
+let connectLimit: FakeLimiter;
 let handle: FetchMockHandle | null = null;
 
 beforeEach(async () => {
+  const limited = envWithFakeLimiters();
+  workerEnv = { ...limited.env, EMAIL_HASH_KEY: EMAIL_KEY };
+  connectLimit = limited.connect;
   await resetDb();
   _resetJwksCacheForTests();
 });
@@ -152,6 +157,8 @@ async function call(
     keys?: string;
     appCheck?: boolean;
     rawBody?: string;
+    /** The caller's address, as Cloudflare would give it. */
+    ip?: string;
   } = {},
 ): Promise<Response> {
   const headers: Record<string, string> = {};
@@ -159,6 +166,7 @@ async function call(
     headers["content-type"] = "application/json";
   }
   if (opts.keys !== undefined) headers[LINK_KEYS_HEADER] = opts.keys;
+  if (opts.ip !== undefined) headers["cf-connecting-ip"] = opts.ip;
   const body =
     opts.rawBody ??
     (opts.body === undefined ? null : JSON.stringify(opts.body));
@@ -377,6 +385,62 @@ describe("POST /accounts/connect", () => {
     fakeGitHub({});
     expect((await refresh(5550001, first.linkKey)).status).toBe(200);
     expect((await refresh(5550001, second.linkKey)).status).toBe(200);
+  });
+
+  describe("rate limit (#460)", () => {
+    /** The key a connect from `ip` is counted under. */
+    async function limitKey(ip?: string): Promise<string | undefined> {
+      fakeGitHub({});
+      const body = { githubToken: TOKEN };
+      const res = await call(
+        "POST",
+        "/accounts/connect",
+        ip === undefined ? { body } : { body, ip },
+      );
+      expect(res.status).toBe(200);
+      return connectLimit.keys.at(-1);
+    }
+
+    it("answers rateLimited over the limit, without asking GitHub", async () => {
+      fakeGitHub({});
+      connectLimit.allow = false;
+      const res = await connect();
+      const body = await expectError(res, 429, "rateLimited");
+      expect(body.retryAfter).toBe(60);
+      expect(res.headers.get("retry-after")).toBe("60");
+      expect(githubCalls()).toBe(0);
+      expect(await rows("SELECT * FROM accounts")).toHaveLength(0);
+    });
+
+    it("counts by IPv4 address, whatever the token", async () => {
+      expect(await limitKey("203.0.113.7")).toBe("connect:203.0.113.7");
+      expect(await limitKey("203.0.113.8")).toBe("connect:203.0.113.8");
+      // An IPv4 address written as IPv6 is still one address.
+      expect(await limitKey("::ffff:203.0.113.7")).toBe(
+        "connect:::ffff:203.0.113.7",
+      );
+    });
+
+    it.each([
+      ["2001:db8:1:1234:3:4:5:6", "2001:0db8:0001:1200::/56"],
+      ["2001:db8:1:12ff::9", "2001:0db8:0001:1200::/56"],
+      ["2001:db8:1:1300::9", "2001:0db8:0001:1300::/56"],
+      ["2001:db8::1", "2001:0db8:0000:0000::/56"],
+      ["2001::1234:5:6:7:8", "2001:0000:0000:1200::/56"],
+    ])("counts IPv6 address %s by its network", async (ip, network) => {
+      expect(await limitKey(ip)).toBe(`connect:${network}`);
+    });
+
+    it("counts callers without an address together", async () => {
+      expect(await limitKey()).toBe("connect:unknown");
+    });
+
+    it("doesn't count refreshes, which need a link key first", async () => {
+      const { linkKey } = await connected();
+      connectLimit.allow = false;
+      expect((await refresh(5550001, linkKey)).status).toBe(200);
+      expect(connectLimit.keys).toHaveLength(1);
+    });
   });
 
   describe("with the keys the device holds (#317)", () => {
