@@ -71,6 +71,60 @@ extension ButtonStyle where Self == ShippedButtonStyle {
     static var shippedOnBrand: ShippedButtonStyle { ShippedButtonStyle(kind: .onBrand) }
 }
 
+/// A button that is only its words: a link in a card or a note, or a quiet
+/// choice beside one.
+enum ShippedTextButtonKind: CaseIterable {
+    /// A card's link: 17-point bold and underlined ("Open GitHub email
+    /// settings").
+    case link
+    /// The link under a note: 15 points ("Turn on iCloud").
+    case smallLink
+    /// A choice along a card's foot: 15 points, grey, no underline
+    /// ("Not my email").
+    case quiet
+
+    var textStyle: ShippedTextStyle { self == .link ? .button : .footnote }
+    var color: ColorToken { self == .quiet ? ShippedColor.textSecondary : ShippedColor.textPrimary }
+    var isUnderlined: Bool { self != .quiet }
+}
+
+/// Set it on a `Button` or a `Link`. The words start at the leading edge and
+/// wrap; the area that takes taps is at least 44 points each way.
+struct ShippedTextButtonStyle: ButtonStyle {
+    let kind: ShippedTextButtonKind
+
+    func makeBody(configuration: Configuration) -> some View {
+        ShippedTextButtonBody(kind: kind, label: configuration.label, isPressed: configuration.isPressed)
+    }
+}
+
+private struct ShippedTextButtonBody<Label: View>: View {
+    let kind: ShippedTextButtonKind
+    let label: Label
+    let isPressed: Bool
+
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        label
+            .underline(kind.isUnderlined)
+            .shippedFont(kind.textStyle)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .foregroundStyle(kind.color.color)
+            .frame(minWidth: Size.minimumHitTarget, minHeight: Size.minimumHitTarget, alignment: .leading)
+            .contentShape(Rectangle())
+            .opacity(isEnabled ? (isPressed ? 0.5 : 1) : 0.4)
+            .shippedAnimation(Motion.press, value: isPressed)
+    }
+}
+
+extension ButtonStyle where Self == ShippedTextButtonStyle {
+    static var shippedLink: ShippedTextButtonStyle { ShippedTextButtonStyle(kind: .link) }
+    static var shippedSmallLink: ShippedTextButtonStyle { ShippedTextButtonStyle(kind: .smallLink) }
+    static var shippedQuiet: ShippedTextButtonStyle { ShippedTextButtonStyle(kind: .quiet) }
+}
+
 /// Two equal buttons, one above the other, as on Share: the first is
 /// primary, the second secondary, 10 points apart. Each slot takes any view
 /// whose buttons should take that style, such as a `Button` or a
@@ -110,6 +164,13 @@ struct ButtonsPreview: View {
                 .padding(Spacing.m)
                 .background(.brand)
             Button {} label: { Text(verbatim: "Disabled") }.buttonStyle(.shippedPrimary).disabled(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Button {} label: { Text(verbatim: "Open GitHub email settings") }.buttonStyle(.shippedLink)
+                Button {} label: { Text(verbatim: "Turn on iCloud") }.buttonStyle(.shippedSmallLink)
+                Button {} label: { Text(verbatim: "Not my email") }.buttonStyle(.shippedQuiet)
+                Button {} label: { Text(verbatim: "Trying…") }.buttonStyle(.shippedLink).disabled(true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
