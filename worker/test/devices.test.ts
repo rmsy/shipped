@@ -1,8 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { env } from "cloudflare:test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  createExecutionContext,
+  env,
+  waitOnExecutionContext,
+} from "cloudflare:test";
 
 import app from "../src/index";
 import { _resetJwksCacheForTests } from "../src/app-check";
+import { APP_VERSION_HEADER } from "../src/app-version";
 import {
   LINK_KEYS_HEADER,
   registerResponseSchema,
@@ -39,6 +44,7 @@ beforeEach(async () => {
 afterEach(() => {
   handle?.restore();
   handle = null;
+  vi.restoreAllMocks();
 });
 
 // --- Seeding ------------------------------------------------------------------
@@ -56,6 +62,7 @@ async function call(
   opts: {
     body?: unknown;
     keys?: string;
+    appVersion?: string | undefined;
     appCheck?: boolean;
     rawBody?: string;
   } = {},
@@ -65,15 +72,22 @@ async function call(
     headers["content-type"] = "application/json";
   }
   if (opts.keys !== undefined) headers[LINK_KEYS_HEADER] = opts.keys;
+  if (opts.appVersion !== undefined) {
+    headers[APP_VERSION_HEADER] = opts.appVersion;
+  }
   const body =
     opts.rawBody ??
     (opts.body === undefined ? null : JSON.stringify(opts.body));
   const init: RequestInit = { method, headers, body };
-  return app.request(
+  const ctx = createExecutionContext();
+  const res = await app.request(
     `http://worker.test${path}`,
     opts.appCheck === false ? init : await withValidAppCheck(init),
     workerEnv,
+    ctx,
   );
+  await waitOnExecutionContext(ctx);
+  return res;
 }
 
 function register(
@@ -82,9 +96,11 @@ function register(
     deviceId?: string;
     pushToken?: string;
     environment?: PushEnvironment;
+    appVersion?: string | undefined;
   } = {},
 ): Promise<Response> {
   return call("POST", "/device/register", {
+    appVersion: opts.appVersion,
     body: {
       deviceId: opts.deviceId ?? DEVICE,
       pushToken: opts.pushToken ?? TOKEN,
@@ -135,6 +151,37 @@ async function linksOf(deviceId: string): Promise<number[]> {
 // --- POST /device/register ----------------------------------------------------
 
 describe("POST /device/register", () => {
+  it("keeps the app version the device last registered with", async () => {
+    const key = await seedAccount(5550001);
+    const versionAfter = async (appVersion?: string) => {
+      const res = await register([key], { appVersion });
+      expect(res.status).toBe(200);
+      return env.DB.prepare(
+        "SELECT app_version FROM devices WHERE device_id = ?1",
+      )
+        .bind(DEVICE)
+        .first<string | null>("app_version");
+    };
+    expect(await versionAfter()).toBeNull();
+    expect(await versionAfter("1.0 (42)")).toBe("1.0 (42)");
+    expect(await versionAfter("1.1 (57)")).toBe("1.1 (57)");
+    // Malformed is the same as missing.
+    expect(await versionAfter("one point two")).toBeNull();
+  });
+
+  it("still registers when the app version can't be kept", async () => {
+    const error = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const key = await seedAccount(5550001);
+    // As before migration 0004.
+    await env.DB.prepare("ALTER TABLE devices DROP COLUMN app_version").run();
+    const res = await register([key], { appVersion: "1.0 (42)" });
+    expect(res.status).toBe(200);
+    expect(await linksOf(DEVICE)).toEqual([5550001]);
+    expect(error).toHaveBeenCalledOnce();
+  });
+
   it("links each good key and refuses a bad one, in order", async () => {
     const good = await seedAccount(5550001);
     const res = await register([newLinkKey(), good]);

@@ -250,7 +250,7 @@ async function emailHashesOf(id: number): Promise<string[]> {
   ).map((r) => r.email_hash);
 }
 
-/** Every text value in every table, to show what was never stored. */
+/** Every row of every table, to show what was never stored. */
 async function everythingStored(): Promise<string> {
   const tables = await rows<{ name: string }>(
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations'",
@@ -258,7 +258,7 @@ async function everythingStored(): Promise<string> {
   const all = await Promise.all(
     tables.map((t) => rows<Record<string, unknown>>(`SELECT * FROM ${t.name}`)),
   );
-  return JSON.stringify(all);
+  return JSON.stringify(all.flat());
 }
 
 // --- Connect ------------------------------------------------------------------
@@ -328,7 +328,7 @@ describe("POST /accounts/connect", () => {
       fakeGitHub({ ...FROM_ANOTHER_APP, checkStatus });
       await expectError(await connect(), 401, "githubTokenInvalid");
       expect(githubPaths()).toEqual([CHECK_PATH]);
-      expect(await everythingStored()).toBe("[[],[],[],[],[],[],[]]");
+      expect(await everythingStored()).toBe("[]");
     },
   );
 
@@ -344,7 +344,7 @@ describe("POST /accounts/connect", () => {
     fakeGitHub(UNREACHABLE);
     await expectError(await connect(), 502, "githubUnreachable");
     expect(githubPaths()).toEqual([CHECK_PATH]);
-    expect(await everythingStored()).toBe("[[],[],[],[],[],[],[]]");
+    expect(await everythingStored()).toBe("[]");
   });
 
   // 401: the Worker's own credentials; 403 and 429: rate limits. None says
@@ -361,7 +361,7 @@ describe("POST /accounts/connect", () => {
   it("refuses a token GitHub rejects after the check, and stores nothing", async () => {
     fakeGitHub({ installationsStatus: 401 });
     await expectError(await connect(), 401, "githubTokenInvalid");
-    expect(await everythingStored()).toBe("[[],[],[],[],[],[],[]]");
+    expect(await everythingStored()).toBe("[]");
   });
 
   it("answers githubUnreachable when GitHub errors after the check", async () => {
@@ -779,7 +779,7 @@ describe("POST /accounts/:id/refresh", () => {
       },
     });
     await expectError(await refresh(5550001, linkKey), 401, "badLinkKey");
-    expect(await everythingStored()).toBe("[[],[],[],[],[],[],[]]");
+    expect(await everythingStored()).toBe("[]");
   });
 
   it("requires App Check", async () => {

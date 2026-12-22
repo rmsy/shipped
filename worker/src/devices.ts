@@ -20,6 +20,7 @@
 import { Hono, type Context } from "hono";
 
 import { requireAppCheck } from "./app-check";
+import { callerVersion } from "./app-version";
 import {
   deviceStateRequestSchema,
   pushToken as pushTokenSchema,
@@ -76,15 +77,24 @@ devices.post("/register", async (c) => {
     }
     return { status: "linked", account };
   });
+  const accountIds = uniqueAccounts(
+    keyAccounts.filter((a) => a?.state === "active"),
+  ).map((a) => a.id);
   await saveRegistration(c.env.DB, {
     deviceId,
     pushToken,
     environment,
-    accountIds: uniqueAccounts(
-      keyAccounts.filter((a) => a?.state === "active"),
-    ).map((a) => a.id),
+    accountIds,
     now: unixNow(),
   });
+  // Like the rest of a registration, only with a valid key.
+  if (accountIds.length > 0) {
+    await keepAppVersion(
+      c.env.DB,
+      deviceId,
+      callerVersion(c)?.full ?? null,
+    ).catch((err: unknown) => console.error("app version: not kept", err));
+  }
 
   const response: RegisterResponse = { results };
   return c.json(response, 200);
@@ -203,6 +213,25 @@ async function saveRegistration(
       )
       .bind(r.deviceId, ...r.accountIds),
   ]);
+}
+
+/**
+ * Keeps the version and build a device registered with, or null when it named
+ * none. Apart from `saveRegistration`, so that failing to keep it, as on a
+ * database without migration 0004, never fails the registration.
+ */
+async function keepAppVersion(
+  db: D1Database,
+  deviceId: string,
+  appVersion: string | null,
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE devices SET app_version = ?2
+        WHERE device_id = ?1 AND app_version IS NOT ?2`,
+    )
+    .bind(deviceId, appVersion)
+    .run();
 }
 
 /**

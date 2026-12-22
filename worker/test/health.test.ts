@@ -16,7 +16,11 @@ describe("GET /health", () => {
     const res = await getHealth();
     expect(res.status).toBe(200);
     expect(newest).toMatch(/^\d{4}_.+\.sql$/);
-    expect(await res.json()).toEqual({ version, migration: newest });
+    expect(await res.json()).toEqual({
+      version,
+      migration: newest,
+      minimumAppVersion: null,
+    });
   });
 
   it("answers nothing else, whatever the database holds", async () => {
@@ -24,7 +28,25 @@ describe("GET /health", () => {
     expect(await (await getHealth()).json()).toEqual({
       version,
       migration: newest,
+      minimumAppVersion: null,
     });
+  });
+
+  it("names the minimum app version once there is one", async () => {
+    await env.DB.prepare(
+      "INSERT INTO minimum_app_version VALUES (1, '1.0', 0)",
+    ).run();
+    expect(await (await getHealth()).json()).toMatchObject({
+      minimumAppVersion: "1.0",
+    });
+  });
+
+  // So that the smoke script names the missing migration, not a 500.
+  it("still answers when the minimum's table isn't there yet", async () => {
+    await env.DB.prepare("DROP TABLE minimum_app_version").run();
+    const res = await getHealth();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ minimumAppVersion: null });
   });
 
   // Each test's changes to the database are undone after it.
@@ -35,6 +57,6 @@ describe("GET /health", () => {
     await env.DB.prepare(sql).run();
     const res = await getHealth();
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ version, migration: null });
+    expect(await res.json()).toMatchObject({ version, migration: null });
   });
 });

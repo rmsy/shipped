@@ -123,7 +123,7 @@ export async function smoke(
 const healthSchema = z.object({
   version: z.string(),
   migration: z.string().nullable(),
-}) satisfies z.ZodType<Health>;
+}) satisfies z.ZodType<Pick<Health, "version" | "migration">>;
 
 async function checkHealth(
   options: SmokeOptions,
@@ -149,7 +149,7 @@ async function checkHealth(
     return health.data;
   };
 
-  let health: Health | null = null;
+  let health: z.infer<typeof healthSchema> | null = null;
   for (let tries = 1; health === null; tries++) {
     try {
       health = await attempt();
