@@ -169,6 +169,8 @@ struct StreakPageView: View {
             return Text("\(name): goal not met", tableName: "Recap", comment: "VoiceOver: a day on the streak page.")
         case .dayOff:
             return Text("\(name): day off", tableName: "Recap", comment: "VoiceOver: a day on the streak page.")
+        case .beforeFirst:
+            return name
         case .upcoming:
             return Text("\(name): still to come", tableName: "Recap", comment: "VoiceOver: a day later this week.")
         }
@@ -176,8 +178,8 @@ struct StreakPageView: View {
 }
 
 /// One day of the streak's week: filled when met, a ring when not, a
-/// dashed ring on a day off, faint for days to come. Shape, not colour,
-/// tells them apart.
+/// dashed ring on a day off, faint for days to come and days before the
+/// first one the app shows. Shape, not colour, tells them apart.
 private struct DayDot: View {
     let state: StreakPage.DayState
 
@@ -192,7 +194,7 @@ private struct DayDot: View {
                 Circle().strokeBorder(lineWidth: Size.selectionRing)
             case .dayOff:
                 Circle().strokeBorder(style: StrokeStyle(lineWidth: Size.selectionRing, dash: [3, 3]))
-            case .upcoming:
+            case .beforeFirst, .upcoming:
                 Circle().strokeBorder(lineWidth: Size.selectionRing).opacity(0.3)
             }
         }
