@@ -1,0 +1,50 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%lld more commits" : {
+      "comment" : "Shield, title: commits left before today's goal is met, as '2 more commits'.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more commit"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more commits"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld of %lld shipped today." : {
+      "comment" : "Shield, under 'Goal met': today's commits of the goal, as '5 of 5 shipped today.'"
+    },
+    "%lld of %lld shipped today. Hit %lld to unlock." : {
+      "comment" : "Shield, under the title: today's commits of the goal, then the goal again, as '3 of 5 shipped today. Hit 5 to unlock.'"
+    },
+    "Close" : {
+      "comment" : "Shield, button: closes the locked app."
+    },
+    "Continue" : {
+      "comment" : "Shield, button under 'Goal met': lifts the shield and opens the app."
+    },
+    "Goal met" : {
+      "comment" : "Shield, title: today's goal is met and the shield is about to lift."
+    },
+    "Reconnect GitHub" : {
+      "comment" : "Shield: the title when no linked GitHub account works, and the button that opens Shipped to fix it."
+    },
+    "Shipped can’t see your commits. Open Shipped to reconnect GitHub." : {
+      "comment" : "Shield, under 'Reconnect GitHub': no linked GitHub account works."
+    }
+  },
+  "version" : "1.0"
+}

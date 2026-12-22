@@ -4,9 +4,9 @@ Findings for [#80](https://github.com/rmsy/shipped/issues/80). The shield ticket
 ([#100](https://github.com/rmsy/shipped/issues/100)) builds on the route this file
 recommends.
 
-Status: the Duolingo route is written up below. The notification route, the
-force-quit and notifications-off cases, the Xcode and TestFlight runs, and the
-recommendation are still to do.
+Status: the Duolingo route is written up below, and #100 builds on it.
+The notification route was dropped by Isaac's ruling of December 22, 2026 (see "What it means for Shipped").
+The force-quit case and the Xcode and TestFlight runs are still to do, on a phone.
 
 ## What Duolingo does
 
@@ -85,13 +85,19 @@ Other developers report the same route:
 - On iOS 26.5 and later, `ShieldActionExtension` can return `.openParentalControlsApp`
   where the button should open Shipped. It's documented API, so it carries no App
   Review risk from private API.
-- Shipped supports iOS 18.0 and later (`ios/project.yml`), so iOS 18.0 to 26.4 still
-  needs another route, most likely the notification route in #80. That route needs
-  alert-notification permission, which the app doesn't ask for today, and it can't
-  reach a user who chose Never. The recommendation has to say what those users get.
-- To open Shipped on the right screen, the extension writes what the user was doing,
-  such as reconnecting GitHub, to the App Group before it returns. The app reads it
+- Shipped supports iOS 18.0 and later (`ios/project.yml`), and iOS 18.0 to 26.4 has no such response.
+  Isaac ruled on December 22, 2026 that those versions get no notification in its place: there the reconnect shield says to open Shipped, and its button only closes the app.
+- The reconnect shield needs no handoff: when no linked account works, Shipped already shows its Reconnect GitHub screen in place of the tabs.
+  A shield that opened Shipped on a screen the data doesn't choose would have to write that to the App Group first, for the app to read
   when it becomes active.
 - CI pins Xcode 26.3.0 (`XCODE_VERSION` in `.github/workflows/ci.yml`), whose SDK
-  predates iOS 26.5 and doesn't have the case. Using it needs that pin moved to an
-  Xcode with the iOS 26.5 SDK or later, in a change that owns CI.
+  predates iOS 26.5 and doesn't have the case.
+  Until that pin moves to an Xcode with the iOS 26.5 SDK or later, in a change that owns CI, CI compiles only the path that closes the app (#100 names the case behind `#if compiler(>=6.4)`).
+
+### The SDK on Isaac's Mac
+
+Checked on December 22, 2026, by reading Xcode 27.3's iOS 27.3 SDK (`ManagedSettings.swiftinterface`); nothing was run.
+
+- `ShieldActionResponse` is an `Int` enum whose cases are `none`, `close`, `defer` and `openParentalControlsApp`, the last marked `@available(iOS 26.5, *)`.
+- The interface gives no raw values.
+  By the order of the cases `openParentalControlsApp` would be 3, the value another developer passed with an older SDK, but nothing documents it.

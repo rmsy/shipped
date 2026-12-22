@@ -2,10 +2,12 @@
 import Foundation
 import ManagedSettings
 import ManagedSettingsUI
+import SharedKit
 import UIKit
 
-/// What the shield shows. The progress line went with the 0.1 counting
-/// model (#86); #100 writes what the shield says for each lock reason.
+/// Draws the shield over a picked app, category or website: what
+/// `ShieldContent` (SharedKit) says for the store as it is now, in the
+/// Shield board's colours.
 final class ShieldConfigurationExtension: ShieldConfigurationDataSource {
     override func configuration(shielding application: Application) -> ShieldConfiguration {
         makeConfiguration()
@@ -26,14 +28,25 @@ final class ShieldConfigurationExtension: ShieldConfigurationDataSource {
     }
 
     private func makeConfiguration() -> ShieldConfiguration {
-        ShieldConfiguration(
-            backgroundBlurStyle: .systemMaterial,
-            backgroundColor: nil,
-            icon: UIImage(systemName: "hammer.fill"),
-            title: ShieldConfiguration.Label(text: "Shipped", color: .label),
-            subtitle: nil,
-            primaryButtonLabel: ShieldConfiguration.Label(text: "Re-check", color: .white),
-            primaryButtonBackgroundColor: .systemBlue,
+        let content = ShieldContent.read()
+        // The board is black in light and dark alike, so every colour is
+        // the design system's dark one, with Increase Contrast as set.
+        let traits = UITraitCollection.current.modifyingTraits { traits in
+            traits.userInterfaceStyle = .dark
+            traits.accessibilityContrast = UIAccessibility.isDarkerSystemColorsEnabled ? .high : .normal
+        }
+        func color(_ token: ColorToken) -> UIColor { token.uiColor.resolvedColor(with: traits) }
+        return ShieldConfiguration(
+            backgroundBlurStyle: .systemMaterialDark,
+            backgroundColor: color(ShippedColor.canvas),
+            icon: GridMark.shieldIcon(traits: traits),
+            title: ShieldConfiguration.Label(text: content.title, color: color(ShippedColor.textPrimary)),
+            subtitle: content.subtitle.map {
+                ShieldConfiguration.Label(text: $0, color: color(ShippedColor.textSecondary))
+            },
+            primaryButtonLabel: ShieldConfiguration.Label(text: content.buttonLabel,
+                                                          color: color(ShippedColor.onBrand)),
+            primaryButtonBackgroundColor: color(ShippedColor.brand),
             secondaryButtonLabel: nil
         )
     }
