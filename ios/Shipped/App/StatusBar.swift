@@ -5,10 +5,12 @@ import UIKit
 extension View {
     /// Draws the status bar for content on a light or dark `background`
     /// while this view shows: dark type on light, light type on dark. Nil
-    /// leaves it to the system.
+    /// leaves it to the system. It stops applying as soon as another tab is
+    /// picked or a screen is pushed over this one, and applies again on a
+    /// swipe back once the finger lifts.
     ///
-    /// Of the screens in a window that set it, the last to arrive wins, so
-    /// a full-screen cover sets its own over the screen below. Nothing else
+    /// Of the screens showing that set it, the last to arrive wins, so a
+    /// full-screen cover sets its own over the screen below. Nothing else
     /// changes: alerts, sheets and the keyboard keep the system's light or
     /// dark.
     func statusBar(on background: ColorScheme?) -> some View {
@@ -48,45 +50,81 @@ struct StatusBarRequests {
 }
 
 /// Puts a screen's request on its window scene's status bar while the
-/// screen is in a window.
-private struct StatusBarRequest: UIViewRepresentable {
+/// screen shows. A view controller, because UIKit tells one that its screen
+/// is going as soon as another tab is picked or a screen slides over it;
+/// the view itself stays in the window until the animation ends.
+private struct StatusBarRequest: UIViewControllerRepresentable {
     let background: ColorScheme?
 
-    func makeUIView(context: Context) -> Marker {
+    func makeUIViewController(context: Context) -> Marker {
         Marker()
     }
 
-    func updateUIView(_ marker: Marker, context: Context) {
+    func updateUIViewController(_ marker: Marker, context: Context) {
         marker.background = background
     }
 
-    final class Marker: UIView {
+    static func dismantleUIViewController(_ marker: Marker, coordinator: ()) {
+        marker.withdraw()
+    }
+
+    final class Marker: UIViewController {
         var background: ColorScheme? {
             didSet { send() }
         }
+        /// The scene holding this request, nil while the screen isn't showing.
         private weak var scene: UIWindowScene?
 
-        init() {
-            super.init(frame: .zero)
-            isUserInteractionEnabled = false
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            view.isUserInteractionEnabled = false
         }
 
-        @available(*, unavailable)
-        required init?(coder: NSCoder) { nil }
+        override func viewIsAppearing(_ animated: Bool) {
+            super.viewIsAppearing(animated)
+            whenDecided { $0.arrive() }
+        }
 
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            let new = window?.windowScene
-            if let scene, scene !== new {
-                SceneStatusBar.for(scene).remove(ObjectIdentifier(self))
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            arrive()
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            whenDecided { $0.withdraw() }
+        }
+
+        override func viewDidDisappear(_ animated: Bool) {
+            super.viewDidDisappear(animated)
+            withdraw()
+        }
+
+        /// Runs `change` now, or during a swipe back once the finger lifts
+        /// and the swipe goes through: until then the screen being swiped
+        /// away still covers most of the status bar, and may stay.
+        private func whenDecided(_ change: @escaping (Marker) -> Void) {
+            guard let transitionCoordinator, transitionCoordinator.isInteractive else { return change(self) }
+            transitionCoordinator.notifyWhenInteractionChanges { [weak self] context in
+                guard let self, !context.isInteractive, !context.isCancelled else { return }
+                change(self)
             }
-            scene = new
+        }
+
+        private func arrive() {
+            scene = view.window?.windowScene
             send()
         }
 
         private func send() {
             guard let scene else { return }
             SceneStatusBar.for(scene).set(background, for: ObjectIdentifier(self))
+        }
+
+        func withdraw() {
+            guard let scene else { return }
+            SceneStatusBar.for(scene).remove(ObjectIdentifier(self))
+            self.scene = nil
         }
     }
 }
@@ -95,7 +133,7 @@ private struct StatusBarRequest: UIViewRepresentable {
 /// which takes no touches and draws nothing, and whose controller gives
 /// the status bar style. It shows only while a screen asks for a style.
 @MainActor
-private final class SceneStatusBar {
+final class SceneStatusBar {
     private static var all: [ObjectIdentifier: SceneStatusBar] = [:]
 
     static func `for`(_ scene: UIWindowScene) -> SceneStatusBar {
@@ -107,7 +145,7 @@ private final class SceneStatusBar {
     }
 
     private weak var scene: UIWindowScene?
-    private var requests = StatusBarRequests()
+    private(set) var requests = StatusBarRequests()
     private var window: StatusBarWindow?
 
     private init(scene: UIWindowScene) {

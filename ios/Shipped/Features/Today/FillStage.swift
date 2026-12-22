@@ -5,8 +5,6 @@ import SwiftUI
 /// arrive, and covering the screen once the goal is met. The design
 /// system's `FillStageLayout` places the fill and the text.
 struct FillStage<Header: View>: View {
-    /// Nil outside the app's tabs, such as in a test.
-    @Environment(Router.self) private var router: Router?
     let state: TodayState
     let header: Header
     /// Called when the met count is tapped.
@@ -47,16 +45,7 @@ struct FillStage<Header: View>: View {
         }
         // The met fill reaches under the status bar; before that it's the
         // canvas's, and the system's again when the day rolls over.
-        .statusBar(on: state.isGoalMet && isOnTop ? .light : nil)
-    }
-
-    /// Whether Today is the screen showing in the tabs: its tab is picked
-    /// and nothing is pushed over it. Its view stays in the window for
-    /// about half a second after another tab is picked or a screen slides
-    /// in, which would keep its status bar over that screen.
-    private var isOnTop: Bool {
-        guard let router else { return true }
-        return router.tab == .today && router.paths[.today, default: []].isEmpty
+        .statusBar(on: state.isGoalMet ? .light : nil)
     }
 
     private var count: some View {

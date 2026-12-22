@@ -54,12 +54,14 @@ lines in `SceneRegistry.swift`.
   a sheet or full screen, and `RouteScreen` maps it to the feature's view.
 - **The status bar.** A screen on a background of its own sets the status
   bar with `.statusBar(on: .light)` or `.dark` (`StatusBar.swift`); nil
-  leaves it to the system. Of the screens in a window that set it, the
-  last to arrive wins, so a full-screen cover sets its own over the screen
-  below. It draws from a window above the app's that takes no touches and
-  shows only while a screen asks, so nothing changes the app's light or
-  dark: alerts, sheets and the keyboard keep the system's. A sheet over
-  such a screen keeps the screen's status bar.
+  leaves it to the system. It applies only while the screen shows: it stops
+  as soon as another tab is picked or a screen is pushed over it, and a
+  swipe back changes it once the finger lifts (#450). Of the screens showing
+  that set it, the last to arrive wins, so a full-screen cover sets its own
+  over the screen below. It draws from a window above the app's that takes
+  no touches and shows only while a screen asks, so nothing changes the
+  app's light or dark: alerts, sheets and the keyboard keep the system's. A
+  sheet over such a screen keeps the screen's status bar.
 - **Links.** A widget opens `shipped://today` or `shipped://history`
   (SharedKit's `WidgetLink`; `AppTab(link:)` reads them). `RootView` hands
   it to `router.open(_:screen:problem:)`, which closes everything presented
