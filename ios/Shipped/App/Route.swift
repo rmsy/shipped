@@ -118,6 +118,14 @@ final class Router {
         }
     }
 
+    /// Closes every presented route, and what was pushed in them, and shows
+    /// `tab` at its root.
+    func reset(to tab: AppTab) {
+        layers = []
+        paths[tab] = []
+        self.tab = tab
+    }
+
     func path(for tab: AppTab) -> Binding<[Route]> {
         Binding(get: { self.paths[tab] ?? [] }, set: { self.paths[tab] = $0 })
     }
@@ -167,18 +175,18 @@ extension AppTab {
 extension Router {
     /// Opens the tab a widget's `url` names, at its root, closing everything
     /// presented over the tabs, but only while the tabs show: onboarding,
-    /// the second-device flow, a problem screen and "Subscription ended"
-    /// stay as they are.
+    /// the second-device flow and whatever shows `inPlaceOfTabs` stay as
+    /// they are.
     ///
     /// The recap and "Streak ended" play by themselves once, often in the
     /// same moment the tap brings Shipped forward; closing them would lose
     /// them for the day. So either stays, with the tab changed under it,
     /// and only what was opened over it closes.
-    func open(_ url: URL, screen: FirstScreen, problem: Problem?, subscriptionEnded: Bool) {
-        guard screen == .tabs, problem == nil, !subscriptionEnded, let linked = AppTab(link: url) else { return }
-        layers = layers.prefix(1).filter { Self.playOnce.contains($0.route) }
-        paths[linked] = []
-        tab = linked
+    func open(_ url: URL, screen: FirstScreen, inPlaceOfTabs: InPlaceOfTabs?) {
+        guard screen == .tabs, inPlaceOfTabs == nil, let linked = AppTab(link: url) else { return }
+        let playing = layers.prefix(1).filter { Self.playOnce.contains($0.route) }
+        reset(to: linked)
+        layers = playing
     }
 
     private static let playOnce: Set<Route> = [.recap, .streakEnded]

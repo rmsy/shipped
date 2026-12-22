@@ -13,11 +13,8 @@ lines in `SceneRegistry.swift`.
   `AppModel.finishSetup()`. Before onboarding starts on a device, it first
   waits up to a few seconds for iCloud's first answer (`ICloudWait`, #106),
   so a returning user whose data is still on its way isn't taken for a new
-  one. While a problem applies (`Problem.current`:
-  Screen Time off, no GitHub account, every account to reconnect), its
-  screen shows in place of the tabs. While the subscription has ended,
-  "Subscription ended" shows in place of both (`.showsSubscriptionEnded()`,
-  see [Features/Subscription/README.md](../Features/Subscription/README.md)).
+  one.
+  What shows in place of the tabs is one value, `InPlaceOfTabs.current` in `FirstScreen.swift`, which `RootView` switches on: first "Subscription ended" while the subscription has ended (see [Features/Subscription/README.md](../Features/Subscription/README.md)), then a problem's screen while one applies (`Problem.current`: Screen Time off, no GitHub account, every account to reconnect).
   The root also reads Screen Time access from iOS on open and on each return
   (see [Features/Problems/README.md](../Features/Problems/README.md)).
 - **The model.** `AppModel` reads everything screens need from the store and
@@ -52,6 +49,7 @@ lines in `SceneRegistry.swift`.
   one with `@Environment(Router.self)` and `router.show(.settings)`, and
   closes it with `router.dismiss()`; the route decides whether it is pushed,
   a sheet or full screen, and `RouteScreen` maps it to the feature's view.
+  `router.reset(to:)` closes everything presented and shows a tab at its root.
 - **The status bar.** A screen on a background of its own sets the status
   bar with `.statusBar(on: .light)` or `.dark` (`StatusBar.swift`); nil
   leaves it to the system. Of the screens in a window that set it, the
@@ -62,7 +60,7 @@ lines in `SceneRegistry.swift`.
   such a screen keeps the screen's status bar.
 - **Links.** A widget opens `shipped://today` or `shipped://history`
   (SharedKit's `WidgetLink`; `AppTab(link:)` reads them). `RootView` hands
-  it to `router.open(_:screen:problem:)`, which closes everything presented
+  it to `router.open(_:screen:inPlaceOfTabs:)`, which closes everything presented
   over the tabs and shows that tab at its root. The recap and "Streak ended"
   stay, since they play by themselves only once, often as the tap brings
   Shipped forward. While onboarding, the second-device flow, a problem

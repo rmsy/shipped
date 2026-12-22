@@ -29,16 +29,14 @@ here ends a subscription before its known end date.
 
 ## Subscription ended
 
-The shell puts `.showsSubscriptionEnded()` (`SubscriptionGate`) on the
-tabs: while the subscription has ended, `SubscriptionEndedScreen` (board
-SubEnded) shows in their place, and in place of a problem screen too, since
-nothing locks. It sells the two plans through `PaywallModel.forSubscription`,
+While the subscription has ended, the shell shows `SubscriptionEndedScreen` (board SubEnded) in place of the tabs, and in place of a problem screen too, since nothing locks (`InPlaceOfTabs` in `App/FirstScreen.swift`).
+It sells the two plans through `PaywallModel.forSubscription`,
 the paywall's model and backend, and draws them with the paywall's plan
 row, rule and Restore · Terms · Privacy links (see
 [Paywall/README.md](../Paywall/README.md)). A purchase, a restore, or a payment Apple
 collects later reaches the store through the subscription service, which
-runs the lock decision; the screen then goes, closing anything presented
-over the tabs, and the tabs come back on Today. It stays while a purchase
+runs the lock decision; the screen then goes, and the tabs come back on Today with nothing presented over them (`Router.reset(to:)`).
+It stays while a purchase
 runs, and while a never-subscribed user who just started the yearly trial
 sees the paywall's trial reminder step (`TrialReminderStep`). Before the purchase, a line says when resubscribing locks the apps
 again (`SubscriptionEndedRules`, the lock's own decision with a subscription
