@@ -13,6 +13,9 @@ for it (`.statusBar(on: .light)`) on that background alone (#412). In
 onboarding it sets nothing, since a request, even nil, would win over the
 flow's.
 
+Close's bar has the same orange behind it, up to the top of the screen, so
+nothing that scrolls draws under Close or the clock (#436).
+
 ## The subscription state
 
 `Subscriptions.shared.start()` runs once, from `AppDelegate`, on a normal
