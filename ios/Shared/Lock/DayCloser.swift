@@ -37,15 +37,19 @@ enum DayCloser {
         return days
     }
 
-    /// `record` closed at `now`, by the settings, zone and subscription
-    /// passed in.
-    static func close(_ record: DayRecord, settings: UserSettings, subscription: SubscriptionState?,
+    /// `record` closed at `now`, by the settings, zone and last lapse of the
+    /// subscription passed in. A day the subscription was ended on is
+    /// lapsed, except the day it came back when the goal was met on it:
+    /// that one counts.
+    static func close(_ record: DayRecord, settings: UserSettings, lapse: SubscriptionLapse.Span?,
                       timeZone: TimeZone, now: Date) throws -> DayRecord {
         let interval = try DayBoundary.interval(of: record.day, dayEnd: settings.dayEnd.value, timeZone: timeZone)
+        var lapsed = lapse?.touches(interval) ?? false
+        if let lapse, lapse.cameBack(in: interval) {
+            lapsed = try !DayProgress.isGoalMet(record, settings: settings, timeZone: timeZone)
+        }
         return try DayProgress.closeDay(record, settings: settings, timeZone: timeZone, closedAt: now,
-                                        subscriptionLapsed: SubscriptionLapse.isLapsed(interval,
-                                                                                      subscription: subscription,
-                                                                                      now: now))
+                                        subscriptionLapsed: lapsed)
     }
 
     /// Closes the days before `today` that ended without a close, inside
@@ -59,6 +63,11 @@ enum DayCloser {
                                now: Date) throws -> [DayKey] {
         let since = try transaction.read(.lockState).setUpSince ?? today
         try transaction.update(.lockState) { $0.setUpSince = since }
+        // Noted even when no day is left to close: the day the subscription
+        // comes back closes in a later run.
+        let lapse = SubscriptionLapse.span(after: try transaction.read(.subscriptionLapse),
+                                           subscription: subscription, now: now)
+        try transaction.write(.subscriptionLapse, lapse)
         // Nearly every run finds yesterday closed: then there is nothing to
         // close, and no need to list the days.
         if let yesterday = today.adding(days: -1), try readable(yesterday, transaction)?.close != nil {
@@ -76,8 +85,8 @@ enum DayCloser {
         for day in daysToClose(today: today, lastClosed: lastClosed, firstDay: since,
                                startFresh: try transaction.read(.syncedMarkers).startFresh.value) {
             guard let record = try readable(day, transaction) else { continue }
-            try transaction.write(.day(day), try close(record, settings: settings, subscription: subscription,
-                                                       timeZone: timeZone, now: now))
+            try transaction.write(.day(day), try close(record, settings: settings, lapse: lapse, timeZone: timeZone,
+                                                       now: now))
             closed.append(day)
         }
         return closed
