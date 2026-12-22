@@ -4,11 +4,14 @@ import {
   APNS_MAX_BYTES,
   PUSH_MAX_COMMITS,
   PUSH_PAYLOAD_MAX_BYTES,
+  UNCOUNTED_MAX_EMAILS,
   pushPayloadSchema,
   utf8Length,
   type Account,
   type Commit,
+  type PushPayload,
 } from "../src/contract";
+import { UNCOUNTED_EMAIL_MAX_LENGTH } from "../src/counting";
 import { buildSilentPushPayload } from "../src/apns";
 import { mergeRows, type CommitLogRow } from "../src/log";
 import { buildPushPayload, commitsForDevice } from "../src/payload";
@@ -51,6 +54,33 @@ function row(
     co_author: 0,
     ...over,
   };
+}
+
+/** Checks a payload can be sent: within the contract's limit and Apple's. */
+function expectSendable(payload: PushPayload) {
+  expect(utf8Length(JSON.stringify(payload))).toBeLessThanOrEqual(
+    PUSH_PAYLOAD_MAX_BYTES,
+  );
+  expect(
+    utf8Length(JSON.stringify(buildSilentPushPayload(payload))),
+  ).toBeLessThanOrEqual(APNS_MAX_BYTES);
+  expect(pushPayloadSchema.safeParse(payload).success).toBe(true);
+}
+
+/**
+ * A notice whose one email pads a payload of it and `accounts` (when given)
+ * to `bytes`.
+ */
+function noticeFor(bytes: number, accounts?: readonly Account[]) {
+  const base = {
+    v: 1,
+    commits: [],
+    more: false,
+    uncounted: { account: 5550001, count: 1, emails: [""] },
+    ...(accounts !== undefined ? { accounts } : {}),
+  };
+  const pad = bytes - utf8Length(JSON.stringify(base));
+  return { account: 5550001, count: 1, emails: ["e".repeat(pad)] };
 }
 
 const OCTO = 5550001;
@@ -262,13 +292,7 @@ describe("buildPushPayload", () => {
     expect(payload.commits.length).toBeGreaterThan(0);
     expect(payload.commits.length).toBeLessThan(PUSH_MAX_COMMITS);
     expect(payload.commits).toEqual(commits.slice(0, payload.commits.length));
-    expect(utf8Length(JSON.stringify(payload))).toBeLessThanOrEqual(
-      PUSH_PAYLOAD_MAX_BYTES,
-    );
-    expect(
-      utf8Length(JSON.stringify(buildSilentPushPayload(payload))),
-    ).toBeLessThanOrEqual(APNS_MAX_BYTES);
-    expect(pushPayloadSchema.safeParse(payload).success).toBe(true);
+    expectSendable(payload);
   });
 
   it("stops at 20 commits however small", () => {
@@ -327,21 +351,8 @@ describe("buildPushPayload with accounts", () => {
   }
   const accounts = Array.from({ length: 10 }, (_, i) => account(i));
 
-  /** A notice whose one email pads the payload to `bytes` with `accounts`. */
-  function noticeFor(bytes: number) {
-    const base = {
-      v: 1,
-      commits: [],
-      more: false,
-      uncounted: { account: 5550001, count: 1, emails: [""] },
-      accounts,
-    };
-    const pad = bytes - utf8Length(JSON.stringify(base));
-    return { account: 5550001, count: 1, emails: ["e".repeat(pad)] };
-  }
-
   it("sends every account when the whole payload is exactly at the limit", () => {
-    const uncounted = noticeFor(PUSH_PAYLOAD_MAX_BYTES);
+    const uncounted = noticeFor(PUSH_PAYLOAD_MAX_BYTES, accounts);
     const payload = buildPushPayload([], uncounted, accounts);
     expect(payload).toEqual({
       v: 1,
@@ -355,14 +366,11 @@ describe("buildPushPayload with accounts", () => {
   });
 
   it("leaves out the last account a byte over the limit and says to catch up", () => {
-    const uncounted = noticeFor(PUSH_PAYLOAD_MAX_BYTES + 1);
+    const uncounted = noticeFor(PUSH_PAYLOAD_MAX_BYTES + 1, accounts);
     const payload = buildPushPayload([], uncounted, accounts);
     expect(payload.accounts).toEqual(accounts.slice(0, -1));
     expect(payload.more).toBe(true);
-    expect(utf8Length(JSON.stringify(payload))).toBeLessThanOrEqual(
-      PUSH_PAYLOAD_MAX_BYTES,
-    );
-    expect(pushPayloadSchema.safeParse(payload).success).toBe(true);
+    expectSendable(payload);
   });
 
   it("fits commits around the accounts, measuring them together", () => {
@@ -405,5 +413,76 @@ describe("buildPushPayload with accounts", () => {
         accounts: accounts.slice(0, 1),
       }),
     );
+  });
+});
+
+describe("buildPushPayload with a notice too big to send whole", () => {
+  /** An address of the most characters counting.ts lets through, all `c`. */
+  const longest = (c: string) =>
+    c.repeat((UNCOUNTED_EMAIL_MAX_LENGTH - 4) / c.length) + "@a.b";
+  const notice = (emails: string[]) => ({ account: 5550001, count: 7, emails });
+
+  it("leaves emails out from the end, without saying to catch up: the log has none", () => {
+    // Control characters: 6 bytes each once they are JSON.
+    const emails = ["\u0001", "\u0002", "\u0003"].map(longest);
+    const payload = buildPushPayload([commit(1)], notice(emails));
+    expect(payload).toEqual({
+      v: 1,
+      commits: [commit(1)],
+      more: false,
+      uncounted: notice(emails.slice(0, 2)),
+    });
+    expectSendable(payload);
+  });
+
+  it.each([
+    ["control characters", "\u0001"],
+    ["lone surrogates", "\ud800"],
+    ["three-byte characters", "\u20ac"],
+    ["four-byte characters", "\u{1f6a2}"],
+    ["quotes", '"'],
+    ["plain letters", "e"],
+  ])("fits with the most emails at the longest length: %s", (_name, c) => {
+    const emails = Array.from({ length: UNCOUNTED_MAX_EMAILS }, () =>
+      longest(c),
+    );
+    expect(emails[0]).toHaveLength(UNCOUNTED_EMAIL_MAX_LENGTH);
+    const commits = Array.from({ length: 30 }, (_, i) => commit(i + 1));
+    const accounts: Account[] = [
+      { id: 5550001, login: "octo-shipper", state: "needsReconnect" },
+    ];
+    const payload = buildPushPayload(commits, notice(emails), accounts);
+    expectSendable(payload);
+    expect(payload.uncounted).toMatchObject({ account: 5550001, count: 7 });
+    expect(payload.uncounted?.emails.length).toBeGreaterThan(0);
+    expect(payload.more).toBe(true);
+  });
+
+  it("sends the count alone when not even the first email fits", () => {
+    const payload = buildPushPayload(
+      [commit(1)],
+      notice(["e".repeat(PUSH_PAYLOAD_MAX_BYTES), "a@b"]),
+    );
+    expect(payload).toEqual({
+      v: 1,
+      commits: [commit(1)],
+      more: false,
+      uncounted: notice([]),
+    });
+    expectSendable(payload);
+  });
+
+  it("sends a notice whole at exactly the limit, and trims it a byte over", () => {
+    const uncounted = noticeFor(PUSH_PAYLOAD_MAX_BYTES);
+    const payload = buildPushPayload([], uncounted);
+    expect(payload.uncounted).toEqual(uncounted);
+    expect(utf8Length(JSON.stringify(payload))).toBe(PUSH_PAYLOAD_MAX_BYTES);
+    expectSendable(payload);
+
+    const over = noticeFor(PUSH_PAYLOAD_MAX_BYTES + 1);
+    expect(buildPushPayload([], over).uncounted).toEqual({
+      ...over,
+      emails: [],
+    });
   });
 });
