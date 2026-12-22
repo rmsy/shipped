@@ -44,10 +44,49 @@ final class EmergencyPassUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(fixture: String) -> XCUIApplication {
+    func testTheRingStaysPutInEveryState() {
+        assertRingStaysPut(textSize: "UICTContentSizeCategoryL")
+    }
+
+    /// The largest size below the accessibility ones, where the heading
+    /// needs more than its share of the page.
+    @MainActor
+    func testTheRingStaysPutWithATallHeading() {
+        assertRingStaysPut(textSize: "UICTContentSizeCategoryXXXL")
+    }
+
+    @MainActor
+    private func assertRingStaysPut(textSize: String) {
+        let app = launch(fixture: "threeOfFive", textSize: textSize)
+        let available = app.descendants(matching: .any)["pass.hold"]
+        XCTAssertTrue(available.waitForExistence(timeout: 15))
+        let middle = available.frame.midY
+
+        available.press(forDuration: 2.2)
+        let running = app.descendants(matching: .any)["pass.running"]
+        XCTAssertTrue(running.waitForExistence(timeout: 5))
+        XCTAssertEqual(running.frame.midY, middle, accuracy: 1, "running")
+
+        let used = launch(fixture: "passUsed", textSize: textSize).descendants(matching: .any)["pass.used"]
+        XCTAssertTrue(used.waitForExistence(timeout: 15))
+        XCTAssertEqual(used.frame.midY, middle, accuracy: 1, "used")
+    }
+
+    @MainActor
+    func testAtTheLargestTextSizeThePageScrollsToItsEnd() {
+        let app = launch(fixture: "threeOfFive", textSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        let last = app.staticTexts["1 pass left this week"]
+        XCTAssertTrue(last.waitForExistence(timeout: 15))
+        for _ in 0..<5 where !last.isHittable { app.swipeUp() }
+        XCTAssertTrue(last.isHittable)
+        XCTAssertLessThanOrEqual(last.frame.maxY, app.frame.maxY)
+    }
+
+    @MainActor
+    private func launch(fixture: String, textSize: String = "UICTContentSizeCategoryL") -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-scene", "emergencyPass", "-fixture", fixture, "-AppleLanguages", "(en)",
-                               "-AppleLocale", "en_US"]
+                               "-AppleLocale", "en_US", "-UIPreferredContentSizeCategoryName", textSize]
         app.launch()
         return app
     }
