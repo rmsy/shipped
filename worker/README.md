@@ -208,11 +208,21 @@ catch-up never disagrees with it.
   for it), the pusher's devices are told how many, with up to three of the
   emails. The emails are not stored or logged.
 - **Nothing counts** for a push by a bot (`sender.type` `Bot`, or a name
-  ending in `[bot]`), a deleted branch, a tag, or a push with no commits,
+  ending in `[bot]`) other than the two kinds below, a deleted branch, a tag, or a push with no commits,
   which is what a force push that only drops commits sends. A force push that
   rewrites commits brings new commit IDs: they count again under "Any branch",
   which is accepted.
-- **The merge queue is the one bot that counts** (Isaac, December 18, 2026).
+- **A bot's squash merge counts** (Isaac, December 22, 2026), whichever bot it is: Mergify, Kodiak or a workflow's token.
+  A bot's push of one commit to the default branch counts like a person's when a merged pull request already named that commit (its pending row, see "Squash merges"): the pull request's author gets the landing and the weight.
+  Without that row the commit is taken for the bot's own and counts nothing.
+  So these bot merges still count nothing, for co-authors either:
+  - a squash whose push arrives before its pull request (#310);
+
+  - a pull request that keeps no pending row, because it has one commit or its author isn't a linked account that can hear the repo;
+
+  - a merge commit or rebase, whose push brings several commits.
+
+- **The merge queue's landings count** (Isaac, December 18, 2026).
   Its push to the default branch (`sender` `github-merge-queue[bot]`) is
   counted like a person's: each commit for its own author and co-authors. Its
   pushes to its own `gh-readonly-queue/…` branches count nothing, so on the

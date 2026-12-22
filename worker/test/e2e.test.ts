@@ -863,18 +863,70 @@ describe("POST /github/webhook: the merge queue", () => {
       ]);
     }
   });
+});
 
-  it("still counts nothing for other bots on the default branch", async () => {
+describe("POST /github/webhook: other bots on the default branch", () => {
+  /** The recorded squash merge, pushed by `login`. */
+  const squashBy = (login: string) => {
+    const push = clone(squashPushFixture) as unknown as Json;
+    push.sender = { ...(push.sender as Json), login, id: 9920, type: "Bot" };
+    return push;
+  };
+
+  it("counts any bot's squash merge of a pull request for its author", async () => {
     await seedAccount(OCTO, "octo-shipper");
+    await seedDevice(1, [OCTO]);
     const sent = mockApns();
+
+    await deliver("pull_request", squashPrFixture);
+    await deliver("push", squashBy("acme-merger[bot]"));
+
+    expect(sent()).toHaveLength(1);
+    const commit = sent()[0]?.payload.commits[0];
+    expect(commit).toMatchObject({
+      id: SQUASH_ID,
+      branch: "main",
+      weight: 5,
+      squash: true,
+      accounts: [OCTO],
+      message: "Greet the user by name (#12)",
+    });
+    expect(commit?.landedAt).toBe(commit?.receivedAt);
+    expect(await logFor([OCTO])).toEqual([withoutMessage(commit)]);
+
+    // Redelivered: already counted.
+    await deliver("push", squashBy("acme-merger[bot]"));
+    expect(sent()).toHaveLength(1);
+    expect(await logFor([OCTO])).toHaveLength(1);
+  });
+
+  it("counts nothing for a bot's commit no merged pull request named", async () => {
+    await seedAccount(OCTO, "octo-shipper");
+    await seedAccount(MONA, "mona-pair", { emails: ["mona-pair@example.com"] });
+    await seedDevice(1, [OCTO, MONA]);
+    const sent = mockApns();
+    // Its author and co-authors are linked, but only the bot vouches for it.
+    await deliver("push", squashBy("mergify[bot]"));
+    expect(sent()).toEqual([]);
+    expect(await rowCount()).toBe(0);
+  });
+
+  it("counts nothing for a bot's own commit while a pull request waits for its push", async () => {
+    await seedAccount(OCTO, "octo-shipper");
+    await seedDevice(1, [OCTO]);
+    const sent = mockApns();
+    await deliver("pull_request", squashPrFixture);
     await deliver(
       "push",
       pushBody([{ id: sha(1) }], {
-        sender: { login: "dependabot[bot]", id: 49699333, type: "Bot" },
+        sender: { login: "renovate[bot]", id: 49699333, type: "Bot" },
       }),
     );
     expect(sent()).toEqual([]);
-    expect(await rowCount()).toBe(0);
+    expect(await logFor([OCTO])).toEqual([]);
+    // The pull request is still there for the push that brings it.
+    await deliver("push", squashBy("kodiakhq[bot]"));
+    expect(await logFor([OCTO])).toMatchObject([{ id: SQUASH_ID, weight: 5 }]);
   });
 });
 

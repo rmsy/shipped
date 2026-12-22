@@ -21,10 +21,10 @@
  *   counted again on another branch; on the default branch it is sent again
  *   with `landedAt`, the contract's "one commit, two arrivals".
  * - Bot pushes, deleted branches, tags and pushes with no commits count
- *   nothing. The one bot that counts is GitHub's merge queue landing pull
- *   requests on the default branch: its commits are people's, matched to
- *   their authors and co-authors as in anyone's push (Isaac, December 18,
- *   2026).
+ *   nothing. Two kinds of bot push to the default branch do count, for the
+ *   commits' own people as in anyone's push: GitHub's merge queue landing
+ *   pull requests (Isaac, December 18, 2026), and any bot's squash merge of
+ *   a linked account's pull request (Isaac, December 22, 2026).
  */
 
 import {
@@ -34,6 +34,7 @@ import {
   type UncountedNotice,
 } from "./contract";
 import { normalizeEmail } from "./email-hash";
+import type { SquashArrival } from "./log";
 
 /** One commit as a push delivery lists it (the fields counting reads). */
 export interface PushCommitInput {
@@ -101,16 +102,11 @@ export interface PushCount {
   /** "Commits didn't count", for the pusher's devices. */
   readonly uncounted?: UncountedNotice;
   /**
-   * The push's only commit, when it is new on the default branch (or the
-   * merge queue landed it there): a squash merge, if a merged pull request
-   * names it (see log.ts, `writeCounted`).
+   * The push's only commit, when it is new on the default branch (or a bot
+   * landed it there): a squash merge, if a merged pull request names it (see
+   * log.ts, `writeCounted`).
    */
-  readonly squash?: {
-    readonly id: string;
-    readonly repo: string;
-    readonly branch: string;
-    readonly receivedAt: number;
-  };
+  readonly squash?: SquashArrival;
 }
 
 /** The longest email address a "commits didn't count" notice carries. */
@@ -150,6 +146,16 @@ export function isMergeQueueLanding(
     push.sender.login.toLowerCase() === MERGE_QUEUE_LOGIN &&
     branchOf(push.ref) === push.defaultBranch
   );
+}
+
+/**
+ * Whether a push is a bot's, other than the merge queue's landings: on its
+ * own it says nothing about whose work the commits are.
+ */
+function isUnprovenBotPush(
+  push: Pick<PushInput, "ref" | "defaultBranch" | "sender">,
+): boolean {
+  return isBotPush(push) && !isMergeQueueLanding(push);
 }
 
 const NOREPLY_DOMAIN = "@users.noreply.github.com";
@@ -212,22 +218,22 @@ export function pushEmails(push: Pick<PushInput, "commits">): string[] {
 
 /**
  * Whether a push can count nothing, whoever it is for: a bot's push (but
- * the merge queue's landings), a deleted branch, a tag, or a push with no
- * commits.
+ * the merge queue's landings and a possible squash merge), a deleted branch,
+ * a tag, or a push with no commits.
  */
 export function countsNothing(push: PushInput): boolean {
+  const branch = branchOf(push.ref);
+  if (branch === null || push.deleted || push.commits.length === 0) return true;
   return (
-    branchOf(push.ref) === null ||
-    push.deleted ||
-    (isBotPush(push) && !isMergeQueueLanding(push)) ||
-    push.commits.length === 0
+    isUnprovenBotPush(push) &&
+    !(branch === push.defaultBranch && push.commits.length === 1)
   );
 }
 
 /**
  * Counts a push: one entry per commit that counts for at least one
  * candidate, in the push's order, and the notice for the pusher's devices.
- * Nothing for a bot push, a deleted branch, a tag or a push with no commits.
+ * Nothing for a push that `countsNothing`.
  */
 export function countPush(
   push: PushInput,
@@ -293,12 +299,11 @@ export function countPush(
 
   // A squash merge's commit is new to the default branch. Through the merge
   // queue it was pushed to the queue's branch first, which counted nothing,
-  // so there it arrives as `distinct: false`.
+  // so there it arrives as `distinct: false`. Another bot may have staged it
+  // on a branch of its own the same way.
   const only = push.commits.length === 1 ? push.commits[0] : undefined;
   const squashable =
-    onDefault &&
-    only !== undefined &&
-    (only.distinct || isMergeQueueLanding(push));
+    onDefault && only !== undefined && (only.distinct || isBotPush(push));
   const pusher = people.candidate(push.sender.id);
   return {
     commits,
@@ -318,6 +323,7 @@ export function countPush(
             repo: push.repo,
             branch,
             receivedAt,
+            ...(isUnprovenBotPush(push) ? { onlyIfPending: true } : {}),
           },
         }
       : {}),

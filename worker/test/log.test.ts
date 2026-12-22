@@ -529,6 +529,65 @@ describe("writeCounted", () => {
       [CAROL, "carol/app", 4, true],
     ]);
   });
+
+  describe("only if a pull request noted the commit", () => {
+    const id = "abcdefabcdef";
+    const landing = (repo: string) =>
+      writeCounted(
+        env.DB,
+        [
+          write({
+            account: BOB,
+            repo,
+            receivedAt: 200,
+            landedAt: 200,
+            coAuthor: true,
+          }),
+        ],
+        { id, repo, branch: "main", receivedAt: 200, onlyIfPending: true },
+      );
+    const pending = {
+      account: ALICE,
+      id,
+      repo: "alice/app",
+      receivedAt: PENDING_SQUASH,
+      weight: 4,
+      squash: true,
+    };
+
+    beforeEach(async () => {
+      await seedAccount(ALICE);
+      await seedAccount(BOB);
+    });
+
+    it("writes the landing when one did, and nothing the second time", async () => {
+      await seedLog(pending);
+      expect(
+        (await landing("Alice/App")).map((r) => [
+          r.account_id,
+          r.weight,
+          r.landed_at,
+          r.changed,
+        ]),
+      ).toEqual([
+        [ALICE, 4, 200, true],
+        [BOB, 4, 200, true],
+      ]);
+      expect(await landing("Alice/App")).toEqual([]);
+    });
+
+    it("writes nothing when none did, or only one in another repo", async () => {
+      expect(await landing("alice/app")).toEqual([]);
+      await seedLog(pending);
+      expect(await landing("bob/lookalike")).toEqual([]);
+      const { results } = await env.DB.prepare(
+        "SELECT account_id, received_at FROM commit_log",
+      ).all();
+      expect(results).toEqual([
+        { account_id: ALICE, received_at: PENDING_SQUASH },
+      ]);
+    });
+  });
 });
 
 describe("notePullRequest", () => {
