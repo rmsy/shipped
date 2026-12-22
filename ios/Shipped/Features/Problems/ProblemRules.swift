@@ -13,41 +13,16 @@ enum ConnectResult: Equatable {
     /// Reconnecting found no installation of the App: offer Connect GitHub,
     /// which installs it.
     case appMissing
-    /// Didn't work: say why under the message, and the same button tries
-    /// again.
-    case failed(ConnectFailure)
+    /// Didn't work: say why under the message (`ConnectFailureText`), and
+    /// the same button tries again.
+    case failed(GitHubConnect.Outcome)
 
     init(_ outcome: GitHubConnect.Outcome, reconnecting: Bool) {
         switch outcome {
         case .connected, .alreadyLinked: self = .fixed
         case .cancelled: self = .unchanged
-        case .appNotInstalled: self = reconnecting ? .appMissing : .failed(.noRepos)
-        case .failed(let failure): self = .failed(ConnectFailure(failure))
-        }
-    }
-}
-
-/// Why connecting didn't work, as the screen says it.
-enum ConnectFailure: Equatable {
-    case offline
-    /// GitHub refused the sign-in, or it came back wrong.
-    case signIn
-    /// Signed in as another account than the one to reconnect.
-    case otherAccount
-    case tryLater
-    /// The App was installed on no account with repos picked.
-    case noRepos
-    /// Anything else: the server, a save that failed, an account removed
-    /// meanwhile.
-    case other
-
-    init(_ failure: GitHubConnect.Failure) {
-        switch failure {
-        case .offline: self = .offline
-        case .gitHubRefused, .signInFailed: self = .signIn
-        case .otherAccount: self = .otherAccount
-        case .tryLater: self = .tryLater
-        case .server, .notSaved, .notLinked: self = .other
+        case .appNotInstalled: self = reconnecting ? .appMissing : .failed(outcome)
+        case .failed: self = .failed(outcome)
         }
     }
 }

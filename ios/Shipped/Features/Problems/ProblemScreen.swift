@@ -22,10 +22,12 @@ struct ProblemScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(Router.self) private var router
     @Environment(\.openURL) private var openURL
+    @Environment(\.gitHubAccounts) private var accountsOverride
 
     @State private var working = false
     @State private var appMissing = false
-    @State private var failure: ConnectFailure?
+    /// Why the last try didn't connect, in `ConnectFailureText`'s words.
+    @State private var failure: String?
     @State private var screenTimeDeclined = false
 
     var body: some View {
@@ -44,7 +46,7 @@ struct ProblemScreen: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Spacing.m)
                 if let failure {
-                    Text(verbatim: failureText(failure))
+                    Text(verbatim: failure)
                         .shippedFont(.lede)
                         .foregroundStyle(.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -70,9 +72,11 @@ struct ProblemScreen: View {
         }
         .onChange(of: failure) { _, failure in
             guard let failure else { return }
-            AccessibilityNotification.Announcement(failureText(failure)).post()
+            AccessibilityNotification.Announcement(failure).post()
         }
     }
+
+    private var accounts: GitHubAccounts { accountsOverride ?? model.gitHubAccounts }
 
     /// The problem the page speaks of: GitHub's connect page in place of
     /// reconnecting once reconnecting found the App installed nowhere.
@@ -112,10 +116,10 @@ struct ProblemScreen: View {
             switch shown {
             case .reconnectGitHub:
                 guard let account = accountToReconnect else { return }
-                let outcome = await model.problemFixes.reconnect(account.id)
-                handle(ConnectResult(outcome, reconnecting: true))
+                let outcome = await accounts.reauthorize(account.id)
+                handle(ConnectResult(outcome, reconnecting: true), login: account.login)
             case .gitHubNotConnected:
-                let outcome = await model.problemFixes.connect()
+                let outcome = await accounts.connect()
                 handle(ConnectResult(outcome, reconnecting: false))
             case .screenTimeOff:
                 await turnScreenTimeOn()
@@ -123,12 +127,13 @@ struct ProblemScreen: View {
         }
     }
 
-    private func handle(_ result: ConnectResult) {
+    /// `login` is the username of the account being reconnected.
+    private func handle(_ result: ConnectResult, login: String? = nil) {
         switch result {
         case .fixed: router.tab = .today
         case .unchanged: break
         case .appMissing: withShippedAnimation(Motion.fade) { appMissing = true }
-        case .failed(let reason): failure = reason
+        case .failed(let outcome): failure = ConnectFailureText.message(for: outcome, login: login)
         }
     }
 
@@ -190,30 +195,6 @@ struct ProblemScreen: View {
         case .screenTimeOff:
             return Text("Turn it back on", tableName: "Problems",
                         comment: "Screen Time access is off screen: the button that asks for Screen Time access again.")
-        }
-    }
-
-    private func failureText(_ failure: ConnectFailure) -> String {
-        switch failure {
-        case .offline:
-            return String(localized: "No connection. Try again.", table: "Problems",
-                          comment: "Connecting GitHub failed: no internet connection.")
-        case .signIn:
-            return String(localized: "GitHub didn’t sign you in. Try again.", table: "Problems",
-                          comment: "Connecting GitHub failed: GitHub refused the sign-in, or it came back wrong.")
-        case .otherAccount:
-            let login = accountToReconnect?.login ?? ""
-            return String(localized: "That’s another GitHub account. Sign in as \(login).", table: "Problems",
-                          comment: "Reconnecting GitHub failed: the user signed in as another account. The placeholder is the GitHub username to sign in as.")
-        case .tryLater:
-            return String(localized: "Too many tries. Try again in a few minutes.", table: "Problems",
-                          comment: "Connecting GitHub failed: too many tries.")
-        case .noRepos:
-            return String(localized: "Choose at least one repo for Shipped.", table: "Problems",
-                          comment: "Connecting GitHub failed: the GitHub App was installed with no repos.")
-        case .other:
-            return String(localized: "That didn’t work. Try again.", table: "Problems",
-                          comment: "Connecting GitHub failed for any other reason.")
         }
     }
 }

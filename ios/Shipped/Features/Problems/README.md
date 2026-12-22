@@ -25,8 +25,9 @@ Time off, then no GitHub account, then every account to reconnect) and shows
   isn't connected, and Connect GitHub installs it. Until then the apps stay
   locked, since the lock can't tell the two apart.
 - **A failed connect** says why under the message (no connection, sign-in
-  refused, another account, too many tries, no repos, anything else), and VoiceOver
-  reads it out. The same button tries again. Closing GitHub's page says nothing.
+  refused, another account, too many tries, the App not installed, anything else),
+  in the words every connect screen uses (`ConnectFailureText`), and VoiceOver reads
+  it out. The same button tries again. Closing GitHub's page says nothing.
 - **Screen Time** (`ScreenTimeAccessCheck`, read by `StoreSource.refresh()`): on
   open and on each return to the foreground, once setup finished, iOS's answer is
   saved in `DeviceSetup.screenTimeAllowed` when it differs. It is read beside the
@@ -54,10 +55,12 @@ Two problems leave Shipped working, so they take a card in Today's slot
 ## Fixtures and fakes
 
 Each state has one fixture: `reconnectGitHub`, `gitHubNotConnected`,
-`screenTimeOff`, `appsUnreadable` and `registrationFailing`. On fixture data the
-fixes come from `FixtureProblemFixes` (`AppModel.problemFixes`), which changes the
-fixture at once as the real step would change the store, and Apple's prompt is
-`FakeSetupSystem`'s. A registration error stands in for the failure count, which
+`screenTimeOff`, `appsUnreadable` and `registrationFailing`. On fixture data
+connecting and reconnecting use the connect screens' shared fake
+(`FakeGitHubAccounts`, from `AppModel.gitHubAccounts`), trying the registration
+again uses `FixtureProblemFixes` (`AppModel.problemFixes`), and Apple's prompt is
+`FakeSetupSystem`'s. Each changes the fixture at once as the real one would change
+the store. A registration error stands in for the failure count, which
 only the live service keeps.
 
 Tests: `ShippedTests/Problems/` for the rules and the fakes,

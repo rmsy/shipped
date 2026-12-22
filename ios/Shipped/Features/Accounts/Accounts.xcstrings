@@ -43,7 +43,7 @@
       "comment" : "Account added: the line under the headline when two accounts are linked."
     },
     "Couldn’t connect the account. Try again." : {
-      "comment" : "GitHub accounts: connecting failed on Shipped's side or couldn't be saved here."
+      "comment" : "Connecting GitHub: it failed on Shipped's side or couldn't be saved here."
     },
     "Couldn’t remove %@. Try again." : {
       "comment" : "GitHub accounts: after removing an account failed, with its GitHub username."
@@ -58,10 +58,10 @@
       "comment" : "Title of the GitHub accounts screen in Settings."
     },
     "GitHub didn’t sign you in. Try again." : {
-      "comment" : "GitHub accounts: GitHub refused the sign-in."
+      "comment" : "Connecting GitHub: GitHub refused the sign-in."
     },
     "Install Shipped’s GitHub App on that account, then try again." : {
-      "comment" : "GitHub accounts: after connecting an account that has no installation of Shipped's GitHub App."
+      "comment" : "Connecting GitHub: the account has no installation of Shipped's GitHub App."
     },
     "Its commits count toward your daily goal." : {
       "comment" : "Account added: the line under the headline when it is the only linked account."
@@ -88,25 +88,25 @@
       "comment" : "GitHub accounts: VoiceOver hint on an account's row."
     },
     "Sign in to GitHub as %@, then try again." : {
-      "comment" : "GitHub accounts: reauthorizing signed in as another account, with the username to sign in as."
+      "comment" : "Connecting GitHub: reconnecting signed in as another account, with the username to sign in as."
     },
     "Sign in to GitHub as that account, then try again." : {
-      "comment" : "GitHub accounts: reconnecting signed in as another account."
+      "comment" : "Connecting GitHub: reconnecting signed in as another account."
     },
     "Signing in didn’t finish. Try again." : {
-      "comment" : "GitHub accounts: the sign-in came back wrong or couldn't open."
+      "comment" : "Connecting GitHub: the sign-in came back wrong or couldn't open."
     },
     "That account is no longer connected." : {
-      "comment" : "GitHub accounts: reauthorizing an account that was removed meanwhile."
+      "comment" : "Connecting GitHub: the account to reauthorize was removed meanwhile."
     },
     "Too many tries. Try again in a few minutes." : {
-      "comment" : "GitHub accounts: connecting was refused for too many tries."
+      "comment" : "Connecting GitHub: it was refused for too many tries."
     },
     "Try again" : {
       "comment" : "GitHub accounts: under a message, the button that repeats what failed."
     },
     "You’re offline. Try again once you’re connected." : {
-      "comment" : "GitHub accounts: connecting failed with no connection."
+      "comment" : "Connecting GitHub: it failed with no connection."
     }
   },
   "version" : "1.0"
