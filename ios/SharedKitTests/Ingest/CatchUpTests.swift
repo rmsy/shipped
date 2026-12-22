@@ -88,6 +88,37 @@ final class CatchUpTests: IngestTestCase {
         XCTAssertEqual(try counted(), 4)
     }
 
+    // MARK: Killed while saving
+
+    /// The next catch-up asks only from the saved position, so the position
+    /// is never on disk without every commit it covers.
+    func testACatchUpKilledWhileSavingNeverSkipsACommit() async throws {
+        let old = try Counting.time("2026-12-16T09:00:00Z"), new = try Counting.time("2026-12-16T18:00:00Z")
+        try await catchUp(at: "2026-12-16T09:00:01Z", answer: log([], asOf: "2026-12-16T09:00:00Z"))
+        // One commit on December 15, one on December 16.
+        let answer = try log([wire(1, at: "2026-12-16T09:30:00Z"), wire(2, at: "2026-12-16T15:00:00Z")],
+                             asOf: "2026-12-16T18:00:00Z")
+        let filed = try ["2026-12-15": [Counting.id(1)], "2026-12-16": [Counting.id(2)]]
+
+        var positions: Set<Date?> = []
+        try await killedAtEachStep({ dying in
+            store = dying
+            try await catchUp(at: "2026-12-16T18:00:01Z", answer: answer)
+        }, check: { next, step in
+            store = next
+            let position = try next.read(.deviceMarkers).logAsOf
+            positions.insert(position)
+            if position == new {
+                for (day, ids) in filed {
+                    XCTAssertEqual(try record(day).commits.map(\.id), ids, "\(day), killed before step \(step)")
+                }
+            } else {
+                XCTAssertEqual(position, old, "killed before step \(step)")
+            }
+        })
+        XCTAssertEqual(positions, [old, new], "some kills come before the save, and some after")
+    }
+
     // MARK: When it asks
 
     func testSkipsWithinAMinuteOfTheLastUnlessForced() async throws {
