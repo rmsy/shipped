@@ -4,19 +4,24 @@ import Foundation
 import FoundationNetworking
 #endif
 
-/// Reads GitHub's REST API with one of this device's GitHub tokens (#103):
-/// the App's installations and the repos they reach, one repo's commits by
-/// one author, and when commits were pushed to a branch. `Baseline`,
-/// `GapFill` and `RepoList` (in `Shared/Backfill/`) are built on it.
+/// The device's one GitHub REST client (#103, #404): the only place that
+/// builds a request to GitHub's API and reads its answer. It reads with one
+/// of this device's GitHub tokens: whose the token is, for connecting an
+/// account; and the App's installations and the repos they reach, one repo's
+/// commits by one author, and when commits were pushed to a branch, for
+/// `Baseline`, `GapFill` and `RepoList` (in `Shared/Backfill/`).
+///
+/// It never renews a token: a 401 throws `tokenStopped`, and what to do
+/// about it is the caller's (see "Tokens" in `Shared/Backfill/README.md`).
 ///
 /// Every request is counted against the run's `RequestBudget`, so one run
 /// asks GitHub a bounded number of times. A "rate limited" answer throws
 /// `rateLimited` with the time GitHub said to wait until.
-struct GitHubHistory: Sendable {
+public struct GitHubHistory: Sendable {
     /// Sends a request and gives back the answer. `URLSession` outside tests.
     typealias Transport = WorkerClient.Transport
 
-    static let baseURL = GitHubClient.defaultBaseURL
+    static let baseURL = URL(string: "https://api.github.com")!
 
     /// How long one request waits for an answer.
     static let requestTimeout: TimeInterval = 15
@@ -25,7 +30,7 @@ struct GitHubHistory: Sendable {
     /// How long to wait after a "slow down" answer that gives no time.
     static let defaultWait: TimeInterval = 60
 
-    enum Failure: Error, Equatable, Sendable {
+    public enum Failure: Error, Equatable, Sendable {
         /// The token expired or was revoked (401), or couldn't be renewed.
         case tokenStopped
         /// GitHub asked us to wait until then.
@@ -75,6 +80,19 @@ struct GitHubHistory: Sendable {
     }
 
     // MARK: Calls
+
+    /// The account `token` belongs to, asked of GitHub in one request, for
+    /// the app's connect step.
+    public static func signedInUser(token: String) async throws -> GitHubUserID {
+        try await GitHubHistory(budget: RequestBudget(1), now: { Date() },
+                                transport: { try await URLSession.shared.data(for: $0) }).user(token: token)
+    }
+
+    /// The account `token` belongs to (`GET /user`).
+    func user(token: String) async throws -> GitHubUserID {
+        let (user, _): (User, _) = try await read(Self.baseURL.appendingPathComponent("/user"), token: token)
+        return user.id
+    }
 
     /// The App's installations the token can reach
     /// (`GET /user/installations`).
@@ -167,18 +185,24 @@ struct GitHubHistory: Sendable {
         var next = components.url
         var result: [Page] = []
         while let url = next, result.count < Self.maxPages {
-            let (data, response) = try await get(url, token: token)
-            let page: Page
-            do {
-                page = try Self.decoder.decode(Page.self, from: data)
-            } catch {
-                throw Failure.unreadable
-            }
+            let (page, response): (Page, _) = try await read(url, token: token)
             result.append(page)
             guard more(page) else { break }
             next = Self.nextPage(response)
         }
         return result
+    }
+
+    // MARK: One request
+
+    /// One GET and what it answered, decoded.
+    private func read<Body: Decodable>(_ url: URL, token: String) async throws -> (Body, HTTPURLResponse) {
+        let (data, response) = try await get(url, token: token)
+        do {
+            return (try Self.decoder.decode(Body.self, from: data), response)
+        } catch {
+            throw Failure.unreadable
+        }
     }
 
     /// One GET, counted against the budget.
@@ -267,6 +291,10 @@ struct GitHubHistory: Sendable {
     }
 
     // MARK: GitHub's shapes
+
+    private struct User: Decodable {
+        let id: GitHubUserID
+    }
 
     private struct InstallationsPage: Decodable {
         struct Installation: Decodable {

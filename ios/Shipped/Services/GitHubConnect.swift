@@ -134,9 +134,7 @@ struct GitHubConnect {
                                        authorizer: client.authorizer)
                     .exchangeCode(code: code, codeVerifier: verifier, redirectURI: GitHubApp.redirectURI)
             },
-            signedInUser: { token in
-                try await GitHubClient(tokenProvider: { token }).fetchUser().id
-            },
+            signedInUser: { try await GitHubHistory.signedInUser(token: $0) },
             connectAccount: { try await client.connect($0, linkKeys: $1) },
             refreshAccount: { try await client.refresh(account: $0, $1, linkKey: $2) },
             removeAccount: { account in
@@ -332,9 +330,9 @@ struct GitHubConnect {
             case .rateLimited?: return .failed(.tryLater)
             default: return .failed(.server)
             }
-        case is TokenManagerError, GitHubClientError.unauthorized:
+        case is TokenManagerError, GitHubHistory.Failure.tokenStopped, GitHubHistory.Failure.refused(status: 403):
             return .failed(.gitHubRefused)
-        case is URLError:
+        case is URLError, GitHubHistory.Failure.unreachable:
             return .failed(.offline)
         default:
             return .failed(.server)
