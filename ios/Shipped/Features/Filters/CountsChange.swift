@@ -30,7 +30,7 @@ enum CountsChange: Equatable {
             }
         case .repo(let fullName, let counts):
             let key = fullName.lowercased()
-            let ownerCounts = settings.ownerSwitches[RepoName(key).owner]?.value ?? true
+            let ownerCounts = CountsList.isOn(owner: RepoName(key).owner, settings)
             settings.repoSwitches[key] = Stamped<Bool?>(counts == ownerCounts ? nil : counts, changedAt: now)
         case .branchRule(let rule):
             settings.branchRule = Stamped(rule, changedAt: now)
@@ -81,11 +81,10 @@ struct CountsDrop: Equatable {
               !before.isLocked, after.isLocked,
               let today = try? DayBoundary.day(containing: now, dayEnd: changed.dayEnd.value, timeZone: timeZone).day
         else { return nil }
-        var record = snapshot.days.last { $0.day == today } ?? DayRecord(day: today)
-        // Today is still open whatever its record says, as the lock reads it.
-        record.close = nil
-        guard let counted = try? DayProgress.counted(record, settings: changed, timeZone: timeZone) else { return nil }
-        return CountsDrop(counted: counted, goal: changed.goal.value,
+        let record = snapshot.days.last { $0.day == today } ?? DayRecord(day: today)
+        guard let commits = try? DayProgress.countedCommits(record, settings: changed, timeZone: timeZone)
+        else { return nil }
+        return CountsDrop(counted: commits.reduce(0) { $0 + $1.weight }, goal: changed.goal.value,
                           nothingCounts: CountsList.nothingCounts(changed, catalog: snapshot.repoCatalog))
     }
 }

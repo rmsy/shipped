@@ -9,13 +9,26 @@ struct CountsRepoPicker: View {
     let pick: (String) -> Void
 
     @Environment(AppModel.self) private var model
+
+    var body: some View {
+        // Typing re-runs only the list's own body, which filters these.
+        SearchableRepos(owners: CountsList.owners(model.settings, catalog: model.snapshot.repoCatalog),
+                        rules: model.settings.repoBranchRules, pick: pick)
+            .background(.canvas)
+            .presentationDetents([.fraction(0.75), .large])
+            .testMarker("whatCounts.pick")
+    }
+}
+
+private struct SearchableRepos: View {
+    let owners: [CountsOwner]
+    let rules: [String: Stamped<BranchRule?>]
+    let pick: (String) -> Void
+
     @State private var search = ""
 
     var body: some View {
-        let catalog = model.snapshot.repoCatalog
-        let owners = CountsList.matching(search, in: CountsList.owners(model.settings, catalog: catalog))
-        let rules = Dictionary(CountsList.ownRules(model.settings, catalog: catalog).map { ($0.id, $0.rule) },
-                               uniquingKeysWith: { first, _ in first })
+        let matching = CountsList.matching(search, in: owners)
         ScrollView {
             // Lazy: the list can hold hundreds of repos.
             LazyVStack(alignment: .leading, spacing: 0) {
@@ -26,7 +39,7 @@ struct CountsRepoPicker: View {
                     .accessibilityAddTraits(.isHeader)
                 SearchField(text: $search)
                     .padding(.top, Spacing.m)
-                if owners.isEmpty {
+                if matching.isEmpty {
                     CountsText.noMatch
                         .shippedFont(.lede)
                         .foregroundStyle(.textSecondary)
@@ -34,13 +47,13 @@ struct CountsRepoPicker: View {
                         .padding(.top, Spacing.card)
                         .accessibilityIdentifier("whatCounts.pick.noMatch")
                 }
-                ForEach(owners) { owner in
+                ForEach(matching) { owner in
                     ListSectionHeader(Text(verbatim: owner.login))
                         .padding(.top, Spacing.card)
                     ForEach(owner.repos) { repo in
                         if repo.id != owner.repos.first?.id { Hairline() }
                         Button { pick(repo.fullName) } label: {
-                            ValueRow(Text(verbatim: repo.name), value: rules[repo.id].map(CountsText.rule))
+                            ValueRow(Text(verbatim: repo.name), value: rule(of: repo))
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("whatCounts.pick.\(repo.id)")
@@ -51,9 +64,11 @@ struct CountsRepoPicker: View {
             .padding(.vertical, Spacing.xl)
         }
         .scrollDismissesKeyboard(.immediately)
-        .background(.canvas)
-        .presentationDetents([.fraction(0.75), .large])
-        .testMarker("whatCounts.pick")
+    }
+
+    private func rule(of repo: CountsOwner.Repo) -> Text? {
+        guard let own = rules[repo.id]?.value else { return nil }
+        return CountsText.rule(own)
     }
 }
 

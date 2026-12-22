@@ -51,9 +51,9 @@ struct CountsOwnerPage: View {
     /// The org as the switches show it. One GitHub stopped listing while the
     /// page is open keeps its switch.
     private var owner: CountsOwner {
-        let settings = editor.shown(model.settings, now: model.now)
+        let settings = editor.shown(in: model)
         let id = login.lowercased()
         return CountsList.owners(settings, catalog: model.snapshot.repoCatalog).first { $0.id == id }
-            ?? CountsOwner(login: login, isOn: settings.ownerSwitches[id]?.value ?? true, repos: [])
+            ?? CountsOwner(login: login, isOn: CountsList.isOn(owner: login, settings), repos: [])
     }
 }

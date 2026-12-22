@@ -33,7 +33,7 @@ struct CountsReposPage: View {
                         .accessibilityIdentifier("whatCounts.owner.\(owner.id)")
                     }
                 }
-                if CountsList.nothingCounts(model.settings, catalog: catalog) {
+                if repos?.counting == 0 {
                     MessageCard(CountsText.nothingCountsTitle, message: CountsText.nothingCountsMessage)
                         .padding(.top, Spacing.card)
                         .accessibilityIdentifier("whatCounts.nothingCounts")

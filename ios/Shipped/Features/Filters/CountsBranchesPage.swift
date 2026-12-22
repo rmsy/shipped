@@ -22,7 +22,7 @@ struct CountsBranchesPage: View {
         CountsPage(title: CountsText.branchesTitle, titleStyle: .headline, lede: CountsText.branchesLede,
                    marker: "whatCounts.branches", editor: editor) {
             VStack(alignment: .leading, spacing: 0) {
-                BranchRuleChoice(selected: editor.shown(model.settings, now: model.now).branchRule.value) { rule in
+                BranchRuleChoice(selected: editor.shown(in: model).branchRule.value) { rule in
                     guard rule != model.settings.branchRule.value else { return }
                     editor.request(.branchRule(rule), in: model)
                 }

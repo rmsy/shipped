@@ -7,7 +7,7 @@ import SharedKit
 /// Advanced. Its own pages are pushed inside this feature. Every change
 /// saves at once (`CountsEditor`), and nothing here is sent to the server.
 struct WhatCountsScreen: View {
-    private enum Page: Hashable {
+    private enum Page: String {
         case repos, branches
     }
 
@@ -24,18 +24,16 @@ struct WhatCountsScreen: View {
                     row(CountsText.repos,
                         detail: SettingsSummary.repos(settings, catalog: model.snapshot.repoCatalog)
                             .map(CountsText.reposRow),
-                        to: .repos, id: "repos")
+                        to: .repos)
                     row(CountsText.branches,
-                        detail: CountsText.branchesRow(
-                            settings.branchRule.value,
-                            ownRules: CountsList.ownRules(settings, catalog: model.snapshot.repoCatalog).count
-                        ),
-                        to: .branches, id: "branches")
+                        detail: CountsText.branchesRow(settings.branchRule.value,
+                                                       ownRules: CountsList.ownRuleCount(settings)),
+                        to: .branches)
                 }
                 ListSectionHeader(CountsText.advanced)
                     .padding(.top, Spacing.xl)
                 ToggleRow(CountsText.coAuthored, isOn: Binding(
-                    get: { editor.shown(settings, now: model.now).coAuthored.value },
+                    get: { editor.shown(in: model).coAuthored.value },
                     set: { editor.request(.coAuthored($0), in: model) }
                 ))
                 .accessibilityIdentifier("whatCounts.coAuthored")
@@ -52,7 +50,7 @@ struct WhatCountsScreen: View {
             }
         }
         // Not `task`, which would stop the read when a page is pushed.
-        .onAppear { Task { await list.open(model.repoListService) } }
+        .onAppear { Task { await list.open(model.repoListService, accounts: model.gitHubAccounts) } }
     }
 
     private var today: (counted: Int, goal: Int)? {
@@ -60,14 +58,14 @@ struct WhatCountsScreen: View {
         return model.todayCount.map { ($0, model.goal) }
     }
 
-    private func row(_ title: Text, detail: Text?, to page: Page, id: String) -> some View {
+    private func row(_ title: Text, detail: Text?, to page: Page) -> some View {
         Button {
             self.page = page
         } label: {
             DetailRow(title, detail: detail)
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("whatCounts.row.\(id)")
+        .accessibilityIdentifier("whatCounts.row.\(page.rawValue)")
     }
 }
 

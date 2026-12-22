@@ -17,7 +17,7 @@ struct CountsRepoRulePage: View {
         let name = RepoName(fullName)
         CountsPage(eyebrow: CountsText.branches, title: Text(verbatim: name.name), titleStyle: .headline,
                    lede: CountsText.inOwner(name.owner), marker: "whatCounts.repoRule", editor: editor) {
-            BranchRuleChoice(selected: ownRule(in: editor.shown(model.settings, now: model.now))) { rule in
+            BranchRuleChoice(selected: ownRule(in: editor.shown(in: model))) { rule in
                 guard rule != ownRule(in: model.settings) else { return }
                 editor.request(.repoRule(fullName, rule), in: model)
             }

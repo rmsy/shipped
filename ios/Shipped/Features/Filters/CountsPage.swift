@@ -148,7 +148,7 @@ struct BranchRuleChoice: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach([BranchRule.defaultBranchOnly, .anyBranch], id: \.self) { rule in
+            ForEach(BranchRule.allCases, id: \.self) { rule in
                 row(rule, isSelected: rule == selected)
             }
         }

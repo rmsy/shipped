@@ -17,7 +17,8 @@ struct CountsReposScene: View {
             .onAppear {
                 guard let store = model.source as? FakeStore else { return }
                 let missing = canUpdate ? [] : model.accounts.prefix(1).map(\.id)
-                Task { await list.open(FakeRepoListService(store: store, missing: missing)) }
+                let accounts = FakeGitHubAccounts(model: model, reauthorizable: missing)
+                Task { await list.open(FakeRepoListService(store: store, accounts: accounts), accounts: accounts) }
             }
     }
 }

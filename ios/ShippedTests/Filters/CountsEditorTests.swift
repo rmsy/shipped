@@ -29,14 +29,14 @@ final class CountsEditorTests: XCTestCase {
         var finished = false
         editor.request(.repo("acme/api", counts: false), in: model) { finished = true }
         XCTAssertEqual(editor.ask?.drop.counted, 3)
-        XCTAssertFalse(Filters.includes(repo: "acme/api", settings: editor.shown(model.settings, now: model.now)),
+        XCTAssertFalse(Filters.includes(repo: "acme/api", settings: editor.shown(in: model)),
                        "The switch shows as moved while the sheet asks")
 
         editor.cancel()
         editor.sheetClosed()
         XCTAssertNil(editor.ask)
         XCTAssertEqual(model.settings, before)
-        XCTAssertEqual(editor.shown(model.settings, now: model.now), before, "The switch goes back")
+        XCTAssertEqual(editor.shown(in: model), before, "The switch goes back")
         XCTAssertFalse(finished)
     }
 

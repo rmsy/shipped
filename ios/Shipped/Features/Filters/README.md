@@ -69,7 +69,8 @@ The scenes are `whatCounts`, `whatCountsRepos`, `whatCountsReposOld` (a
 device that can't update the list), `whatCountsOrg`, `whatCountsLock`,
 `whatCountsBranches`, `whatCountsPickRepo` and `whatCountsRepoRule`. On the
 fixture `whatCountsMet` the goal is just met, so turning off a repo that
-shipped today asks first. On fixtures GitHub is faked (`FakeRepoListService`).
+shipped today asks first. On fixtures GitHub is faked (`FakeRepoListService`,
+`FakeGitHubAccounts`).
 
 Tests: `ShippedTests/Filters/` (each change, when it asks, the lists, saving
 and reauthorizing) and `ShippedUITests/Filters/` (the walks through the

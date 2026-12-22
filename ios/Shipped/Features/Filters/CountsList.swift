@@ -6,11 +6,18 @@ import SharedKit
 struct CountsOwner: Equatable, Identifiable {
     struct Repo: Equatable, Identifiable {
         /// "owner/name", as GitHub spells it.
-        var fullName: String
+        let fullName: String
+        let name: String
+        /// The full name in lower case, as the settings key it.
+        let id: String
         var counts: Bool
 
-        var id: String { fullName.lowercased() }
-        var name: String { RepoName(fullName).name }
+        init(fullName: String, counts: Bool) {
+            self.fullName = fullName
+            self.counts = counts
+            name = RepoName(fullName).name
+            id = fullName.lowercased()
+        }
     }
 
     var login: String
@@ -38,23 +45,26 @@ enum CountsList {
     /// repo for is there too, and so is one only a repo names.
     static func owners(_ settings: UserSettings, catalog: RepoCatalog) -> [CountsOwner] {
         var logins: [String: String] = [:]
+        var repos: [String: [CountsOwner.Repo]] = [:]
         for repo in catalog.repos {
             let owner = RepoName(repo.fullName).owner
             logins[owner.lowercased()] = owner
-        }
-        for owner in catalog.owners { logins[owner.login.lowercased()] = owner.login }
-        let repos = Dictionary(grouping: catalog.repos) { RepoName($0.fullName).owner.lowercased() }
-        return logins.map { key, login in
-            CountsOwner(
-                login: login,
-                isOn: settings.ownerSwitches[key]?.value ?? true,
-                repos: (repos[key] ?? [])
-                    .map { .init(fullName: $0.fullName,
-                                 counts: Filters.includes(repo: $0.fullName, settings: settings)) }
-                    .sorted { alphabetical($0.name, $1.name) }
+            repos[owner.lowercased(), default: []].append(
+                .init(fullName: repo.fullName, counts: Filters.includes(repo: repo.fullName, settings: settings))
             )
         }
+        for owner in catalog.owners { logins[owner.login.lowercased()] = owner.login }
+        return logins.map { key, login in
+            CountsOwner(login: login, isOn: isOn(owner: login, settings),
+                        repos: (repos[key] ?? []).sorted { alphabetical($0.name, $1.name) })
+        }
         .sorted { alphabetical($0.login, $1.login) }
+    }
+
+    /// An org's or account's own switch. One with none counts, as in
+    /// `Filters.includes`.
+    static func isOn(owner login: String, _ settings: UserSettings) -> Bool {
+        settings.ownerSwitches[login.lowercased()]?.value ?? true
     }
 
     /// Whether every listed repo is off. False while nothing is listed yet.
@@ -71,6 +81,11 @@ enum CountsList {
         return settings.repoBranchRules
             .compactMap { key, own in own.value.map { RepoRule(fullName: spelling[key] ?? key, rule: $0) } }
             .sorted { alphabetical($0.fullName, $1.fullName) }
+    }
+
+    /// How many repos have their own branch rule.
+    static func ownRuleCount(_ settings: UserSettings) -> Int {
+        settings.repoBranchRules.values.count { $0.value != nil }
     }
 
     /// Today's commits by repo ("owner/name" in lower case), as they count

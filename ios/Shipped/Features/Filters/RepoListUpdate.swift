@@ -3,19 +3,13 @@ import Foundation
 import Observation
 import SharedKit
 
-/// What the Repos page asks of GitHub: the list read again (#103's
-/// `RepoList`), Reauthorize (#102), and the App's page where the user picks
-/// what Shipped can see. The app's is `LiveRepoListService`; on fixture data
-/// a fake stands in, so previews and UI tests never open GitHub.
+/// What the Repos page asks of GitHub about the repo list: to read it again
+/// (#103's `RepoList`), and to open the App's page where the user picks what
+/// Shipped can see. The app's is `LiveRepoListService`; on fixture data a
+/// fake stands in, so previews and UI tests never open GitHub.
 @MainActor
 protocol RepoListService {
-    /// The linked accounts this device can't read, so can't update the list.
-    func needsToken() -> [GitHubUserID]
     func refresh() async -> RepoList.Outcome
-    /// Signs in again as an account already linked.
-    func reauthorize(_ account: GitHubUserID) async -> GitHubConnect.Outcome
-    /// The whole connect step, which also installs the App.
-    func connect() async -> GitHubConnect.Outcome
     /// Opens the App's page on GitHub and returns once it closes.
     func chooseRepos() async
 }
@@ -24,23 +18,16 @@ extension AppModel {
     /// GitHub, or a fake that lists nothing new on fixture data.
     var repoListService: RepoListService {
         #if DEBUG
-        if let store = source as? FakeStore { return FakeRepoListService(store: store) }
+        if let store = source as? FakeStore {
+            return FakeRepoListService(store: store, accounts: FakeGitHubAccounts.for(self))
+        }
         #endif
         return LiveRepoListService()
     }
 }
 
-@MainActor
 struct LiveRepoListService: RepoListService {
-    func needsToken() -> [GitHubUserID] { Backfill.repoListNeedsToken() }
-
     func refresh() async -> RepoList.Outcome { await Backfill.refreshRepoList() }
-
-    func reauthorize(_ account: GitHubUserID) async -> GitHubConnect.Outcome {
-        await LiveGitHubAccounts.shared.reauthorize(account)
-    }
-
-    func connect() async -> GitHubConnect.Outcome { await LiveGitHubAccounts.shared.connect() }
 
     func chooseRepos() async {
         // However it closes, the list is read again after: GitHub saves the
@@ -63,13 +50,14 @@ final class RepoListUpdate {
     /// Why reauthorizing didn't work, said as GitHub accounts says it.
     private(set) var failure: AccountsNotice?
     @ObservationIgnored private var service: RepoListService?
+    @ObservationIgnored private var accounts: GitHubAccounts?
 
     /// Reads the list again as the screens open, once. It stays quiet when
     /// that fails: the list shows when it was last updated.
-    func open(_ service: RepoListService) async {
+    func open(_ service: RepoListService, accounts: GitHubAccounts) async {
         guard self.service == nil else { return }
         self.service = service
-        needsToken = service.needsToken()
+        self.accounts = accounts
         await refresh()
     }
 
@@ -77,16 +65,25 @@ final class RepoListUpdate {
     /// when every one of them can be read, then reads it. Cancelling stops
     /// there and changes nothing. `linked` names the account to sign in as.
     func reauthorize(_ linked: [LinkedAccount]) async {
-        guard let service, !isWorking else { return }
+        guard let accounts, !isWorking else { return }
         isWorking = true
         defer { isWorking = false }
         failure = nil
         for account in needsToken {
-            var outcome = await service.reauthorize(account)
+            let login = linked.first { $0.id == account }?.login
+            var outcome = await accounts.reauthorize(account)
             // Installed nowhere: only the whole connect step installs it.
-            if outcome == .appNotInstalled { outcome = await service.connect() }
+            if outcome == .appNotInstalled { outcome = await accounts.connect() }
             switch outcome {
-            case .connected, .alreadyLinked:
+            case .connected(let entry), .alreadyLinked(let entry):
+                // The whole connect step links whichever account signs in.
+                guard entry.id == account else {
+                    failure = .connectFailed(.otherAccount, login: login)
+                    return
+                }
+                needsToken.removeAll { $0 == account }
+            case .failed(.notLinked):
+                // Removed meanwhile, as from another device.
                 needsToken.removeAll { $0 == account }
             case .cancelled:
                 return
@@ -94,7 +91,7 @@ final class RepoListUpdate {
                 failure = .appNotInstalled
                 return
             case .failed(let reason):
-                failure = .connectFailed(reason, login: linked.first { $0.id == account }?.login)
+                failure = .connectFailed(reason, login: login)
                 return
             }
         }
@@ -123,47 +120,31 @@ final class RepoListUpdate {
 }
 
 #if DEBUG
-/// Stands in for GitHub on fixture data. With accounts `missing` a token it
-/// can't update the list until each is reauthorized; then it updates it now.
-/// `answers` are what reauthorizing says first, in order, before it works.
+/// Stands in for GitHub on fixture data. While `accounts` has any to
+/// reauthorize it can't update the list; once it could not, or the user
+/// chose repos, the next read that can updates it.
 @MainActor
 final class FakeRepoListService: RepoListService {
     private let store: FakeStore
-    private var missing: [GitHubUserID]
-    private var answers: [GitHubConnect.Outcome]
+    private let accounts: FakeGitHubAccounts
     private var isDue = false
 
-    init(store: FakeStore, missing: [GitHubUserID] = [], answers: [GitHubConnect.Outcome] = []) {
+    init(store: FakeStore, accounts: FakeGitHubAccounts) {
         self.store = store
-        self.missing = missing
-        self.answers = answers
+        self.accounts = accounts
     }
 
-    func needsToken() -> [GitHubUserID] { missing }
-
     func refresh() async -> RepoList.Outcome {
-        guard missing.isEmpty else { return .cannotUpdate(needsToken: missing) }
+        guard accounts.reauthorizable.isEmpty else {
+            isDue = true
+            return .cannotUpdate(needsToken: accounts.reauthorizable)
+        }
         guard isDue else { return .notDue }
         isDue = false
         var snapshot = store.snapshot
         snapshot.repoCatalog.updatedAt = store.now
         store.replace(snapshot)
         return .updated
-    }
-
-    func reauthorize(_ account: GitHubUserID) async -> GitHubConnect.Outcome {
-        if !answers.isEmpty { return answers.removeFirst() }
-        guard let linked = LinkedAccounts.entry(account, in: store.snapshot.settings) else {
-            return .failed(.notLinked)
-        }
-        missing.removeAll { $0 == account }
-        isDue = true
-        return .connected(linked)
-    }
-
-    func connect() async -> GitHubConnect.Outcome {
-        guard let account = missing.first else { return .cancelled }
-        return await reauthorize(account)
     }
 
     func chooseRepos() async { isDue = true }

@@ -59,8 +59,8 @@ final class CountsEditor {
 
     /// The settings the page's switches show: a change that waits for an
     /// answer already shows as made, and goes back when it is cancelled.
-    func shown(_ settings: UserSettings, now: Date) -> UserSettings {
-        ask?.change.applied(to: settings, now: now) ?? settings
+    func shown(in model: AppModel) -> UserSettings {
+        ask?.change.applied(to: model.settings, now: model.now) ?? model.settings
     }
 
     private func save(_ change: CountsChange, in model: AppModel) -> Bool {

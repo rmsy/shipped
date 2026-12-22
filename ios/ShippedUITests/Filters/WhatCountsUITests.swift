@@ -141,6 +141,7 @@ final class WhatCountsUITests: XCTestCase {
         let app = launch("whatCountsReposOld", fixture: "repoListOld")
         let updated = element(app, "whatCounts.repos.updated")
         waitForLabel(updated, containing: "yesterday")
+        XCTAssertTrue(app.buttons["whatCounts.repos.reauthorize"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["whatCounts.repos.choose"].exists)
         open("whatCounts.repos.reauthorize", in: app)
         XCTAssertTrue(app.buttons["whatCounts.repos.choose"].waitForExistence(timeout: 5))
