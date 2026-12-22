@@ -21,8 +21,8 @@ The v1 product and its design live outside the repo, as Claude artifacts:
 - [Requirements](https://claude.ai/artifact/Bbj1L9gUNqibnwkFTbT1Ng): what the app
   does, and the decision log.
 - [Architecture](https://claude.ai/artifact/LW9vdxhrXek4rVs197f3Kq): the target
-  design. Each part's `CLAUDE.md` describes the code as it is (see "How the parts
-  fit together"); the ticket that changes a fact there updates that note.
+  design.
+  The code says how each part is built today, and a ticket that makes a line in a part's docs false corrects it (see "Docs say what the code can't").
 - [Ticket plan](https://claude.ai/artifact/971cJxwqRpM8CLUCJGU4HT): the waves and how
   the tickets fit together.
 - The design reference and the onboarding prototype: see "Design".
@@ -84,7 +84,8 @@ bundle exec fastlane beta   # TestFlight
 
 ## How the parts fit together
 
-A part's short note lives in a `CLAUDE.md` in its own folder: a screen in `ios/Shipped/Features/<Feature>/`, a shared module in `ios/Shared/<Module>/`, and so on.
+A part's note lives in a `CLAUDE.md` in its own folder: a screen in `ios/Shipped/Features/<Feature>/`, a shared module in `ios/Shared/<Module>/`, and so on.
+A note holds the rules a session working there must not break, not a description of the part.
 Claude Code loads a folder's note by itself when a session reads or edits a file there.
 Before you change a folder, read its `CLAUDE.md` and `README.md`.
 `git ls-files '*/CLAUDE.md'` lists every note.
@@ -103,7 +104,7 @@ These rules bind code outside the folder whose note explains them:
 - `ios/Shipped/Services/Notifications.swift` is the one place that reads or asks for notification permission (`ios/Shipped/Features/Notifications/`).
 
 The notes below are the ones no single folder owns.
-A ticket describes its change in its own folder, never here (see "Stay inside Owns").
+A ticket never describes its change here (see "Docs say what the code can't").
 
 - **Two Worker environments** (#137): production (`shipped`) at the top of
   `worker/wrangler.toml` and staging (`shipped-staging`, its own D1 and GitHub
@@ -125,10 +126,6 @@ A ticket describes its change in its own folder, never here (see "Stay inside Ow
   unreachable. The Worker counts each push once (`worker/src/counting.ts`,
   #91), writes it to the 7-day log and sends the same records; see "Counting"
   in `worker/README.md`.
-- **Wave 0 left stubs.** The 0.1 counting pipeline (`Reconciler`, `EventApplier`,
-  `GoalEvaluator` and the rest) is gone (#86). Every shared module has a stub at its
-  final path that throws `NotImplemented` naming its ticket (#94 to #105), so until
-  wave 1 fills them the app builds but counts and locks nothing.
 
 ## Conventions
 
@@ -177,9 +174,9 @@ For every ticket, in order:
    generated the Xcode project (see Worktrees); if it reported a failed step, run that
    step by hand first. Then check that no other ticket in flight owns the same files
    (see "Chain tickets that share files").
-3. **Implement** only inside the ticket's "Owns" paths. Tests ship with the change,
-   and so do the docs that describe it, wherever they live (see "Stay inside Owns"
-   below).
+3. **Implement** only inside the ticket's "Owns" paths.
+   Tests ship with the change.
+   Correct any doc your change made false, and add to a doc only what "Docs say what the code can't" allows.
 4. **Verify**:
    - JS/TS: `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`.
    - Swift: `pnpm ios:test`, which builds the app and runs the SharedKit and app
@@ -322,13 +319,13 @@ an open pull request doesn't block the next one. The primary checkout stays on
 A session running in the cloud reaches GitHub only through
 `gh api repos/rmsy/shipped/...`. `gh issue`, `gh pr` and `gh project` do not work
 there.
+A pull request from the cloud is read as: `pnpm issue:start` skipped, the board not checked, and the app not run.
+Its description says so only where one of those is not true.
 
 - Read the issue and open the pull request with the REST equivalents.
-- Skip `pnpm issue:start`: the board cannot be reached. Say so in the pull request
-  description.
-- For "Chain tickets that share files", compare with every open pull request only,
-  since the board's In Progress column cannot be read. Say in the pull request that
-  the board was not checked.
+- Run `pnpm install` first if `node_modules` is missing: no hook installs the dependencies there.
+- Skip `pnpm issue:start`: the board cannot be reached.
+- For "Chain tickets that share files", compare with every open pull request only, since the board's In Progress column cannot be read.
 - Subscribe to your pull request (`subscribe_pr_activity`) as soon as it is open, and
   stay subscribed until it merges. Its checks, review comments and the Conflicts
   workflow's comment reach you only that way; use it instead of
@@ -336,9 +333,9 @@ there.
   `merge conflict` label is how Isaac sees which pull requests need a rebase.
 - If PushNotification is not available, the notification is the reply in the
   session's thread.
-- The cloud runs Linux, so there is no Xcode, `xcodegen` or simulator. CI's iOS job is
-  the only build and test of Swift changes there: say in the pull request that the
-  app was not run.
+- The cloud runs Linux, so there is no Xcode, `xcodegen` or simulator.
+  CI's iOS job is the only build and test of Swift changes there.
+  If you ran the app on the Mac through Remote Control, say in the pull request what you ran and saw.
 
 ### Rules that keep parallel agents apart
 
@@ -346,18 +343,25 @@ Several agents work at the same time, each in its own worktree.
 
 - **Stay inside "Owns".** If the ticket cannot be done without editing a file outside
   it, stop and say so.
-  - **Except docs that describe your change.** A Markdown doc, README or folder
-    `CLAUDE.md` that your change makes out of date, or that should mention what your
-    change adds, is updated in the same pull request, wherever it lives, without
-    asking. It does not include code or its comments. Do not file a follow-up for
-    such a doc.
-  - **Docs live in the folder they describe.**
-    A feature, Shared module or extension is documented in its own folder: what every session working there must know in a short `CLAUDE.md`, and the detail in a `README.md`.
-    Create either if there is none.
-    Nothing lists them, so a new one adds no line anywhere else.
-    `ios/README.md` keeps only app-wide setup, tests and conventions.
-  - **Never describe your change in this file.**
-    Edit this file only to correct a line your change made false, or when your ticket owns it.
+  - **Except docs.**
+    A sentence in a README, a folder `CLAUDE.md` or any other Markdown doc that your change makes untrue is corrected or deleted in the same pull request, wherever it lives, without asking.
+    So is a line that "Docs say what the code can't" allows: add it where it belongs.
+    That does not include code or its comments.
+    Do not file a follow-up for such a doc.
+- **Docs say what the code can't.**
+  A ticket does not describe its change in any doc: not in this file, not in a folder's `CLAUDE.md`, not in a README.
+  The code, its tests and the pull request already say what was built.
+  Add a line only for what a session would get wrong after reading the code: a decision and its reason, a rule that binds code elsewhere, a trap, a step someone must do by hand, or what a check on a device or the network found (`docs/findings`).
+  Most pull requests add no doc line.
+  - A folder's `CLAUDE.md` holds only the rules a session working there would otherwise break, a line or two each.
+    A folder with no such rule has none.
+  - A folder's `README.md` holds that folder's decisions, reasons and traps, not a walk through its code.
+    Create one only when you have such a line to write.
+    Nothing lists these files, so a new one adds no line anywhere else.
+  - `ios/README.md` keeps only app-wide setup, tests and conventions.
+  - This file changes only to correct a line your change made false, or when your ticket owns it.
+  - Older docs say more than this.
+    Leave them as they are: correct or delete only the sentence your change made false.
 - **Do not edit any `package.json`, the lockfile, the Gemfile, `ios/project.yml` or
   CI** unless the ticket owns them. If a dependency, target or build setting is
   missing, stop and say so.
@@ -382,14 +386,6 @@ Several agents work at the same time, each in its own worktree.
 - **The contract is frozen** once #86 has merged: `ios/Shared/Models/` and
   `contract/`. If the contract is missing something your ticket needs, stop and raise
   it; do not change it in your pull request.
-- **Stubs name their ticket.** Wave 0 leaves stubs whose "not implemented" error names
-  the ticket that replaces them. Replace your own ticket's stubs; leave the others.
-  - Each ticket's stubs are tested in their own file,
-    `ios/SharedKitTests/Contract/Stubs/Stubs<n>Tests.swift`. Delete yours when you
-    replace your stubs.
-  - If you change a stub's signature, update every caller on `main` in the same pull
-    request, even outside your "Owns". Then rebase onto `main` just before it merges,
-    to catch callers added since, and fix those too.
 
 ### UI copy
 
@@ -408,9 +404,9 @@ request carries `Fixes #<n>`).
 
 ### Hooks
 
-`.claude/settings.json` formats each file you edit and lints worker code, and when
-you stop it typechecks and runs the worker tests if worker TypeScript changed. Swift
-isn't checked by a hook (an Xcode build takes minutes): run `pnpm ios:test`. The
+On Isaac's Mac, Remote Control included, `.claude/settings.json` formats each file you edit and lints worker code, and when you stop it typechecks and runs the worker tests if worker TypeScript changed.
+A cloud thread of the Claude project runs none of these hooks: format the files you changed (`pnpm exec prettier --write <files>`) and run step 4's checks yourself.
+Swift isn't checked by a hook (an Xcode build takes minutes): run `pnpm ios:test`. The
 hooks act on the worktree you are editing, not the main checkout. If a hook reports a
 failure, fix it; do not work around it.
 
@@ -445,6 +441,7 @@ under "Allowed". That includes:
 - creating, changing or deleting Cloudflare resources (`wrangler d1`, `secret put`,
   routes, domains), in either environment: `wrangler secret put --env staging`
   too
+- `wrangler dev --remote`, and a Cloudflare MCP server's `d1_database_query`, which runs any SQL
 - `fastlane beta`, or anything else that uploads to App Store Connect
 - `fastlane setup` / `regen_profiles`, which create certificates and profiles in the
   Apple Developer portal and the signing repo
@@ -469,28 +466,16 @@ Allowed:
 When one of the forbidden actions is needed, stop and give Isaac the exact command or
 step.
 
-`.claude/settings.json` enforces the Cloudflare part with `permissions.deny` rules.
-They hold in every session on a checkout that has them, Remote Control included:
+On Isaac's Mac, Remote Control included, `.claude/settings.json` enforces the Cloudflare part with `permissions.deny` rules.
+A cloud thread of the Claude project does not apply them (checked December 22, 2026).
+There, only this section and the missing Cloudflare credentials stand in the way.
 
-- Any Bash command whose text has `wrangler` followed by a write verb (`deploy`,
-  `delete`, `put`, `create`, `update`, `apply`, `execute`, `rollback`, `upload` and the
-  rest), including through `npx`, `pnpm exec`, a path or `sh -c`, and `dev --remote`.
-- The worker scripts that wrap them (`deploy:prod`, `db:migrate:prod`, and their
-  staging and remote names), and any `api.cloudflare.com` call.
-- On an MCP server whose name contains cloudflare, Cloudflare or CloudFlare, the
-  tools that write: names with a write verb (create, delete, update, edit, deploy,
-  upload, write and the rest), the per-endpoint `post_`, `put_` and `patch_` tools, and `d1_database_query`, which
-  runs any SQL. The API server's `execute` runs any API call, so it asks Isaac each
-  time.
-
-Read-only wrangler commands (`whoami`, `tail`, `deployments list`, `d1 list`,
-`d1 migrations list`, `versions list`, `secret list`, `kv key get` and so on), the
-MCP servers' list, get, search, docs and observability tools, and `db:migrate:local`
-still run. The rules read only the command text: a script file that calls wrangler gets
-past them, so they back up the rule above rather than replace it. They also refuse a
-commit message or `gh api` body that names one of those commands: write it to a file
-and pass the file (`git commit -F`, `-F body=@file`). Never change these rules to get
-a command through; give Isaac the command.
+The rules refuse any Bash command whose text has `wrangler` followed by a write verb, `wrangler dev --remote`, the worker scripts that wrap those (`deploy:prod`, `db:migrate:prod`, and their staging and remote names), and any `api.cloudflare.com` call.
+On a Cloudflare MCP server they refuse the tools that write and `d1_database_query`, which runs any SQL, and the API server's `execute` asks Isaac each time.
+Read-only wrangler commands, the MCP servers' read tools and `db:migrate:local` still run.
+The rules read only the command text: a script file that calls wrangler gets past them, so they back up the rule above rather than replace it.
+They also refuse a commit message or `gh api` body that names one of those commands: write it to a file and pass the file (`git commit -F`, `-F body=@file`).
+Never change these rules to get a command through; give Isaac the command.
 
 ## Footguns (things we've actually hit)
 
