@@ -17,8 +17,8 @@ final class GitHubClientTests: XCTestCase {
         github = FakeGitHub()
     }
 
-    private func client(requests: Int = 20) -> GitHubHistory {
-        GitHubHistory(budget: RequestBudget(requests), now: { [now] in now }, transport: github.transport)
+    private func client() -> GitHubHistory {
+        GitHubHistory(budget: RequestBudget(20), now: { [now] in now }, transport: github.transport)
     }
 
     /// What asking for the token's account throws, once GitHub answers it

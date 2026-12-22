@@ -48,8 +48,8 @@ public enum TokenManagerError: Error, Equatable, CustomStringConvertible {
 }
 
 /// Actor that owns GitHub OAuth tokens. Handles the initial PKCE code
-/// exchange, proactive refresh near expiry, and forced refresh after a 401
-/// from the REST client. Never exposes mutating state outside its isolation.
+/// exchange, and the refresh near expiry, one at a time whoever asks. Never
+/// exposes mutating state outside its isolation.
 public actor TokenManager {
     // MARK: - Keychain account names
     public static let accessAccount = "github.oauth.access"

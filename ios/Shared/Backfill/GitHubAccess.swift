@@ -20,7 +20,7 @@ struct GitHubAccess: Sendable {
         let tokens = GitHubTokenStore()
         self.init(heldAccounts: { try tokens.accounts() }, accessToken: { account in
             try await tokens.manager(for: account, client: client).currentAccessToken()
-        }, now: { Date() }, transport: { try await URLSession.shared.data(for: $0) })
+        }, now: { Date() }, transport: GitHubHistory.liveTransport)
     }
 
     init(heldAccounts: @escaping @Sendable () throws -> Set<GitHubUserID>,

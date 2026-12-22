@@ -21,6 +21,9 @@ public struct GitHubHistory: Sendable {
     /// Sends a request and gives back the answer. `URLSession` outside tests.
     typealias Transport = WorkerClient.Transport
 
+    /// How the app sends them.
+    static let liveTransport: Transport = { try await URLSession.shared.data(for: $0) }
+
     static let baseURL = URL(string: "https://api.github.com")!
 
     /// How long one request waits for an answer.
@@ -84,8 +87,8 @@ public struct GitHubHistory: Sendable {
     /// The account `token` belongs to, asked of GitHub in one request, for
     /// the app's connect step.
     public static func signedInUser(token: String) async throws -> GitHubUserID {
-        try await GitHubHistory(budget: RequestBudget(1), now: { Date() },
-                                transport: { try await URLSession.shared.data(for: $0) }).user(token: token)
+        try await GitHubHistory(budget: RequestBudget(1), now: { Date() }, transport: liveTransport)
+            .user(token: token)
     }
 
     /// The account `token` belongs to (`GET /user`).
