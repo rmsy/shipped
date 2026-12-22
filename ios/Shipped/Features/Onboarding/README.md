@@ -24,7 +24,8 @@ as the page, scrolling when it must, and its buttons pinned at the bottom, or
 ending the page at accessibility text sizes. A step with dots in the middle
 draws with `OnboardingDotPage`, in that frame: its heading at the top, the
 field at the prototype's size (`OnboardingDots.height(for:in:)`, smaller on a
-short screen or at large text sizes), and what it says below.
+short screen or at large text sizes), and what it says below. At accessibility
+text sizes a swipe that starts on the dots scrolls the page.
 `OnboardingCount` is the "2 of 3 commits" and the line under it. Go ship and
 the practice use both; the trial reminder uses the dot page, and the setup
 steps the frame and the dots' height. Back shows on every step but the first and Go ship.

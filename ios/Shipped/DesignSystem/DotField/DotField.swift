@@ -23,7 +23,8 @@ struct DotField: View {
     let label: Text?
     /// Set a new one to send a ripple through the dots.
     let ripple: DotRipple?
-    /// Whether the dots part around a finger.
+    /// Whether the dots part around a finger. At accessibility text sizes
+    /// they never do.
     let isInteractive: Bool
 
     init(
@@ -41,10 +42,15 @@ struct DotField: View {
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var engine = DotFieldEngine()
     @State private var settled = false
     @State private var softTaps = 0
     @GestureState private var finger: DotPoint?
+
+    /// Taking a finger keeps a swipe from scrolling the page, and at
+    /// accessibility text sizes the page is long enough to need it.
+    private var takesTouches: Bool { isInteractive && !typeSize.isAccessibilitySize }
 
     var body: some View {
         GeometryReader { proxy in
@@ -55,7 +61,7 @@ struct DotField: View {
             let paused = reduceMotion && settled
             Color.clear
                 .contentShape(Rectangle())
-                .gesture(touches(size: proxy.size, scale: scale), including: isInteractive ? .all : .none)
+                .gesture(touches(size: proxy.size, scale: scale), including: takesTouches ? .all : .none)
                 .background {
                     // Centred on the container and larger than it, so dots
                     // in flight are not cut off at its edges.
