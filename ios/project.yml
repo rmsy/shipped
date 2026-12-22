@@ -28,7 +28,7 @@ options:
 packages:
   Sentry:
     url: https://github.com/getsentry/sentry-cocoa
-    exactVersion: "8.58.4"
+    exactVersion: "9.37.1"
   Firebase:
     url: https://github.com/firebase/firebase-ios-sdk
     exactVersion: "12.19.3"
