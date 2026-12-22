@@ -56,6 +56,23 @@ struct PassRingLines<Content: View>: View {
     }
 }
 
+/// What to do, under the pass's minutes. Both wordings take their space, so
+/// the number doesn't move when one of them needs a second line.
+struct PassInstruction: View {
+    let isHolding: Bool
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            PassCopy.holdToUse.opacity(isHolding ? 0 : 1)
+            PassCopy.keepHolding.opacity(isHolding ? 1 : 0)
+        }
+        .shippedFont(.footnote)
+        .foregroundStyle(.textSecondary)
+        // The ring is narrower this far below its middle.
+        .padding(.horizontal, Spacing.l)
+    }
+}
+
 /// The ring that uses the pass: press and hold for 1.6 seconds while it
 /// fills; letting go early empties it and nothing happens. At the end, the
 /// pass is used (the screen plays the haptic).
@@ -76,9 +93,7 @@ struct PassHoldRing: View {
         PassRing(fraction: progress) {
             Text(trackedNumber: Int(PassRules.duration / 60).formatted(.number))
                 .shippedFont(.numeral)
-            (isHolding ? PassCopy.keepHolding : PassCopy.holdToUse)
-                .shippedFont(.footnote)
-                .foregroundStyle(.textSecondary)
+            PassInstruction(isHolding: isHolding)
         }
         .scaleEffect(isHolding ? 0.95 : 1)
         .shippedAnimation(Motion.press, value: isHolding)

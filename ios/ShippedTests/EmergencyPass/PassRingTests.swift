@@ -16,42 +16,38 @@ final class PassRingTests: XCTestCase {
     /// The same inside the 210-point ring of the default text size.
     private let defaultInside: CGFloat = 210 - 2 * (5 + 10 + Spacing.l)
 
-    private let instructions = ["hold to use", "keep holding"]
-
-    func testInstructionWrapsAtTheLargestSize() {
-        for instruction in instructions {
-            let one = height("hold", at: .accessibility5, in: largestInside)
-            let two = height(instruction, at: .accessibility5, in: largestInside)
-            // Shrunk onto one line, it would be no taller than one word.
-            XCTAssertGreaterThan(two, one * 1.8, "\(instruction) should take two full-size lines")
-        }
+    func testLinesWrapAtTheLargestSize() {
+        let one = height(line("hold"), at: .accessibility5, in: largestInside)
+        // Shrunk onto one line, they would be no taller than one word.
+        XCTAssertGreaterThan(height(line("Tuesday 3:12 PM"), at: .accessibility5, in: largestInside), one * 1.8)
+        XCTAssertGreaterThan(height(PassInstruction(isHolding: true), at: .accessibility5, in: largestInside), one * 1.8)
     }
 
-    func testInstructionStaysOnOneLineAtTheDefaultSize() {
-        for instruction in instructions {
-            XCTAssertEqual(height(instruction, at: .large, in: defaultInside),
-                           height("hold", at: .large, in: defaultInside), accuracy: 0.5, instruction)
+    func testLinesStayOnOneLineAtTheDefaultSize() {
+        let one = height(line("hold"), at: .large, in: defaultInside)
+        XCTAssertEqual(height(line("Tuesday 3:12 PM"), at: .large, in: defaultInside), one, accuracy: 0.5)
+        XCTAssertEqual(height(PassInstruction(isHolding: true), at: .large, in: defaultInside), one, accuracy: 0.5)
+    }
+
+    func testTheInstructionKeepsItsHeightWhenHeld() {
+        for size in DynamicTypeSize.allCases {
+            XCTAssertEqual(height(PassInstruction(isHolding: false), at: size, in: largestInside),
+                           height(PassInstruction(isHolding: true), at: size, in: largestInside), accuracy: 0.5, "\(size)")
         }
     }
 
     func testNumberAndInstructionFitInsideTheRing() {
         for size in DynamicTypeSize.allCases {
-            for instruction in instructions {
-                let lines = PassRingLines {
-                    Text(trackedNumber: "60").shippedFont(.numeral)
-                    Text(verbatim: instruction).shippedFont(.footnote)
-                }
-                .environment(\.dynamicTypeSize, size)
-                let scaled = UIFontMetrics(forTextStyle: .largeTitle).scaledValue(
-                    for: 210,
-                    compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
-                )
-                let side = min(scaled, 375 - 2 * Spacing.screen) - 2 * (5 + 10 + Spacing.l)
-                let fitted = UIHostingController(rootView: lines)
-                    .sizeThatFits(in: CGSize(width: side, height: 100_000))
-                XCTAssertLessThanOrEqual(fitted.width, side + 0.5, "\(instruction) at \(size)")
-                XCTAssertLessThanOrEqual(fitted.height, side + 0.5, "\(instruction) at \(size)")
+            let scaled = UIFontMetrics(forTextStyle: .largeTitle).scaledValue(
+                for: 210,
+                compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
+            )
+            let side = min(scaled, 375 - 2 * Spacing.screen) - 2 * (5 + 10 + Spacing.l)
+            let lines = Group {
+                Text(trackedNumber: "60").shippedFont(.numeral)
+                PassInstruction(isHolding: true)
             }
+            XCTAssertLessThanOrEqual(height(lines, at: size, in: side), side + 0.5, "\(size)")
         }
     }
 
@@ -65,9 +61,13 @@ final class PassRingTests: XCTestCase {
         }
     }
 
-    private func height(_ instruction: String, at size: DynamicTypeSize, in width: CGFloat) -> CGFloat {
-        let line = PassRingLines { Text(verbatim: instruction).shippedFont(.footnote) }
-            .environment(\.dynamicTypeSize, size)
-        return UIHostingController(rootView: line).sizeThatFits(in: CGSize(width: width, height: 100_000)).height
+    private func line(_ string: String) -> some View {
+        Text(verbatim: string).shippedFont(.footnote)
+    }
+
+    /// The height the ring's lines take inside a ring `width` wide.
+    private func height<Lines: View>(_ lines: Lines, at size: DynamicTypeSize, in width: CGFloat) -> CGFloat {
+        let root = PassRingLines { lines }.environment(\.dynamicTypeSize, size)
+        return UIHostingController(rootView: root).sizeThatFits(in: CGSize(width: width, height: 100_000)).height
     }
 }

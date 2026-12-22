@@ -17,6 +17,7 @@ struct EmergencyPassScreen: View {
     /// Counts the passes started here, for the haptic.
     @State private var started = 0
     @State private var failed = false
+    @State private var scroll = ScrollPosition(edge: .top)
 
     var body: some View {
         GeometryReader { proxy in
@@ -27,6 +28,10 @@ struct EmergencyPassScreen: View {
                     .padding(.vertical, Spacing.l)
                     .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
+            .scrollPosition($scroll)
+            // At large text sizes the ring is reached by scrolling, and the
+            // next state's page is shorter: its ring would end up off screen.
+            .onChange(of: model.pass) { scroll.scrollTo(edge: .top) }
         }
         .background(.canvas)
         // The board's small title at the top is the bar's, so Settings'
