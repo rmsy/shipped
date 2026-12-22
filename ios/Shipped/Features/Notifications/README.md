@@ -32,6 +32,7 @@ and call it; it never keeps anything between calls.
   calls it for the reminder's step (12c), on the paywall and on
   "Subscription ended" (#429); `TrialReminder` itself only reads the
   permission.
+  It doesn't wait for the Worker to hear the answer, so a slow network never holds the step open (#488).
 - **Onboarding's step 11** turns this device's switch on, then calls
   `choose(_:)` (`chooseInOnboarding(_:)`, #313), so a decline there keeps
   the picked style too. Nothing else in the app asks iOS for notification

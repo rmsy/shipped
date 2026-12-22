@@ -13,6 +13,12 @@ final class ScriptedNotificationSystem: NotificationSystem {
     private(set) var prompts = 0
     /// How many times the Worker was told this device's state.
     private(set) var reports = 0
+    /// Called as each report starts.
+    var onReport: () -> Void = {}
+    /// Reports that start while this is true don't finish until
+    /// `releaseReports()`, as with no answer from the Worker.
+    var holdsReports = false
+    private var held: [CheckedContinuation<Void, Never>] = []
 
     init(_ permission: NotificationPermission, answer: Bool = true) {
         current = permission
@@ -29,5 +35,15 @@ final class ScriptedNotificationSystem: NotificationSystem {
         return answer
     }
 
-    func reportState() async { reports += 1 }
+    func reportState() async {
+        reports += 1
+        onReport()
+        if holdsReports { await withCheckedContinuation { held.append($0) } }
+    }
+
+    func releaseReports() {
+        holdsReports = false
+        held.forEach { $0.resume() }
+        held = []
+    }
 }

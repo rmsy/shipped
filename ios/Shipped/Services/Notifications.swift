@@ -107,10 +107,12 @@ struct NotificationService {
 
     /// For the trial reminder (#52): asks iOS if it hasn't asked yet, and
     /// never changes the choice, so a user on Never stays on Never and gets
-    /// only that reminder. True if notifications are allowed.
+    /// only that reminder. True if notifications are allowed. Doesn't wait
+    /// for the Worker to hear it: the reminder's step closes on the answer,
+    /// however slow the network (#488).
     func askForTrialReminder() async -> Bool {
         let permission = await currentPermission(askingIf: { $0 == .notAsked })
-        await system.reportState()
+        Task { await system.reportState() }
         return permission == .allowed
     }
 

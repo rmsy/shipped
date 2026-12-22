@@ -151,6 +151,32 @@ final class NotificationServiceTests: XCTestCase {
         }
     }
 
+    /// The reminder's step on a dead connection (#488): it ends, and the
+    /// reminder is scheduled, while the report still waits for the Worker.
+    func testTheTrialReminderDoesntWaitForTheWorker() async throws {
+        let system = ScriptedNotificationSystem(.notAsked, answer: true)
+        system.holdsReports = true
+        let reported = expectation(description: "The Worker is being told")
+        system.onReport = { reported.fulfill() }
+        let service = NotificationService(model: try model(choice: .never), system: system)
+        var reminds = 0
+        let paywall = PaywallModel(backend: FixtureBackend(), reminder: .fixed(.notAsked),
+                                   record: { _ in }, remind: { reminds += 1 })
+        let bought = await paywall.subscribe(choice: .never)
+        XCTAssertEqual(bought, .askForReminder)
+
+        let ended = expectation(description: "The step ended")
+        Task {
+            let next = await paywall.allowReminder(asking: service)
+            XCTAssertEqual(next, .finish)
+            ended.fulfill()
+        }
+        await fulfillment(of: [ended, reported], timeout: 5)
+        XCTAssertEqual(reminds, 1)
+        XCTAssertFalse(paywall.isAskingForReminder)
+        system.releaseReports()
+    }
+
     // MARK: Telling the Worker
 
     /// A style saves through the store, which tells the Worker; the switch
@@ -165,7 +191,10 @@ final class NotificationServiceTests: XCTestCase {
         XCTAssertEqual(system.reports, 0)
         try await service.setNotifyOnThisDevice(false)
         XCTAssertEqual(system.reports, 1)
+        let reported = expectation(description: "The reminder's ask is reported")
+        system.onReport = { reported.fulfill() }
         _ = await service.askForTrialReminder()
+        await fulfillment(of: [reported], timeout: 5)
         XCTAssertEqual(system.reports, 2)
     }
 
