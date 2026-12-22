@@ -43,9 +43,9 @@ only: no network, no Firebase, no Sentry.
   reads each as one or two sentences.
 - **Reloading.** `WidgetRefresh` reloads every widget after a write that
   changes what they show (today's progress, the goal, the kind of day, the
-  lock's reason). It runs in the process that wrote, and
-  `SharedStore.open()` installs it, so every process that writes the store
-  has it without a call of its own.
+  lock's reason, the day the user started fresh from). It runs in the
+  process that wrote, and `SharedStore.open()` installs it, so every process
+  that writes the store has it without a call of its own.
 - **Tapping** opens `WidgetLink.today`, or `WidgetLink.history` from This
   week, and the app shows that tab (see "Links" in
   [Shipped/App/README.md](../../Shipped/App/README.md)). Timelines also
