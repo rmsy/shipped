@@ -216,13 +216,6 @@ final class LanguagePickTests: XCTestCase {
 }
 
 final class CardsSceneFlagsTests: XCTestCase {
-    func testReadsEachRemoteFlagArgument() {
-        let arguments = ["Shipped", "-scene", "cards", "-remoteFlag", "github_outage", "false",
-                         "-remoteFlag", "message", "", "-remoteFlag", "dangling"]
-        XCTAssertEqual(CardsSceneFlags.values(from: arguments), ["github_outage": "false", "message": ""])
-        XCTAssertNil(CardsSceneFlags.values(from: ["Shipped", "-scene", "cards"]))
-    }
-
     func testTheSampleShowsBothBanners() {
         XCTAssertNotNil(MessageBanner.parse(CardsSceneFlags.sample["message"] ?? "", languages: ["en"]))
         XCTAssertEqual(CardsSceneFlags.sample["github_outage"], "true")

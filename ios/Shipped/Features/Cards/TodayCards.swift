@@ -8,13 +8,15 @@ import SharedKit
 /// only the most urgent (`TodayCardStack`). The scene launcher opens it as
 /// "cards".
 ///
-/// Remote Config comes from `-remoteFlag <key> <value>` launch arguments,
-/// any number of them; without any, from a sample with the outage banner
-/// and a message on, so the scene list and the accessibility audit see
-/// both.
+/// Without any `-remoteFlag` launch argument (`LaunchOptions`), Remote Config
+/// is a sample with the outage banner and a message on, so the scene list and
+/// the accessibility audit see both.
 struct TodayCards: View {
     @Environment(AppModel.self) private var model
-    @State private var flags = CardsSceneFlags.current()
+    @Environment(RemoteFlags.self) private var launchFlags
+    @State private var sampleFlags = RemoteFlags.fixed(CardsSceneFlags.sample)
+
+    private var flags: RemoteFlags { launchFlags.values.isEmpty ? sampleFlags : launchFlags }
 
     var body: some View {
         ScrollView {
@@ -31,7 +33,7 @@ struct TodayCards: View {
     }
 }
 
-/// The cards scene's Remote Config values.
+/// The cards scene's Remote Config when the launch sets none.
 enum CardsSceneFlags {
     static let sample: [String: String] = [
         RemoteFlag<Bool>.gitHubOutage.key: "true",
@@ -40,24 +42,5 @@ enum CardsSceneFlags {
          "copy": {"en": {"title": "Shipped is on the App Store", "text": "Tell a friend who ships."}}}
         """#,
     ]
-
-    @MainActor static func current() -> RemoteFlags {
-        .fixed(values(from: ProcessInfo.processInfo.arguments) ?? sample)
-    }
-
-    /// Each `-remoteFlag <key> <value>`, or `nil` when there are none.
-    static func values(from arguments: [String]) -> [String: String]? {
-        var values: [String: String] = [:]
-        var index = arguments.startIndex
-        while index < arguments.endIndex {
-            if arguments[index] == "-remoteFlag", index + 2 < arguments.endIndex {
-                values[arguments[index + 1]] = arguments[index + 2]
-                index += 3
-            } else {
-                index += 1
-            }
-        }
-        return values.isEmpty ? nil : values
-    }
 }
 #endif

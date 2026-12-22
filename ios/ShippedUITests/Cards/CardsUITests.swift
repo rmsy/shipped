@@ -2,9 +2,10 @@
 import XCTest
 
 /// The cards on Today (#122): commits that didn't count and its two
-/// dismissals, on Today's own slot; the outage banner on and off, a
-/// message and its dismissal, and malformed Remote Config, on the cards
-/// scene, which reads Remote Config from `-remoteFlag <key> <value>`.
+/// dismissals, and the outage banner alone and behind it, on Today's own
+/// slot; the banner on and off, a message and its dismissal, and malformed
+/// Remote Config, on the cards scene. Remote Config comes from
+/// `-remoteFlag <key> <value>` launch arguments.
 final class CardsUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -32,6 +33,24 @@ final class CardsUITests: XCTestCase {
 
         app.buttons["cards.uncounted.off"].tap()
         XCTAssertTrue(gone(title))
+    }
+
+    @MainActor
+    func testTheOutageBannerShowsOnToday() {
+        let app = launch(["-scene", "today", "-fixture", "threeOfFive", "-remoteFlag", "github_outage", "true"])
+        XCTAssertTrue(outage(in: app).waitForExistence(timeout: 15))
+    }
+
+    /// In the whole app, the more urgent card has Today's slot until it is
+    /// dismissed.
+    @MainActor
+    func testTheOutageBannerWaitsBehindTheCard() {
+        let app = launch(["-fixture", "commitsDidntCount", "-remoteFlag", "github_outage", "true"])
+        XCTAssertTrue(app.staticTexts["cards.uncounted.title"].waitForExistence(timeout: 15))
+        XCTAssertFalse(outage(in: app).exists)
+
+        app.buttons["cards.uncounted.notMine"].tap()
+        XCTAssertTrue(outage(in: app).waitForExistence(timeout: 5))
     }
 
     @MainActor
