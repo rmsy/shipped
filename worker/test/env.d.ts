@@ -21,6 +21,7 @@ export interface WranglerEnvironment {
     namespace_id: string;
     simple: { limit: number; period: number };
   }[];
+  version_metadata?: { binding: string } | undefined;
   triggers: { crons?: string[] };
   assets?: { directory?: string } | undefined;
 }

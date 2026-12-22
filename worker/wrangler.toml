@@ -74,10 +74,9 @@ directory = "./public"
 # Staging (#137): every release goes here first. `--env staging` selects it;
 # the top level above stays production. Vars, D1 databases, rate limits
 # and the version metadata are not inherited by an environment, so each is
-# declared again here, and test/config.test.ts and test/health.test.ts check
-# both environments have all of them. Debug builds
-# of the app are to talk to staging (ios/Shared/Backend/Environment.swift,
-# off until debugBuildsUseStaging is on).
+# declared again here, and test/config.test.ts checks both environments have
+# all of them. Debug builds of the app are to talk to staging
+# (ios/Shared/Backend/Environment.swift, off until debugBuildsUseStaging is on).
 # ---------------------------------------------------------------------------
 [env.staging]
 name = "shipped-staging"

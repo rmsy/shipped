@@ -5,8 +5,9 @@ import type { WranglerEnvironment } from "./env";
 
 // wrangler.toml's two environments, as wrangler resolves them: the top level
 // is production, `[env.staging]` is staging (#137). An environment doesn't
-// inherit vars, D1 databases or rate limits, so a binding added to one and
-// forgotten in the other only shows up here, or in a broken deploy.
+// inherit vars, D1 databases, rate limits or the version metadata, so a binding
+// added to one and forgotten in the other only shows up here, or in a broken
+// deploy.
 
 const { production, staging } = JSON.parse(env.WRANGLER_ENVIRONMENTS) as Record<
   "production" | "staging",
@@ -55,6 +56,10 @@ describe.each(environments)("wrangler.toml, %s", (_, config) => {
         name,
       ).toBeDefined();
     }
+  });
+
+  it("binds the version metadata, which /health answers from", () => {
+    expect(config.version_metadata?.binding).toBe("CF_VERSION_METADATA");
   });
 
   it("runs the daily job and serves the site", () => {

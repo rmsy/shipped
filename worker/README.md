@@ -443,10 +443,10 @@ already go to Apple's production or sandbox host by the environment it
 registered with, and the Firebase project, so App Check's debug tokens work
 against both. Rate limits are the same, in namespaces of their own. An
 environment doesn't inherit vars, D1 databases, rate limits or the version
-metadata, so `[env.staging]` declares each again, and `test/config.test.ts` and
-`test/health.test.ts` fail when either environment is missing one. The app picks
-its environment in `ios/Shared/Backend/Environment.swift`; Debug builds stay on
-production until its `debugBuildsUseStaging` is on.
+metadata, so `[env.staging]` declares each again, and `test/config.test.ts`
+fails when either environment is missing one. The app picks its environment in
+`ios/Shared/Backend/Environment.swift`; Debug builds stay on production until its
+`debugBuildsUseStaging` is on.
 
 **Every release goes to staging first.** Only Isaac creates, migrates, deploys
 or sets secrets in either environment. Agents write the change and give him the

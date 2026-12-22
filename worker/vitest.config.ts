@@ -13,8 +13,24 @@ function wranglerEnvironment(env?: string): WranglerEnvironment {
     { config: path.join(__dirname, "wrangler.toml"), env },
     { hideWarnings: true },
   ) as WranglerEnvironment;
-  const { name, vars, d1_databases, ratelimits, triggers, assets } = config;
-  return { name, vars, d1_databases, ratelimits, triggers, assets };
+  const {
+    name,
+    vars,
+    d1_databases,
+    ratelimits,
+    version_metadata,
+    triggers,
+    assets,
+  } = config;
+  return {
+    name,
+    vars,
+    d1_databases,
+    ratelimits,
+    version_metadata,
+    triggers,
+    assets,
+  };
 }
 
 export default defineWorkersConfig(async () => {
@@ -52,6 +68,12 @@ export default defineWorkersConfig(async () => {
               APNS_AUTH_KEY_P8: "", // set per-test via the test harness
               APNS_BUNDLE_ID: "me.isaacmoore.shipped",
               FIREBASE_PROJECT_NUMBER: "506893557874",
+              // A plain value: this Miniflare has no version metadata binding.
+              CF_VERSION_METADATA: {
+                id: "0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0",
+                tag: "",
+                timestamp: "",
+              },
               TEST_MIGRATIONS: migrations,
               WRANGLER_ENVIRONMENTS: JSON.stringify({
                 production: wranglerEnvironment(),
