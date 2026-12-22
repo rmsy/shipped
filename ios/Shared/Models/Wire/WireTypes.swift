@@ -308,6 +308,8 @@ public enum ErrorCode: String, Codable, CaseIterable, Sendable {
     case appCheckFailed
     case badLinkKey
     case needsReconnect
+    /// The account was connected after the removal being finished.
+    case conflict
     case githubTokenInvalid
     case appNotInstalled
     case notFound

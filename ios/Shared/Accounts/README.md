@@ -75,10 +75,11 @@ that holds the key finishes it (`AccountRemoval.finish`, #389): `PushRegistratio
 runs it with every check (app open, coming back, a settings change, such as the
 removal arriving through iCloud). It calls `DELETE /accounts/:id` with the key, then
 deletes the key and this device's token. `badLinkKey` or `notFound` means another
-device finished it first; any other failure leaves the key and is tried at the next
-check. Only while this device's settings still mark the account removed: an account
-linked again here, or whose linking again has synced here, is never deleted, and the
-key and token of linking it again during the call stay on this device.
+device finished it first; any other failure but `conflict` (below) leaves the key and
+is tried at the next check. Only while this device's settings still mark the account
+removed: an account linked again here, or whose linking again has synced here, is
+never deleted, and the key and token of linking it again during the call stay on this
+device.
 
 A device finishes a removal at once with the key it held when it first saw the
 removal. A key that came later, or replaced that one, may be the key of linking
@@ -88,11 +89,23 @@ seen is kept in the app's own defaults (`RemovalState`), with a hash of the key,
 never the key, and saved before the Worker is called. A removal whose time moved
 (two devices' removals merging) stays the same removal.
 
-Not covered: a device whose settings haven't caught up with the account being
-linked again elsewhere, and that still holds a key the Worker accepts (the old key,
-when its first try failed, or linking again kept it), deletes the account linked
-again. Its devices are then offered to reauthorize it. Only the Worker can tell
-(#419).
+This device's settings may not say yet that the account was linked again elsewhere,
+while it still holds a key the Worker accepts. So finishing sends the removal's time,
+and the Worker answers `conflict` and deletes nothing if the account was connected
+after it (#419). The key and token stay, since they are the linked account's, and the
+device asks again a day later, unless the settings that say so arrive first. A removal
+the user makes on this device sends no time, so it always deletes.
+
+The removal's time is this device's clock and the connection's is the Worker's, so a
+clock that is wrong by longer than the time between the two gives the wrong answer.
+A removing device whose clock is ahead can get an account just linked again deleted (#544).
+That, and a Worker too old to check, is why a later key still waits its day.
+
+Not covered: a refusal the settings never catch up with, so the account stays on the
+Worker while the app shows it removed. That takes a connect on a device that hadn't
+heard of the removal, a connect whose answer was lost, or a wrong clock (#515), or a
+second removal merged with an older one (#513). Linking and removing the account again
+clears it.
 
 At launch, `PushRegistration` also deletes 0.1's single GitHub token pair, which
 nothing reads now.

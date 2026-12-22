@@ -194,8 +194,13 @@ function refresh(id: number, key: string, token = TOKEN): Promise<Response> {
   });
 }
 
-function remove(id: number, key: string): Promise<Response> {
-  return call("DELETE", `/accounts/${id}`, { keys: key });
+function remove(
+  id: number,
+  key: string,
+  removedAt?: number | string,
+): Promise<Response> {
+  const query = removedAt === undefined ? "" : `?removedAt=${removedAt}`;
+  return call("DELETE", `/accounts/${id}${query}`, { keys: key });
 }
 
 /** A successful connect's answer, with or without a key. */
@@ -910,6 +915,106 @@ describe("DELETE /accounts/:id", () => {
     const after = await connected();
     expect(after.linkKey).not.toBe(before.linkKey);
     expect(await count("link_keys", 5550001)).toBe(1);
+  });
+
+  describe("finishing a removal made earlier (#419)", () => {
+    const REMOVED_AT = 1797350531;
+    const deviceA = "0f8fad5b-d9cb-469f-a165-70867728950e";
+
+    /** Makes it look as if every key so far was made at `time`. */
+    async function keysMadeAt(time: number) {
+      await env.DB.prepare("UPDATE link_keys SET created_at = ?1")
+        .bind(time)
+        .run();
+    }
+
+    async function expectKept(keys: number) {
+      expect(await count("link_keys", 5550001)).toBe(keys);
+      for (const table of ["device_accounts", "commit_log"]) {
+        expect(await count(table, 5550001)).toBe(1);
+      }
+      expect(await count("account_installations", 5550001)).toBe(2);
+      expect(await count("account_emails", 5550001)).toBe(2);
+      expect(await rows("SELECT * FROM accounts")).toHaveLength(1);
+    }
+
+    it("deletes an account last connected before it, or at that second", async () => {
+      for (const madeAt of [REMOVED_AT - 60, REMOVED_AT]) {
+        const { linkKey } = await connected();
+        await keysMadeAt(madeAt);
+        const res = await remove(5550001, linkKey, REMOVED_AT);
+        expect(res.status).toBe(204);
+        for (const table of ACCOUNT_TABLES) {
+          expect(await count(table, 5550001)).toBe(0);
+        }
+        expect(await rows("SELECT * FROM accounts")).toHaveLength(0);
+      }
+    });
+
+    it("keeps all of an account connected again since, whichever key asks", async () => {
+      const old = await connected();
+      await keysMadeAt(REMOVED_AT - 60);
+      const again = await connected();
+      await seedDeviceAndLog(5550001, deviceA);
+
+      for (const key of [old.linkKey, again.linkKey]) {
+        await expectError(
+          await remove(5550001, key, REMOVED_AT),
+          409,
+          "conflict",
+        );
+        await expectKept(2);
+      }
+      fakeGitHub({});
+      expect((await refresh(5550001, old.linkKey)).status).toBe(200);
+      expect((await refresh(5550001, again.linkKey)).status).toBe(200);
+    });
+
+    it("keeps an account connected again with the key the device held", async () => {
+      const { linkKey } = await connected();
+      await keysMadeAt(REMOVED_AT - 60);
+      expect((await connectAnswer({}, linkKey)).linkKey).toBeUndefined();
+      await seedDeviceAndLog(5550001, deviceA);
+
+      await expectError(
+        await remove(5550001, linkKey, REMOVED_AT),
+        409,
+        "conflict",
+      );
+      await expectKept(1);
+    });
+
+    it("doesn't take a refresh, or another account's connect, for connecting again", async () => {
+      const { linkKey } = await connected();
+      await keysMadeAt(REMOVED_AT - 60);
+      expect((await refresh(5550001, linkKey)).status).toBe(200);
+      await connected({ user: { id: 5550002, login: "repo-owner" } }, linkKey);
+
+      const res = await remove(5550001, linkKey, REMOVED_AT);
+      expect(res.status).toBe(204);
+      expect(await count("link_keys", 5550002)).toBe(1);
+    });
+
+    it("answers badLinkKey, not conflict, to a key that isn't the account's", async () => {
+      await connected();
+      await expectError(
+        await remove(5550001, newLinkKey(), REMOVED_AT),
+        401,
+        "badLinkKey",
+      );
+    });
+
+    it("refuses a time that isn't whole Unix seconds, and deletes nothing", async () => {
+      const { linkKey } = await connected();
+      for (const time of ["", "yesterday", "1.5", "-1", `${REMOVED_AT}000`]) {
+        await expectError(
+          await remove(5550001, linkKey, time),
+          400,
+          "invalidRequest",
+        );
+      }
+      expect(await count("link_keys", 5550001)).toBe(1);
+    });
   });
 
   it("refuses a wrong key and deletes nothing", async () => {

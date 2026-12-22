@@ -29,7 +29,14 @@ extension WorkerClient {
     }
 
     /// Removes `account` from the Worker: every key, link and log row.
-    public func remove(account: GitHubUserID, linkKey: LinkKey) async throws {
-        _ = try await send(request("DELETE", "accounts/\(account)", linkKeys: [linkKey]))
+    /// Pass `removedAt` to finish a removal made earlier: throws `conflict`,
+    /// removing nothing, if the account was connected after it.
+    public func remove(account: GitHubUserID, linkKey: LinkKey, removedAt: Date? = nil) async throws {
+        var request = request("DELETE", "accounts/\(account)", linkKeys: [linkKey])
+        if let removedAt {
+            let seconds = String(Int(removedAt.timeIntervalSince1970))
+            request.url?.append(queryItems: [URLQueryItem(name: "removedAt", value: seconds)])
+        }
+        _ = try await send(request)
     }
 }

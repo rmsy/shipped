@@ -104,7 +104,7 @@ key in the `Shipped-Link-Keys` header.
 | ---------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `POST /accounts/connect`     | `githubToken` from Shipped's own sign-in, and optionally the link keys the device holds        | `account`, and a new `linkKey` unless one of the keys sent is already the account's. No key is ever revoked                        |
 | `POST /accounts/:id/refresh` | `githubToken`, with the link key                                                               | `account`, with its current username                                                                                               |
-| `DELETE /accounts/:id`       | None, with the link key                                                                        | 204. Every key, link and log row of the account is gone                                                                            |
+| `DELETE /accounts/:id`       | None, with the link key, and optionally `?removedAt=` when finishing an earlier removal        | 204. Every key, link and log row of the account is gone. Or `conflict` (see below)                                                 |
 | `POST /device/register`      | `deviceId`, `pushToken` (hex), `environment` (`production` or `sandbox`), `linkKeys` (1 to 10) | `results`: one per key, in order: `linked` with its account, or `refused` with `badLinkKey`, `needsReconnect` or `appNotInstalled` |
 | `DELETE /device/:pushToken`  | None                                                                                           | 204                                                                                                                                |
 | `PUT /device/state`          | `deviceId`, `pushMode`, and optionally `goalMetUntil` and `commitsLeft`, with the link keys    | 204. Stored exactly as sent: a field left out clears it                                                                            |
@@ -117,6 +117,13 @@ already works on the device leaves no unused key behind (#317). Without the
 header, or with no key of that account in it, the answer has a new key: a
 device that has none, or whose key stopped working, gets one, and the account's
 other keys keep working.
+
+`DELETE /accounts/:id?removedAt=<time>` finishes a removal made earlier, on
+another device. The Worker answers `conflict` and deletes nothing if the account
+was connected after that time, which the device's settings may not say yet
+(#419). Without `removedAt` it always deletes, so the app sends none for a
+removal the user makes now. An older Worker ignores it, and an older app never
+sends it, so neither ever sees `conflict`.
 
 `deviceId` is a random UUID the device makes once and never syncs, so a new push
 token replaces the device's old one. `pushMode` is the notification choice
@@ -137,6 +144,7 @@ logs and is never shown. `retryAfter` is in seconds.
 | `githubTokenInvalid` | 401    | GitHub refused the token sent to connect or refresh         |
 | `notFound`           | 404    | No such account or device                                   |
 | `needsReconnect`     | 409    | GitHub no longer lets Shipped read the account              |
+| `conflict`           | 409    | The account was connected after the removal being finished  |
 | `appNotInstalled`    | 422    | The token reaches no installation of the Shipped GitHub App |
 | `rateLimited`        | 429    | Too many requests; see `retryAfter`                         |
 | `internal`           | 500    | Anything else                                               |
