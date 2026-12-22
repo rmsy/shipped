@@ -7,6 +7,8 @@
 final class ScriptedNotificationSystem: NotificationSystem {
     private(set) var current: NotificationPermission
     private let answer: Bool
+    /// How many times the app asked, whether or not the prompt showed.
+    private(set) var asks = 0
     /// How many times the prompt showed.
     private(set) var prompts = 0
     /// How many times the Worker was told this device's state.
@@ -20,6 +22,7 @@ final class ScriptedNotificationSystem: NotificationSystem {
     func permission() async -> NotificationPermission { current }
 
     func ask() async -> Bool {
+        asks += 1
         guard current == .notAsked else { return current == .allowed }
         prompts += 1
         current = answer ? .allowed : .denied

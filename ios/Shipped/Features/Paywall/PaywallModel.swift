@@ -196,11 +196,12 @@ final class PaywallModel {
         return .stay
     }
 
-    /// "Allow notifications" on the reminder's step: ask iOS, and if it
-    /// allows them, have the service schedule the reminder. Whatever it
-    /// answers the step is done.
-    func allowReminder() async -> Next {
-        if await reminder.askPermission() { await remind() }
+    /// "Allow notifications" on the reminder's step: asks iOS through
+    /// `notifications`, which leaves the user's choice as it is, Never
+    /// included, and if iOS allows them, has the subscription service
+    /// schedule the reminder. Whatever iOS answers the step is done.
+    func allowReminder(asking notifications: NotificationService) async -> Next {
+        if await notifications.askForTrialReminder() { await remind() }
         isAskingForReminder = false
         return .finish
     }

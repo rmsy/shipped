@@ -122,7 +122,6 @@ final class SubscriptionsTests: XCTestCase {
             await subscriptions.updateReminder().value
         }
         XCTAssertEqual(center.scheduled.count, 1)
-        XCTAssertEqual(center.asks, 0)
     }
 
     func testThePaywallsTrialGetsItsPriceOnceThePlanArrives() async throws {
@@ -179,7 +178,7 @@ final class SubscriptionsTests: XCTestCase {
         XCTAssertNil(center.pending, "The reminder added last is gone")
     }
 
-    func testNothingIsScheduledOrAskedWithoutPermission() async throws {
+    func testNothingIsScheduledWithoutPermission() async throws {
         for permission in [TrialReminder.Permission.notAsked, .denied] {
             center = ReminderCenter()
             center.permission = permission
@@ -188,7 +187,6 @@ final class SubscriptionsTests: XCTestCase {
             subscriptions.record(trial(at: t0))
             await subscriptions.updateReminder().value
             XCTAssertTrue(center.scheduled.isEmpty, "\(permission)")
-            XCTAssertEqual(center.asks, 0, "\(permission)")
 
             // Allowed later (the paywall's step, Settings): the next update
             // schedules it.
@@ -310,7 +308,6 @@ private final class IdleBackend: PurchaseBackend {
 @MainActor
 private final class ReminderCenter {
     var permission: TrialReminder.Permission = .allowed
-    private(set) var asks = 0
     private(set) var cancels = 0
     private(set) var scheduled: [(date: Date, body: String)] = []
     var pending: (date: Date, body: String)?
@@ -321,10 +318,6 @@ private final class ReminderCenter {
     var reminder: TrialReminder {
         TrialReminder(
             permission: { [unowned self] in self.permission },
-            askPermission: { [unowned self] in
-                self.asks += 1
-                return true
-            },
             add: { [unowned self] date, body in
                 if self.holdsAdds { await withCheckedContinuation { self.held.append($0) } }
                 self.scheduled.append((date, body))
