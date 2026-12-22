@@ -12,8 +12,9 @@ final class ShieldButtonTests: IngestTestCase {
 
     /// Puts the shield up, as the last decision before the press did.
     private func lock() throws {
-        try LockEnforcer.run(.appOpen, store: store, now: Counting.time("2026-12-16T17:00:00Z"), timeZone: chicago,
-                             shield: shield, scheduler: scheduler)
+        let outcome = try LockEnforcer.run(.appOpen, store: store, now: Counting.time("2026-12-16T17:00:00Z"),
+                                           timeZone: chicago, shield: shield, scheduler: scheduler)
+        XCTAssertTrue(outcome.isLocked)
         XCTAssertEqual(shield.lastLocked, true)
     }
 
