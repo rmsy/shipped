@@ -63,9 +63,6 @@
     "%lld to go" : {
       "comment" : "History: commits still needed today, as '2 to go'."
     },
-    "Before Shipped" : {
-      "comment" : "History: a day before the user started using the app."
-    },
     "commit" : {
       "comment" : "History, beside a count of 1 on a day off or a lapsed day: '1' commit."
     },

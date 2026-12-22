@@ -49,7 +49,7 @@ struct HistoryScreen: View {
                     .foregroundStyle(.textSecondary)
                     .accessibilityAddTraits(.isHeader)
                 if let selection {
-                    HistoryDayHeader(day: selection, timeZone: model.timeZone)
+                    HistoryDayHeader(day: selection, widestDays: builder.widestDays, timeZone: model.timeZone)
                         .padding(.top, Spacing.xl)
                 }
                 if grid.isNew {
@@ -97,26 +97,23 @@ struct HistoryLabels {
 }
 
 /// The selected day: its date, its count against that day's goal, and how
-/// it went. Read by VoiceOver as one sentence.
+/// it went. Read by VoiceOver as one sentence. It is as tall as its tallest
+/// day, so the grid under it doesn't move as the selection does.
 struct HistoryDayHeader: View {
     let day: HistoryDay
+    /// `HistoryDays.widestDays`.
+    let widestDays: [HistoryDay]
     let timeZone: TimeZone
 
     @Environment(\.locale) private var locale
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.xxs) {
-            Text(HistoryText.title(day, timeZone: timeZone, locale: locale))
-                .shippedFont(.footnote)
-                .foregroundStyle(.textSecondary)
-            // A hidden numeral keeps the height the same for every day, so
-            // the grid doesn't move as the selection does.
-            ZStack(alignment: .bottomLeading) {
-                Text(0, format: .number)
-                    .shippedFont(.stat)
-                    .hidden()
-                countAndStatus
+        ZStack(alignment: .topLeading) {
+            HistoryHeaderHeight(days: widestDays, timeZone: timeZone, locale: locale)
+                .equatable()
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
+                HistoryDayTitle(title: HistoryText.title(day, timeZone: timeZone, locale: locale))
+                HistoryDayCount(day: day)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -126,13 +123,72 @@ struct HistoryDayHeader: View {
         .accessibilityIdentifier("history.selected")
     }
 
+    /// The day's count, its last digit whole.
+    static func count(_ value: Int, locale: Locale) -> some View {
+        Text(trackedNumber: value.formatted(.number.locale(locale)))
+            .shippedFont(.stat)
+            .foregroundStyle(.textPrimary)
+            .lineLimit(1)
+    }
+}
+
+/// The header's height, drawn as nothing: its longest title over its widest
+/// days, laid out on top of each other. Equatable, so a drag across the days
+/// doesn't work them out again.
+private struct HistoryHeaderHeight: View, Equatable {
+    let days: [HistoryDay]
+    let timeZone: TimeZone
+    let locale: Locale
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.xxs) {
+            HistoryDayTitle(title: HistoryText.longestTitle(timeZone: timeZone, locale: locale))
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(days.enumerated()), id: \.offset) { _, day in
+                    HistoryDayCount(day: day)
+                }
+            }
+        }
+        .hidden()
+    }
+}
+
+private struct HistoryDayTitle: View {
+    let title: String
+
+    var body: some View {
+        Text(title)
+            .shippedFont(.footnote)
+            .foregroundStyle(.textSecondary)
+    }
+}
+
+/// The selected day's count and how it went, side by side, or stacked at
+/// accessibility sizes.
+private struct HistoryDayCount: View {
+    let day: HistoryDay
+
+    @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        // A hidden numeral keeps a day with no count's words where they are
+        // on every other day.
+        ZStack(alignment: .bottomLeading) {
+            Text(0, format: .number)
+                .shippedFont(.stat)
+                .hidden()
+            countAndStatus
+        }
+    }
+
     private var countAndStatus: some View {
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xxs))
             : AnyLayout(HStackLayout(alignment: .lastTextBaseline, spacing: Spacing.s))
         return layout {
             if let count = day.count {
-                Self.count(count, locale: locale)
+                HistoryDayHeader.count(count, locale: locale)
                     .padding(.trailing, trackingTakenBack)
                 Text(HistoryText.unit(day, count: count))
                     .shippedFont(.countUnit)
@@ -146,14 +202,6 @@ struct HistoryDayHeader: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-    }
-
-    /// The day's count, its last digit whole.
-    static func count(_ value: Int, locale: Locale) -> some View {
-        Text(trackedNumber: value.formatted(.number.locale(locale)))
-            .shippedFont(.stat)
-            .foregroundStyle(.textPrimary)
-            .lineLimit(1)
     }
 
     /// `stat`'s tracking (negative) where the unit sits beside the count, as
@@ -190,16 +238,13 @@ struct HistoryWeeksView: View {
     var body: some View {
         let centre = lensCentre
         ScrollView {
-            LazyVStack(spacing: Spacing.xs) {
+            LazyVStack(spacing: layout.rowSpacing) {
                 ForEach(Array(weeks.enumerated()), id: \.element.id) { row, week in
                     weekRow(week, row: row, centre: centre)
                         .onAppear {
                             if row == 0, canLoadOlder { loadOlder() }
                         }
                 }
-            }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                layout = HistoryLayout(width: width)
             }
             .contentShape(Rectangle())
             .onTapGesture(coordinateSpace: .local) { location in
@@ -217,6 +262,11 @@ struct HistoryWeeksView: View {
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .sizeChanges)
         .scrollIndicators(.hidden)
+        // Measured here, not on the weeks, which are never narrower than the
+        // cells they already have.
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+            layout = HistoryLayout(width: width - Spacing.screen * 2)
+        }
     }
 
     /// The lens's centre, in cells: the finger, or the selected day.
@@ -231,12 +281,12 @@ struct HistoryWeeksView: View {
     }
 
     private func weekRow(_ week: HistoryWeek, row: Int, centre: CGPoint) -> some View {
-        HStack(spacing: Spacing.xs) {
+        HStack(spacing: layout.columnSpacing) {
             ForEach(Array(week.days.enumerated()), id: \.element.id) { column, day in
                 dayCell(day, row: row, column: column, centre: centre)
             }
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .zIndex(-abs(Double(row) - Double(centre.y)))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(labels.weeks[week.start] ?? "")
@@ -271,8 +321,8 @@ struct HistoryWeeksView: View {
             }
     }
 
-    /// Selects the day nearest `location`, unless it is still to come or
-    /// already selected.
+    /// Selects the day nearest `location`, unless it can't be selected or
+    /// already is.
     private func pick(at location: CGPoint) {
         let cell = layout.cell(at: location, rows: weeks.count)
         guard weeks.indices.contains(cell.row), weeks[cell.row].days.indices.contains(cell.column) else { return }

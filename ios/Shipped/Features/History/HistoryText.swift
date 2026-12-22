@@ -21,6 +21,17 @@ enum HistoryText {
         day.isToday ? today : date(day.day, timeZone: timeZone, locale: locale)
     }
 
+    /// The longest title a day can have: the longest weekday in the longest
+    /// month. No other title takes more lines, at any width or text size.
+    static func longestTitle(timeZone: TimeZone, locale: Locale) -> String {
+        let titles = (1...12).flatMap { month in
+            // Every weekday, on a day of two digits.
+            (22...28).compactMap { DayKey(year: 2026, month: month, day: $0) }
+                .map { date($0, timeZone: timeZone, locale: locale) }
+        }
+        return titles.max { $0.count < $1.count } ?? today
+    }
+
     /// Beside the count's number: "of 5 commits" on a day with a goal,
     /// "commits" on one without.
     static func unit(_ day: HistoryDay, count: Int) -> String {
@@ -38,14 +49,12 @@ enum HistoryText {
                       comment: "History, beside a count other than 1 on a day off or a lapsed day: '3' commits.")
     }
 
-    /// How the day went: "Goal met", "2 short", "Day off".
+    /// How the day went: "Goal met", "2 short", "Day off"; `nil` for a day
+    /// that can't be selected.
     static func status(_ day: HistoryDay) -> String? {
         switch day.kind {
-        case .upcoming:
+        case .upcoming, .beforeInstall:
             return nil
-        case .beforeInstall:
-            return String(localized: "Before Shipped", table: "History",
-                          comment: "History: a day before the user started using the app.")
         case .unrecorded:
             return String(localized: "No record", table: "History",
                           comment: "History: a past day the app has no record of.")

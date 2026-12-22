@@ -11,7 +11,8 @@ struct HistoryDay: Identifiable, Equatable {
     enum Kind: Equatable {
         /// After today: drawn empty and can't be selected.
         case upcoming
-        /// Before the first day Shipped kept a record of.
+        /// Before the first day Shipped kept a record of, or hidden by
+        /// starting fresh: drawn empty and can't be selected.
         case beforeInstall
         /// A day that needed its goal (today too, while it counts).
         case counting
@@ -38,7 +39,8 @@ struct HistoryDay: Identifiable, Equatable {
     /// The goal the day was held to: a counting day's only.
     var countingGoal: Int? { kind == .counting ? goal : nil }
 
-    var isSelectable: Bool { kind != .upcoming }
+    /// A day drawn empty can't be selected.
+    var isSelectable: Bool { level != nil }
 
     /// Whether the goal was met on a day that counted.
     var isGoalMet: Bool {
@@ -137,6 +139,33 @@ struct HistoryDays {
     /// What kind of day today is, from `AppModel.todayKind`.
     let todayKind: DayKind
     let firstDay: DayKey
+
+    /// Days whose words are as wide as any the records can show, to reserve
+    /// the header's height with. Every digit is an 8, about the widest there
+    /// is. A day with no record isn't here: it shows less than these do.
+    var widestDays: [HistoryDay] {
+        let closes = records.compactMap(\.close)
+        let widestGoal = Self.widest(closes.map(\.goal).reduce(goal, max))
+        let widestCount = Self.widest(closes.map(\.counted).reduce(max(widestGoal, todayCount ?? 0), max))
+        func sample(_ kind: HistoryDay.Kind, count: Int, isToday: Bool = false) -> HistoryDay {
+            HistoryDay(day: today, kind: kind, isToday: isToday, count: count, goal: widestGoal)
+        }
+        return [
+            sample(.counting, count: widestCount),
+            // Half the goal, so the count and what's missing are both wide.
+            sample(.counting, count: widestGoal / 2),
+            sample(.counting, count: widestGoal / 2, isToday: true),
+            sample(.dayOff, count: widestCount),
+            sample(.lapsed, count: widestCount),
+        ]
+    }
+
+    /// `value` with every digit an 8.
+    private static func widest(_ value: Int) -> Int {
+        var eights = 8
+        while eights < value { eights = eights * 10 + 8 }
+        return eights
+    }
 
     /// The days of the weeks that start on `weekStarts`, a week each.
     func weeks(starting weekStarts: [DayKey]) -> [HistoryWeek] {

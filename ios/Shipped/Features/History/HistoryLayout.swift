@@ -5,33 +5,42 @@
 import CoreGraphics
 import Foundation
 
+/// The board's grid, scaled to the width it has: seven columns from edge to
+/// edge, the gaps between them a little wider than the gaps between rows.
 struct HistoryLayout: Equatable {
-    /// The grid's width.
-    let width: CGFloat
-    /// A cell's side: the board's 42 points, smaller only when seven don't
-    /// fit, as on a 375-point-wide phone.
+    /// A cell's side.
     let side: CGFloat
+    /// Between one column and the next.
+    let columnSpacing: CGFloat
+    /// Between one row and the next.
+    let rowSpacing: CGFloat
+
+    /// The board's grid at its own size, 346 points wide.
+    static let board = HistoryLayout(width: boardWidth)
+    private static let boardWidth: CGFloat = 346
+    /// The grid stops growing here, wider than any phone's: on an iPad it
+    /// keeps this width, from the leading margin.
+    static let maximumWidth: CGFloat = 420
 
     init(width: CGFloat) {
-        self.width = width
-        side = max(0, min(Size.historyCell, (width - Spacing.xs * 6) / 7))
+        let scale = max(0, min(width, Self.maximumWidth)) / Self.boardWidth
+        side = Size.historyCell * scale
+        columnSpacing = (Self.boardWidth - Size.historyCell * 7) / 6 * scale
+        rowSpacing = Spacing.xs * scale
     }
 
-    /// The board's grid: seven 42-point cells and their gaps.
-    static let board = HistoryLayout(width: Size.historyCell * 7 + Spacing.xs * 6)
+    /// From one cell's centre to the next, across.
+    var columnPitch: CGFloat { side + columnSpacing }
 
-    /// From one cell's centre to the next, across or down.
-    var pitch: CGFloat { side + Spacing.xs }
-
-    /// Where the first column starts: the row is centred.
-    var leading: CGFloat { (width - (side * 7 + Spacing.xs * 6)) / 2 }
+    /// From one cell's centre to the next, down.
+    var rowPitch: CGFloat { side + rowSpacing }
 
     /// Where a point in the grid falls, in cells: x is the column and y the
     /// row, each 0 at the first cell's centre, clamped to the grid.
     func position(of point: CGPoint, rows: Int) -> CGPoint {
-        guard pitch > 0 else { return .zero }
-        let column = (point.x - leading - side / 2) / pitch
-        let row = (point.y - side / 2) / pitch
+        guard side > 0 else { return .zero }
+        let column = (point.x - side / 2) / columnPitch
+        let row = (point.y - side / 2) / rowPitch
         return CGPoint(x: min(max(column, 0), 6), y: min(max(row, 0), CGFloat(max(rows - 1, 0))))
     }
 

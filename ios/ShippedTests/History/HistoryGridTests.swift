@@ -70,6 +70,7 @@ final class HistoryGridTests: XCTestCase {
 
         XCTAssertEqual(try day(days, 11).kind, .beforeInstall)
         XCTAssertNil(try day(days, 11).level)
+        XCTAssertFalse(try day(days, 11).isSelectable, "Nothing to select before setup")
 
         let met = try day(days, 10)
         XCTAssertEqual(met.kind, .counting)
@@ -111,6 +112,24 @@ final class HistoryGridTests: XCTestCase {
         XCTAssertFalse(upcoming.isSelectable)
         XCTAssertNil(upcoming.level)
         XCTAssertNil(upcoming.cellKind)
+    }
+
+    func testDaysHiddenByStartingFreshCantBeSelected() throws {
+        // Started fresh on Tuesday: the days before it aren't in the records.
+        var markers = SyncedMarkers()
+        markers.startFresh = StartFresh.marker(from: key(daysAgo: 2), at: Date(timeIntervalSince1970: 0))
+        let records = StartFresh.visible((0...20).map { record(daysAgo: $0, count: 5) }, markers: markers)
+        let days = try allDays(records: records, todayCount: 0, firstWeekday: .sunday)
+        XCTAssertEqual(days.filter(\.isSelectable).map(\.day), [key(daysAgo: 2), key(daysAgo: 1), today])
+    }
+
+    func testTheWidestDaysAreAsWideAsAnyDay() {
+        let records = [record(daysAgo: 1, count: 104), record(daysAgo: 2, count: 3, goal: 12)]
+        let widest = HistoryDays(records: records, today: today, todayCount: 0, goal: 5, todayKind: .counting,
+                                 firstDay: key(daysAgo: 2)).widestDays
+        XCTAssertEqual(widest.compactMap(\.count).max(), 888)
+        XCTAssertEqual(widest.compactMap(\.countingGoal).max(), 88)
+        XCTAssertEqual(widest.compactMap(\.shortBy).max(), 44)
     }
 
     func testTodayOnADayOff() throws {
@@ -162,22 +181,36 @@ final class HistoryGridTests: XCTestCase {
 
     // MARK: Layout and lens
 
-    func testCellsKeepTheBoardsSizeAndAHitTargetOnANarrowPhone() {
-        let wide = HistoryLayout(width: 342)
-        XCTAssertEqual(wide.side, 42)
-        XCTAssertEqual(wide.pitch, 48)
-        let narrow = HistoryLayout(width: 327)
-        XCTAssertLessThan(narrow.side, 42)
-        XCTAssertGreaterThanOrEqual(narrow.pitch, 44)
-        XCTAssertEqual(narrow.side * 7 + 6 * 6, 327, accuracy: 0.001)
+    func testTheGridRunsFromMarginToMarginOnEveryPhone() {
+        for phone: CGFloat in [375, 390, 393, 402, 430, 440] {
+            let width = phone - Spacing.screen * 2
+            let layout = HistoryLayout(width: width)
+            XCTAssertEqual(layout.side * 7 + layout.columnSpacing * 6, width, accuracy: 0.001, "\(phone)")
+            XCTAssertGreaterThanOrEqual(layout.columnPitch, Size.minimumHitTarget, "\(phone)")
+            XCTAssertGreaterThanOrEqual(layout.rowPitch, Size.minimumHitTarget, "\(phone)")
+            XCTAssertEqual(layout.columnSpacing / layout.side, HistoryLayout.board.columnSpacing / 42,
+                           accuracy: 0.001, "\(phone)")
+        }
+        XCTAssertEqual(HistoryLayout.board.side, 42, accuracy: 0.001)
+        XCTAssertEqual(HistoryLayout.board.rowSpacing, 6, accuracy: 0.001)
+    }
+
+    func testTheGridStopsGrowingOnAnIPad() {
+        XCTAssertEqual(HistoryLayout(width: 772), HistoryLayout(width: HistoryLayout.maximumWidth))
+        XCTAssertEqual(HistoryLayout(width: 0).cell(at: CGPoint(x: 50, y: 50), rows: 12).column, 0)
     }
 
     func testAPointPicksTheNearestCell() {
-        let layout = HistoryLayout(width: 342)
-        let centre = CGPoint(x: layout.leading + 3 * layout.pitch + 21, y: 2 * layout.pitch + 21)
-        XCTAssertTrue(layout.cell(at: centre, rows: 12) == (2, 3))
-        XCTAssertTrue(layout.cell(at: CGPoint(x: -50, y: -50), rows: 12) == (0, 0))
-        XCTAssertTrue(layout.cell(at: CGPoint(x: 900, y: 9000), rows: 12) == (11, 6))
+        for phone: CGFloat in [375, 393, 430] {
+            let layout = HistoryLayout(width: phone - Spacing.screen * 2)
+            for (row, column) in [(0, 0), (2, 3), (11, 6)] {
+                let centre = CGPoint(x: CGFloat(column) * layout.columnPitch + layout.side / 2,
+                                     y: CGFloat(row) * layout.rowPitch + layout.side / 2)
+                XCTAssertTrue(layout.cell(at: centre, rows: 12) == (row, column), "\(phone)")
+            }
+            XCTAssertTrue(layout.cell(at: CGPoint(x: -50, y: -50), rows: 12) == (0, 0))
+            XCTAssertTrue(layout.cell(at: CGPoint(x: 900, y: 9000), rows: 12) == (11, 6))
+        }
     }
 
     func testTheLensGrowsTheCentreMostAndFadesOut() {
