@@ -75,6 +75,8 @@ private struct SearchableRepos: View {
 private struct SearchField: View {
     @Binding var text: String
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         HStack(spacing: Spacing.s) {
             Image(systemName: "magnifyingglass")
@@ -106,6 +108,8 @@ private struct SearchField: View {
         }
         .padding(.leading, Spacing.m)
         .padding(.trailing, text.isEmpty ? Spacing.m : 0)
+        // Room above and below once large text outgrows the minimum height.
+        .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? Spacing.m : 0)
         // The board's 12-point corners, to the nearest radius there is.
         .background(.surface, in: RoundedRectangle(cornerRadius: Radius.historyCell, style: .continuous))
     }
