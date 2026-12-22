@@ -21,6 +21,8 @@ shield up or takes it down. It runs in the app and in the
   the goal met; otherwise locked, with the reason `reconnect` when every
   linked account the GitHub App is installed for needs reconnecting. It
   returns the reason and until when it holds. `SubscriptionLapse` says when a subscription ended.
+- **Already open** (`LockOutcome.appsAlreadyOpen(at:)`): whether a decision has the apps open for a reason other than the goal.
+  Today's lines and the widgets ask it before saying that meeting the goal opens the apps.
 - **Not set up** means onboarding hasn't finished on this device, no apps
   are picked, or no GitHub account is linked that the GitHub App is
   installed for (`installedAccounts`; one installed nowhere is

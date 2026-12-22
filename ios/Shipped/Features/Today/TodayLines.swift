@@ -16,17 +16,14 @@ struct TodayLinesView: View {
             count: count,
             goal: goal,
             isGoalMet: isGoalMet,
-            appsAlreadyOpen: Self.appsAlreadyOpen(lastLock: model.deviceMarkers.lastLock, now: model.now)
+            appsAlreadyOpen: Self.appsAlreadyOpen(model)
         )
     }
 
-    /// Whether the lock's last decision (`DeviceMarkers.lastLock`) left the
-    /// apps open at `now` for a reason other than the goal, such as picks
-    /// it can't read or a running pass: then meeting the goal opens nothing,
-    /// and the lines don't say it will (#410). A decision whose `until` has
-    /// passed says nothing about now.
-    static func appsAlreadyOpen(lastLock: LockOutcome?, now: Date) -> Bool {
-        guard let lastLock, !lastLock.isLocked, lastLock.reason != .goalMet else { return false }
-        return lastLock.until.map { $0 > now } ?? true
+    /// Whether the lock's last decision has the apps open now for a reason
+    /// other than the goal (`LockOutcome.appsAlreadyOpen(at:)`): then the
+    /// lines don't say that meeting it opens them (#410).
+    static func appsAlreadyOpen(_ model: AppModel) -> Bool {
+        model.deviceMarkers.lastLock?.appsAlreadyOpen(at: model.now) ?? false
     }
 }
