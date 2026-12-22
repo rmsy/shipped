@@ -38,11 +38,45 @@ public enum SubscriptionLapse {
         endedAt(subscription, now: now) != nil
     }
 
-    /// Whether `day` counts as lapsed when it is closed at `now`: the
-    /// subscription had ended before the day did. A day it ended partway
-    /// through is lapsed, as it would be if closed on time.
-    static func isLapsed(_ day: DayInterval, subscription: SubscriptionState?, now: Date) -> Bool {
-        guard let ended = endedAt(subscription, now: now) else { return false }
-        return ended < day.end
+    /// The last time the subscription ended on this device, and when it came
+    /// back. The store keeps only the subscription's latest state, which
+    /// says nothing of a lapse once it works again, and days can be closed
+    /// after that.
+    struct Span: Codable, Equatable, Sendable {
+        /// When it stopped working.
+        var endedAt: Date
+        /// When this device learned that it works again; `nil` until then.
+        var backAt: Date?
+
+        /// Whether the subscription was ended at any time in `day`. A day it
+        /// ended or came back partway through counts.
+        func touches(_ day: DayInterval) -> Bool {
+            endedAt < day.end && (backAt.map { $0 >= day.start } ?? true)
+        }
+
+        /// Whether the subscription came back during `day`.
+        func cameBack(in day: DayInterval) -> Bool {
+            backAt.map(day.contains) ?? false
+        }
     }
+
+    /// `last` brought up to `now`: a lapse begins when the subscription is
+    /// found ended, and is over when it is found working. One that is still
+    /// running keeps the start it was first noted with.
+    static func span(after last: Span?, subscription: SubscriptionState?, now: Date) -> Span? {
+        guard let subscription else { return last }
+        if let ended = endedAt(subscription, now: now) {
+            if let last, last.backAt == nil { return last }
+            return Span(endedAt: ended)
+        }
+        guard var over = last, over.backAt == nil else { return last }
+        // When the state was read, not when this ran: a run can come later.
+        over.backAt = max(over.endedAt, min(subscription.checkedAt, now))
+        return over
+    }
+}
+
+extension StoreKey where Value == SubscriptionLapse.Span? {
+    /// `nil` until the subscription first ended on this device.
+    static var subscriptionLapse: StoreKey { StoreKey(.device, "subscription-lapse.json") { nil } }
 }

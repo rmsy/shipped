@@ -209,33 +209,6 @@ final class LockEnforcerTests: LockStoreTestCase {
         XCTAssertEqual(summary.ended?.endedBy, try Counting.day("2026-12-16"))
     }
 
-    func testALapseDoesNotBreakAStreak() throws {
-        let settings = try Lock.settings()
-        try setUpDevice(settings: settings)
-        try add(Lock.record("2026-12-14", commits: 2, at: "2026-12-14T15:00:00Z"))
-        try run(at: "2026-12-14T18:00:00Z")
-        // Lapsed from 5:00 AM on the 15th to the 17th, then renewed and met
-        // on the 18th.
-        try store.write { transaction in
-            try transaction.write(.subscription, SubscriptionState(
-                status: .expired, expiresAt: try Counting.time("2026-12-15T11:00:00Z"),
-                checkedAt: try Counting.time("2026-12-15T11:00:00Z")
-            ))
-        }
-        try run(at: "2026-12-18T11:00:00Z")
-        for day in ["2026-12-15", "2026-12-16", "2026-12-17"] {
-            XCTAssertEqual(try record(day).close?.kind, .lapsed, day)
-        }
-        try store.write { try $0.write(.subscription, try Lock.active()) }
-        try add(Lock.record("2026-12-18", commits: 2, at: "2026-12-18T15:00:00Z"))
-        try run(at: "2026-12-19T10:00:00Z", .dayEnd)
-
-        let days = try store.days(in: try Counting.day("2026-12-01")...(try Counting.day("2026-12-31")))
-        let summary = Streaks.summary(days: days, today: try Counting.day("2026-12-19"), todayMet: false,
-                                      countingDays: settings.countingDays.value)
-        XCTAssertEqual(summary.current?.length, 2)
-    }
-
     func testClosingStopsAtStartFresh() throws {
         try setUpDevice()
         try add(Lock.record("2026-12-01", commits: 1, at: "2026-12-01T15:00:00Z"))
@@ -301,6 +274,128 @@ final class LockEnforcerTests: LockStoreTestCase {
         XCTAssertEqual(days.first, today.adding(days: -DayCloser.maxDays))
         XCTAssertEqual(DayCloser.daysToClose(today: today, lastClosed: today, firstDay: nil, startFresh: nil), [])
         XCTAssertEqual(DayCloser.daysToClose(today: today, lastClosed: nil, firstDay: nil, startFresh: nil), [])
+    }
+
+    // MARK: The day the subscription comes back
+
+    /// Writes `subscription` and runs at `time`, as the app does when the
+    /// store reports a change.
+    @discardableResult
+    private func subscriptionChanged(to status: SubscriptionState.Status, expires: String,
+                                     at time: String) throws -> LockOutcome {
+        let state = SubscriptionState(status: status, expiresAt: try Counting.time(expires),
+                                      checkedAt: try Counting.time(time))
+        try store.write { try $0.write(.subscription, state) }
+        return try run(at: time, .settingsChanged)
+    }
+
+    /// Met on Monday the 14th, lapsed from Tuesday the 15th at 5:00 AM, and
+    /// subscribed again on Friday the 18th at 11:30 PM. Every day counts.
+    @discardableResult
+    private func resubscribeLate() throws -> LockOutcome {
+        try setUpDevice()
+        try add(Lock.record("2026-12-14", commits: 2, at: "2026-12-14T15:00:00Z"))
+        try run(at: "2026-12-14T18:00:00Z")
+        try subscriptionChanged(to: .expired, expires: "2026-12-15T11:00:00Z", at: "2026-12-15T11:00:00Z")
+        for day in 16...18 { try run(at: "2026-12-\(day)T10:00:00Z", .dayEnd) }
+        return try subscriptionChanged(to: .active, expires: "2027-01-18T00:00:00Z", at: "2026-12-19T05:30:00Z")
+    }
+
+    private func streak(today: String) throws -> Int? {
+        let days = try store.dayKeys().map { try store.read(.day($0)) }
+        return Streaks.summary(days: days, today: try Counting.day(today), todayMet: false,
+                               countingDays: try store.read(.settings).countingDays.value).current?.length
+    }
+
+    func testTheDaySomeoneResubscribesIsSkippedWhenTheGoalIsNotMet() throws {
+        // Apps lock from the moment of resubscribing.
+        XCTAssertEqual(try resubscribeLate().reason, .goalNotMet)
+        XCTAssertEqual(shield.lastLocked, true)
+
+        // One commit of two.
+        try add(Lock.record("2026-12-18", commits: 1, at: "2026-12-19T05:40:00Z"))
+        try run(at: "2026-12-19T10:00:00Z", .dayEnd)
+        XCTAssertEqual(try record("2026-12-18").close?.kind, .lapsed)
+        XCTAssertEqual(try record("2026-12-18").close?.counted, 1)
+        XCTAssertEqual(try streak(today: "2026-12-19"), 1)
+
+        // The day after is an ordinary day again.
+        try run(at: "2026-12-20T10:00:00Z", .dayEnd)
+        XCTAssertEqual(try record("2026-12-19").close?.kind, .counting)
+        XCTAssertNil(try streak(today: "2026-12-20"))
+    }
+
+    func testTheDaySomeoneResubscribesCountsWhenTheGoalIsMet() throws {
+        try resubscribeLate()
+        try add(Lock.record("2026-12-18", commits: 2, at: "2026-12-19T05:40:00Z"))
+        XCTAssertEqual(try run(at: "2026-12-19T05:41:00Z", .push).reason, .goalMet)
+        try run(at: "2026-12-19T10:00:00Z", .dayEnd)
+        for day in ["2026-12-15", "2026-12-16", "2026-12-17"] {
+            XCTAssertEqual(try record(day).close?.kind, .lapsed, day)
+        }
+        XCTAssertEqual(try record("2026-12-18").close?.met, true)
+        XCTAssertEqual(try record("2026-12-18").goalMetAt, try Counting.time("2026-12-19T05:40:00Z"))
+        XCTAssertEqual(try streak(today: "2026-12-19"), 2)
+    }
+
+    func testADayTheSubscriptionEndedAndCameBackIsSkipped() throws {
+        try setUpDevice()
+        try run(at: "2026-12-15T15:00:00Z")
+        try subscriptionChanged(to: .expired, expires: "2026-12-15T18:00:00Z", at: "2026-12-15T18:00:00Z")
+        try subscriptionChanged(to: .active, expires: "2027-01-15T00:00:00Z", at: "2026-12-15T20:00:00Z")
+        try run(at: "2026-12-16T10:00:00Z", .dayEnd)
+        XCTAssertEqual(try record("2026-12-15").close?.kind, .lapsed)
+    }
+
+    func testResubscribingOnADayOffDoesNotSkipTheNextDay() throws {
+        // Lapsed on Friday the 18th, back on Saturday, Monday counts.
+        try setUpDevice(settings: Lock.settings(countingDays: CountingDays.weekdays.days))
+        try run(at: "2026-12-17T18:00:00Z")
+        try subscriptionChanged(to: .expired, expires: "2026-12-18T12:00:00Z", at: "2026-12-18T12:00:00Z")
+        try subscriptionChanged(to: .active, expires: "2027-01-19T00:00:00Z", at: "2026-12-19T18:00:00Z")
+        try run(at: "2026-12-22T10:00:00Z", .dayEnd)
+        let kinds = try (18...21).map { try record("2026-12-\($0)").close?.kind }
+        XCTAssertEqual(kinds, [.lapsed, .dayOff, .dayOff, .counting])
+    }
+
+    func testARenewalSkipsNothing() throws {
+        try setUpDevice()
+        try run(at: "2026-12-14T18:00:00Z")
+        try subscriptionChanged(to: .gracePeriod, expires: "2026-12-14T19:00:00Z", at: "2026-12-14T19:00:00Z")
+        try subscriptionChanged(to: .active, expires: "2027-01-15T00:00:00Z", at: "2026-12-15T18:00:00Z")
+        try run(at: "2026-12-16T10:00:00Z", .dayEnd)
+        XCTAssertEqual(try record("2026-12-14").close?.kind, .counting)
+        XCTAssertEqual(try record("2026-12-15").close?.kind, .counting)
+    }
+
+    func testEveryDayOfALongLapseIsSkipped() throws {
+        try setUpDevice()
+        try add(Lock.record("2026-11-01", commits: 2, at: "2026-11-01T15:00:00Z"))
+        try run(at: "2026-11-01T18:00:00Z")
+        try subscriptionChanged(to: .expired, expires: "2026-11-02T18:00:00Z", at: "2026-11-02T18:00:00Z")
+        // The phone is off for 40 days. Opening the app closes the oldest
+        // 31; then they resubscribe, and the rest are left for that run.
+        try run(at: "2026-12-12T18:00:00Z")
+        XCTAssertNil(try record("2026-12-03").close)
+        try subscriptionChanged(to: .active, expires: "2027-01-12T00:00:00Z", at: "2026-12-12T18:05:00Z")
+        try run(at: "2026-12-13T10:00:00Z", .dayEnd)
+
+        let first = try Counting.day("2026-11-02")
+        for offset in 0...40 {
+            let day = try XCTUnwrap(first.adding(days: offset))
+            XCTAssertEqual(try record(day.rawValue).close?.kind, .lapsed, day.rawValue)
+        }
+        XCTAssertEqual(try streak(today: "2026-12-13"), 1)
+    }
+
+    func testAnEndDateStillAheadClosesDaysAsTheLockTreatsThem() throws {
+        try setUpDevice()
+        try run(at: "2026-12-14T18:00:00Z")
+        let outcome = try subscriptionChanged(to: .expired, expires: "2027-01-01T00:00:00Z", at: "2026-12-15T18:00:00Z")
+        XCTAssertEqual(outcome.reason, .subscriptionEnded)
+        try run(at: "2026-12-18T15:00:00Z")
+        let kinds = try (14...17).map { try record("2026-12-\($0)").close?.kind }
+        XCTAssertEqual(kinds, [.counting, .lapsed, .lapsed, .lapsed])
     }
 
     // MARK: The day-end schedule

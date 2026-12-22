@@ -29,6 +29,10 @@ shield up or takes it down. It runs in the app and in the
   `StoreSource.save(.setupFinished)` calls `LockEnforcer.finishSetup(store:)`. That time is kept in the device-only
   `LockState` (`device/lock-state.json`), because the app's own flag is in
   its `UserDefaults`, which extensions can't read.
+- **The day a subscription comes back** (#572, Isaac's ruling of December 22, 2026) closes as lapsed, so a streak skips it, unless the goal was met on it: then it counts as met.
+  Apps still lock from the moment of resubscribing.
+  Days close by the last lapse as this device noted it (`SubscriptionLapse.Span`), not by the subscription's state, which forgets a lapse once it is over.
+  `SubscriptionState.checkedAt` can't tell a resubscribe from a renewal: it moves on both.
 - **Closing days** (`DayCloser`): each day that ended without a close gets
   one, with the kind it had (lapsed if the subscription had ended before the
   day did). It closes only days since this device was set up
