@@ -45,9 +45,8 @@ lines in `SceneRegistry.swift`.
   save of settings or synced markers merges into what the store holds by
   each field's latest change (`Merge.settings`, `Merge.markers`); a device
   setup save is refused with `StoreSource.ChangedElsewhere` if the setup
-  changed since the last load. Screens change the setup with
-  `model.changeDevice { … }`, which then reads it again and applies the
-  change once more, so none of them retries. After
+  changed since the last load, and `model.changeDevice` tries again, so no
+  screen does. After
   each save it decides the lock again, and after a settings save it tells
   the Worker the device's state if that changed (`Ingest.reportState`).
 - **Routes.** `Route` names every pushed or presented screen. A screen opens
@@ -74,8 +73,6 @@ lines in `SceneRegistry.swift`.
 - **Fixtures** (`Shipped/App/Fixtures/`, debug builds only): named data for
   every state a screen draws, all on Thursday, December 17, 2026 at 2:00 PM.
   Every set-up fixture lists 14 repos, and `twoAccounts` switches two off.
-  Its picks are one made-up app category, which the lock reads as picks;
-  `appsUnreadable`'s can't be read.
   A ticket that needs another state adds a case to `Fixture`.
 - **Cards on Today**: see
   [Features/Today/README.md](../Features/Today/README.md).

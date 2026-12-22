@@ -22,7 +22,7 @@ changed on another device shows at once.
   through iCloud, a push) stays. The picks carry no change time: if the
   device setup changed since the model read it, the store refuses the stale
   copy, and `changeDevice` reads it again and applies the change once more
-  on top. No page retries a save itself.
+  on top.
   The store runs the lock decision on every save (`LockEnforcer.run` with
   `.settingsChanged`), so a change takes effect at once, today included,
   and a new day end registers the day-end schedule again.
@@ -32,10 +32,6 @@ changed on another device shows at once.
   goal isn't met, new picks on a phone whose old ones couldn't be read).
   It asks the lock what it would decide before and after
   (`model.settingLocksAgain(\.goal, to:)`), and Done gets a line saying so.
-  The answer comes from `LockFacts` in `Shared/Lock/`, which the store's run
-  builds its input with too, so the two agree: picks that read back empty
-  or can't be read lock nothing, a day that ended doesn't count for the
-  next, and a new day end takes the commits it moves along.
 - **Daily goal** puts a minus and a plus either side of the number. At
   accessibility text sizes they move below it, so "5 commits a day" has
   the full width and breaks only between words (#400).

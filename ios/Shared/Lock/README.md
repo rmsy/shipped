@@ -51,15 +51,9 @@ shield up or takes it down. It runs in the app and in the
   it), the run works it out the same way, or opens it again if it is today. A day that closed and
   is today again (a later day end, or a move west) loses its close and
   closes again when it ends by the new day end.
-- **What goes in** is worked out in one place, `LockFacts.input`: the run
-  gives it what the store holds. `LockFacts.outcome` answers the same
-  question without saving anything, for a screen that says first what a
-  change would do (Settings' warning, "Subscription ended"): it files recent
-  days again as the run would when the change moves the day end.
-- **The picks** are read back by `LockPicks`, for the shield and for
-  Settings: a `FamilyActivitySelection` as JSON, read as picked, empty or
-  unreadable.
-  Empty picks are no picks (not set up).
+- **Asking before saving.** A screen that says what a change would do to the
+  lock asks `LockFacts.outcome`, and never builds a `LockInput` of its own: two
+  builders drift, and the screen then promises a lock that never comes (#273).
 - **The shield** (`LockShield`, `ManagedSettingsShield`) shields the picked
   apps, categories, web domains and web categories in the store named
   `me.isaacmoore.shipped.shield`. Shipped itself is never shielded, and
