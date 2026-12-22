@@ -135,13 +135,18 @@ jobs:
       # DerivedData: the Swift packages and what Xcode built from them, which
       # is most of the compile (Firebase, Sentry and RevenueCat build from
       # source). Package.resolved is not committed, so the key is project.yml,
-      # which pins every package, the Fastfile, which sets how it builds, and
-      # the Xcode that built it. A fresh checkout gives every file of ours a
+      # which pins every package, the Fastfile, which sets how it builds, the
+      # Xcode that built it and the runner image. A new image can carry the
+      # same Xcode with new file times, and a build that finds modules
+      # compiled against the old ones can fail (#475), so each image starts
+      # its own cache. A fresh checkout gives every file of ours a
       # new time, so our own code always compiles again; the packages'
       # checkouts come back with their old times, so Xcode keeps what it built
       # from them.
       - id: xcode
-        run: echo "version=$(xcodebuild -version | paste -sd- - | tr -c 'A-Za-z0-9.-' _)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "version=$(xcodebuild -version | paste -sd- - | tr -c 'A-Za-z0-9.-' _)" >> "$GITHUB_OUTPUT"
+          echo "image=${ImageVersion:?}" >> "$GITHUB_OUTPUT"
       - id: deriveddata
         uses: actions/cache/restore@v6
         with:
@@ -149,8 +154,8 @@ jobs:
             ~/Library/Developer/Xcode/DerivedData
             !~/Library/Developer/Xcode/DerivedData/*/Logs
             !~/Library/Developer/Xcode/DerivedData/*/Index.noindex
-          key: deriveddata-${{ runner.os }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('ios/project.yml', 'ios/fastlane/Fastfile') }}
-          restore-keys: deriveddata-${{ runner.os }}-${{ steps.xcode.outputs.version }}-
+          key: deriveddata-${{ runner.os }}-${{ steps.xcode.outputs.version }}-${{ steps.xcode.outputs.image }}-${{ hashFiles('ios/project.yml', 'ios/fastlane/Fastfile') }}
+          restore-keys: deriveddata-${{ runner.os }}-${{ steps.xcode.outputs.version }}-${{ steps.xcode.outputs.image }}-
 
       # simslim: the lanes' simulator comes from scripts/ios-sim.sh, slimmed.
       - run: brew install xcodegen mobai-app/tap/simslim
