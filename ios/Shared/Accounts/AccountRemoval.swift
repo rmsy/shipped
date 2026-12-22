@@ -22,19 +22,22 @@ public struct AccountRemoval: Sendable {
         case notSaved
     }
 
-    let remove: @Sendable (GitHubUserID, LinkKey) async throws -> Void
+    /// Asks the Worker to remove an account. The date is when a removal
+    /// being finished was made; nil for one the user makes now.
+    typealias Remove = @Sendable (GitHubUserID, LinkKey, Date?) async throws -> Void
+
+    let remove: Remove
     let keys: LinkKeyStoring
     let tokens: GitHubTokenStoring
     let store: SharedStore
 
     public init(client: WorkerClient, keys: LinkKeyStoring = LinkKeyStore(),
                 tokens: GitHubTokenStoring = GitHubTokenStore(), store: SharedStore) {
-        self.init(remove: { try await client.remove(account: $0, linkKey: $1) }, keys: keys, tokens: tokens,
-                  store: store)
+        self.init(remove: { try await client.remove(account: $0, linkKey: $1, removedAt: $2) }, keys: keys,
+                  tokens: tokens, store: store)
     }
 
-    init(remove: @escaping @Sendable (GitHubUserID, LinkKey) async throws -> Void, keys: LinkKeyStoring,
-         tokens: GitHubTokenStoring, store: SharedStore) {
+    init(remove: @escaping Remove, keys: LinkKeyStoring, tokens: GitHubTokenStoring, store: SharedStore) {
         self.remove = remove
         self.keys = keys
         self.tokens = tokens
@@ -56,7 +59,7 @@ public struct AccountRemoval: Sendable {
         }
         if let key {
             do {
-                try await remove(account, key)
+                try await remove(account, key, nil)
             } catch let error where Self.isGone(error) {
                 // Already gone from the Worker.
             } catch {
@@ -105,13 +108,18 @@ public struct RemovalState: Codable, Equatable, Sendable {
 extension AccountRemoval {
     /// How long a key that came after this device first saw the removal
     /// waits before finishing it: it may be the key of linking the account
-    /// again, whose settings haven't arrived here yet.
+    /// again, whose settings haven't arrived here yet. Also how long to
+    /// wait after the Worker said the account was linked again.
     public static let laterKeyWait: TimeInterval = 24 * 60 * 60
 
     public enum Finish: Equatable, Sendable {
         /// The Worker no longer knows the account, and the key and token
         /// here are gone.
         case finished
+        /// The Worker kept the account, which was linked again after the
+        /// removal, and nothing here changed. Asked again after
+        /// `laterKeyWait`, unless the settings that say so arrive first.
+        case linkedAgain
         /// No answer, or another refusal: tried again at the next pass.
         case failed(RegistrationFailure)
     }
@@ -124,7 +132,9 @@ extension AccountRemoval {
     /// Only while the account is still removed. A key held when this device
     /// first saw the removal finishes it at once; one that came later waits
     /// `laterKeyWait`, for the settings of linking the account again to
-    /// arrive if that is where it came from.
+    /// arrive if that is where it came from. The Worker is told when the
+    /// removal was made and refuses if the account was linked again since,
+    /// which this device's settings may not say yet (#419).
     ///
     /// The caller keeps `state`, and should keep what `see(_:now:)` makes of
     /// it before calling this, so a pass cut short during the Worker call
@@ -137,9 +147,14 @@ extension AccountRemoval {
             // `seen.key` is the hash of the key held now, or nil once finished.
             guard seen.key != nil, let key = held[account], stillRemoved(account, at: seen.removedAt) else { continue }
             do {
-                try await remove(account, key)
+                try await remove(account, key, seen.removedAt)
             } catch let error where Self.isGone(error) {
                 // Another device finished it first.
+            } catch let error where (error as? WorkerError)?.code == .conflict {
+                // The key and token here are the linked account's now.
+                state.seen[account]?.finishFrom = now.addingTimeInterval(Self.laterKeyWait)
+                outcomes[account] = .linkedAgain
+                continue
             } catch {
                 outcomes[account] = .failed(RegistrationFailure(error))
                 continue

@@ -4,7 +4,8 @@
  *   POST   /accounts/connect       GitHub user token → account + new link key,
  *                                   unless the device holds one already
  *   POST   /accounts/:id/refresh   fresh user token + link key → account
- *   DELETE /accounts/:id           link key → 204; every trace of it is gone
+ *   DELETE /accounts/:id           link key → 204; every trace of it is gone,
+ *                                   unless it was connected after ?removedAt
  *
  * GitHub is never the user's identity here: an account is a source of
  * commits, linked to whichever devices hold one of its link keys. The Worker
@@ -22,6 +23,7 @@ import {
   LINK_KEYS_HEADER,
   connectRequestSchema,
   refreshRequestSchema,
+  removeQuerySchema,
   type Account,
   type ConnectResponse,
   type ErrorCode,
@@ -98,6 +100,11 @@ accounts.post("/connect", async (c) => {
       )
       .bind(user.id, user.login, now),
     insertKeyUnlessHeld(db, user.id, keyHash, heldHashes, now),
+    // Every key says when the account was last connected, which is what a
+    // removal made earlier is checked against (`removeAccount`).
+    db
+      .prepare("UPDATE link_keys SET created_at = ?2 WHERE account_id = ?1")
+      .bind(user.id, now),
     ...replaceGitHubRows(db, user.id, github.installationIds, hashes),
   ]);
 
@@ -152,10 +159,18 @@ accounts.post("/:id/refresh", async (c) => {
 });
 
 accounts.delete("/:id", async (c) => {
+  const query = removeQuerySchema.safeParse(c.req.query());
+  if (!query.success) return contractError(c, "invalidRequest", "query");
   const auth = await authorize(c);
   if (!auth.ok) return auth.response;
-  await removeAccount(c.env.DB, auth.id);
-  return c.body(null, 204);
+  const removed = await removeAccount(
+    c.env.DB,
+    auth.id,
+    query.data.removedAt ?? null,
+  );
+  return removed
+    ? c.body(null, 204)
+    : contractError(c, "conflict", "connected after the removal");
 });
 
 /**
@@ -242,14 +257,36 @@ export const ACCOUNT_TABLES = [
  * Deletes the account and everything that names it, in one transaction:
  * every link key (so copies of an old key stop working at once), its device
  * links, installations, email hashes and log rows.
+ *
+ * With `removedAt`, when an earlier removal was made, it deletes nothing and
+ * answers false if the account was connected after that (#419). Each
+ * statement checks for itself, in one transaction, so a connect that arrives
+ * meanwhile comes wholly before the removal, which then does nothing, or
+ * wholly after it.
  */
-async function removeAccount(db: D1Database, id: number): Promise<void> {
-  await db.batch([
+async function removeAccount(
+  db: D1Database,
+  id: number,
+  removedAt: number | null,
+): Promise<boolean> {
+  // Without a time (NULL), no key is newer. Once the keys are deleted none
+  // is either, so the account's own row, deleted last, goes with them.
+  const connectedSince =
+    "EXISTS (SELECT 1 FROM link_keys WHERE account_id = ?1 AND created_at > ?2)";
+  const [check] = await db.batch<{ refused: number }>([
+    db.prepare(`SELECT ${connectedSince} AS refused`).bind(id, removedAt),
     ...ACCOUNT_TABLES.map((t) =>
-      db.prepare(`DELETE FROM ${t} WHERE account_id = ?1`).bind(id),
+      db
+        .prepare(
+          `DELETE FROM ${t} WHERE account_id = ?1 AND NOT ${connectedSince}`,
+        )
+        .bind(id, removedAt),
     ),
-    db.prepare("DELETE FROM accounts WHERE id = ?1").bind(id),
+    db
+      .prepare(`DELETE FROM accounts WHERE id = ?1 AND NOT ${connectedSince}`)
+      .bind(id, removedAt),
   ]);
+  return !check?.results[0]?.refused;
 }
 
 /**

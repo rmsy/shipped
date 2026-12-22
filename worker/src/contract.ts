@@ -323,8 +323,22 @@ export const refreshResponseSchema = z.object({
   account,
 });
 
-// `DELETE /accounts/:id`, with the link key in LINK_KEYS_HEADER: no body,
-// and 204 on success.
+/**
+ * `DELETE /accounts/:id`, with the link key in LINK_KEYS_HEADER: no body,
+ * and 204 on success. A device finishing a removal made earlier, on another
+ * device, sends when it was made: the Worker answers `conflict` and deletes
+ * nothing if the account was connected after that (#419).
+ */
+export const removeQuerySchema = z.object({
+  // Digits alone, at most ten: an empty value would read as 0 and always
+  // conflict, and milliseconds would never.
+  removedAt: z
+    .string()
+    .regex(/^[0-9]{1,10}$/)
+    .transform(Number)
+    .pipe(unixTime)
+    .optional(),
+});
 
 // ---------------------------------------------------------------------------
 // Devices
@@ -387,6 +401,8 @@ export const errorCode = z.enum([
   "badLinkKey",
   /** GitHub no longer lets Shipped read this account (409). */
   "needsReconnect",
+  /** The account was connected after the removal being finished (409). */
+  "conflict",
   /** The GitHub token sent to connect or refresh was refused (401). */
   "githubTokenInvalid",
   /** The token reaches no installation of the Shipped GitHub App (422). */

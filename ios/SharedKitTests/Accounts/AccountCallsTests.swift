@@ -70,6 +70,20 @@ final class AccountCallsTests: XCTestCase {
         XCTAssertNil(request.httpBody)
     }
 
+    func testFinishingARemovalSendsWhenItWasMadeInWholeSeconds() async throws {
+        let sent = Calls<URLRequest>()
+        let client = try workerClient(status: 204, body: "", sent: sent)
+
+        try await client.remove(account: 406_387, linkKey: key(),
+                                removedAt: Date(timeIntervalSince1970: 1_797_350_531.75))
+
+        let request = try only(sent)
+        XCTAssertEqual(request.httpMethod, "DELETE")
+        XCTAssertEqual(request.url?.absoluteString,
+                       "https://worker.invalid/accounts/406387?removedAt=1797350531")
+        XCTAssertEqual(request.value(forHTTPHeaderField: LogResponse.linkKeysHeader), try key().rawValue)
+    }
+
     func testRegisterSendsTheContractsBodyAndReadsEachKeysResult() async throws {
         let sent = Calls<URLRequest>()
         let answer = RegisterResponse(results: [.linked(account), .refused(.badLinkKey)])

@@ -9,6 +9,8 @@ final class RemovalFinishTests: IngestTestCase {
     private var keys: FakeLinkKeys!
     private var tokens: FakeTokens!
     private var removed: Calls<LinkKey>!
+    /// The removal's time each call to the Worker carried.
+    private var times: Calls<Date?>!
     private var state = RemovalState()
     /// What the fake Worker answers next: nil for success.
     private var errors: [Error?] = []
@@ -21,6 +23,7 @@ final class RemovalFinishTests: IngestTestCase {
         tokens = FakeTokens()
         try tokens.give(Counting.isaac)
         removed = Calls()
+        times = Calls()
     }
 
     /// Marks the account removed at `time`, as a removal arriving through
@@ -42,9 +45,10 @@ final class RemovalFinishTests: IngestTestCase {
     private func finish(at time: String) async throws -> [GitHubUserID: AccountRemoval.Finish] {
         let error = errors.isEmpty ? nil : errors.removeFirst()
         let meanwhile = meanwhile
-        let removal = AccountRemoval(remove: { [removed] account, key in
+        let removal = AccountRemoval(remove: { [removed, times] account, key, removedAt in
             XCTAssertEqual(account, Counting.isaac)
             removed?.record(key)
+            times?.record(removedAt)
             try meanwhile?()
             if let error { throw error }
         }, keys: keys, tokens: tokens, store: store)
@@ -239,7 +243,7 @@ final class RemovalFinishTests: IngestTestCase {
         // A pass cut short during the Worker call has kept what `see` made.
         try keys.delete(for: Counting.isaac)
         try removeElsewhere()
-        let removal = AccountRemoval(remove: { [removed] _, key in removed?.record(key) }, keys: keys,
+        let removal = AccountRemoval(remove: { [removed] _, key, _ in removed?.record(key) }, keys: keys,
                                      tokens: tokens, store: store)
         let now = try Counting.time("2026-12-16T15:05:00Z")
         XCTAssertEqual(removal.see(&state, now: now), [:])
@@ -260,6 +264,49 @@ final class RemovalFinishTests: IngestTestCase {
 
         XCTAssertEqual(outcomes, [:])
         XCTAssertEqual(state, RemovalState())
+    }
+
+    // MARK: Linked again before this device knows (#419)
+
+    func testTheWorkerIsToldWhenTheRemovalWasMade() async throws {
+        try removeElsewhere(at: "2026-12-16T15:00:00Z")
+        try await finish(at: "2026-12-16T15:05:00Z")
+        XCTAssertEqual(times.requests, [try Counting.time("2026-12-16T15:00:00Z")])
+    }
+
+    func testAnAccountTheWorkerSaysWasLinkedAgainKeepsItsKeyAndToken() async throws {
+        try removeElsewhere()
+        errors = [linkedAgain]
+
+        let outcomes = try await finish(at: "2026-12-16T15:05:00Z")
+
+        XCTAssertEqual(outcomes, [Counting.isaac: .linkedAgain])
+        XCTAssertEqual(try keys.key(for: Counting.isaac), try key("a"))
+        XCTAssertEqual(try tokens.accounts(), [Counting.isaac])
+
+        // Its settings arrive: the removal is forgotten.
+        try linkAgain(at: "2026-12-16T15:01:00Z")
+        try await finish(at: "2026-12-17T16:00:00Z")
+        XCTAssertEqual(removed.requests.count, 1)
+        XCTAssertEqual(state, RemovalState())
+    }
+
+    func testAskedAgainADayAfterTheWorkerSaidItWasLinkedAgain() async throws {
+        try removeElsewhere()
+        errors = [linkedAgain]
+        try await finish(at: "2026-12-16T15:05:00Z")
+
+        let early = try await finish(at: "2026-12-17T15:04:00Z")
+        XCTAssertEqual(early, [:])
+        XCTAssertEqual(removed.requests.count, 1)
+
+        let later = try await finish(at: "2026-12-17T15:05:00Z")
+        XCTAssertEqual(later, [Counting.isaac: .finished])
+        XCTAssertEqual(removed.requests.count, 2)
+    }
+
+    private var linkedAgain: WorkerError {
+        .worker(ErrorBody(code: .conflict), status: 409)
     }
 
     // MARK: Two devices

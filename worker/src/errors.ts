@@ -26,6 +26,7 @@ const ERROR_STATUS: Readonly<Record<ErrorCode, ContentfulStatusCode>> = {
   githubTokenInvalid: 401,
   notFound: 404,
   needsReconnect: 409,
+  conflict: 409,
   appNotInstalled: 422,
   rateLimited: 429,
   internal: 500,

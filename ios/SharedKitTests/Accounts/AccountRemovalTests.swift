@@ -18,7 +18,8 @@ final class AccountRemovalTests: IngestTestCase {
     }
 
     private func remove(at time: String, error: Error? = nil) async throws -> AccountRemoval.Outcome {
-        let removal = AccountRemoval(remove: { [removed] account, key in
+        let removal = AccountRemoval(remove: { [removed] account, key, removedAt in
+            XCTAssertNil(removedAt, "a removal made now always deletes")
             XCTAssertEqual(key.rawValue, String(repeating: "a", count: 43))
             removed?.record(account)
             if let error { throw error }
