@@ -81,9 +81,6 @@ On `main` today these parts of it are not true yet, or not proven:
   GitHub's code field takes only an authenticator app's code: the recovery code goes on the page behind its recovery link.
   Check that wording on the demo account.
 
-- **Step 8.**
-  The shield shows only "Shipped" and "Re-check" until [#100](https://github.com/rmsy/shipped/issues/100).
-
 - **Step 10** needs the v1 Worker in production ([#133](https://github.com/rmsy/shipped/issues/133)).
   How fast a commit arrives is unmeasured ([#78](https://github.com/rmsy/shipped/issues/78)), so the text gives the way round a late one: a catch-up runs when Shipped opens, at most once a minute.
 

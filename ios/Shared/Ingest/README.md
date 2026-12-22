@@ -41,7 +41,9 @@ commit counts once whichever way it came, and neither can lower a count.
   day end or days off) reports too, through the public `Ingest.reportState`,
   so a raised goal withdraws "goal met until" without waiting for a commit.
 - **The Worker client** is `Ingest.client`, set by the app at launch with App
-  Check. A process that hasn't set it doesn't call the Worker. Each path opens
+  Check.
+  A process that hasn't set it doesn't call the Worker, except the shield's button, which reads the log with the App Check token the app last saved (see "App Check for the shield's button" in [Backend](../Backend/README.md)).
+  Each path opens
   the store through `Ingest.openStore()`, which installs the widget reload
   (#126).
 

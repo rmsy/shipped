@@ -64,5 +64,12 @@ shield up or takes it down. It runs in the app and in the
   The extension runs `.dayEnd` when it starts, and `.passEnd` for any other
   activity.
 
+- **What the shield says and its button does** (`ShieldContent`, `ShieldButton`, #100).
+  The shield is the board's black in light and dark alike.
+  It has a "Goal met" form, which no board draws, because the notification extension counts commits but has no Family Controls entitlement to lift the shield: the button lifts it.
+  The reconnect shield's button opens Shipped only on iOS 26.5 and later, and only in a build from Xcode 27 or later, whose SDK names `ShieldActionResponse.openParentalControlsApp`.
+  Elsewhere it says Close and closes the app: Isaac ruled on December 22, 2026 that older iOS gets no notification in its place.
+  The raw value an older SDK could pass isn't documented, so it isn't used.
+
 Tests are in `SharedKitTests/Lock/`, with a fake shield and scheduler. Real
 shielding works only on a device.
