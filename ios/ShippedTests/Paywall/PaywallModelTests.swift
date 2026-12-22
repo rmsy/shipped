@@ -4,27 +4,27 @@ import SharedKit
 @testable import Shipped
 
 /// Buying, restoring and the trial reminder's permission step, over a
-/// backend and a notification center that stand in for the store and iOS.
+/// backend and a notification system that stand in for the store and iOS.
 /// The paywall never schedules the reminder: the service does, from the
 /// state the paywall records.
 @MainActor
 final class PaywallModelTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_797_350_531)
     private var backend: FakeBackend!
-    private var center: FakeCenter!
+    private var system: ScriptedNotificationSystem!
     private var recorded: [SubscriptionState] = []
     /// How often the service was told to schedule the reminder.
     private var reminds = 0
 
     override func setUp() async throws {
         backend = FakeBackend()
-        center = FakeCenter()
+        system = ScriptedNotificationSystem(.notAsked)
         recorded = []
         reminds = 0
     }
 
     private func makeModel() async -> PaywallModel {
-        let model = PaywallModel(backend: backend, reminder: center.reminder,
+        let model = PaywallModel(backend: backend, notifications: notifications(),
                                  record: { [unowned self] in self.recorded.append($0) },
                                  remind: { [unowned self] in self.reminds += 1 },
                                  clock: { [now] in now })
@@ -32,9 +32,9 @@ final class PaywallModelTests: XCTestCase {
         return model
     }
 
-    /// The service the reminder's step asks through, over the center's iOS.
+    /// The service the model reads and asks through, over the scripted iOS.
     private func notifications() -> NotificationService {
-        NotificationService(model: AppModel(source: FakeStore(.threeOfFive)), system: center.system)
+        NotificationService(model: AppModel(source: FakeStore(.threeOfFive)), system: system)
     }
 
     private var trial: SubscriptionState {
@@ -56,36 +56,34 @@ final class PaywallModelTests: XCTestCase {
         XCTAssertEqual(next, .askForReminder)
         XCTAssertTrue(model.isAskingForReminder)
         XCTAssertEqual(recorded, [trial])
-        XCTAssertTrue(center.scheduled.isEmpty, "The service schedules it")
 
-        let allowed = await model.allowReminder(asking: notifications())
+        let allowed = await model.allowReminder()
         XCTAssertEqual(allowed, .finish)
-        XCTAssertEqual(center.system.asks, 1)
+        XCTAssertEqual(system.asks, 1)
         XCTAssertEqual(reminds, 1, "Allowed: the service schedules it now")
         XCTAssertFalse(model.isAskingForReminder)
     }
 
     func testDecliningOnTheReminderStepStillFinishes() async {
         backend.outcome = .purchased(trial)
-        center = FakeCenter(answer: false)
+        system = ScriptedNotificationSystem(.notAsked, answer: false)
         let model = await makeModel()
         _ = await model.subscribe(choice: .never)
-        let next = await model.allowReminder(asking: notifications())
+        let next = await model.allowReminder()
         XCTAssertEqual(next, .finish)
-        XCTAssertEqual(center.system.asks, 1)
+        XCTAssertEqual(system.asks, 1)
         XCTAssertEqual(reminds, 0)
     }
 
     func testNotAskedAgainWhenAllowedDeniedOrAChoiceWasMade() async {
         backend.outcome = .purchased(trial)
-        for (permission, choice) in [(TrialReminder.Permission.allowed, NotificationChoice.never),
+        for (permission, choice) in [(NotificationPermission.allowed, NotificationChoice.never),
                                      (.denied, .never), (.notAsked, .bigMoments), (.notAsked, .everyCommit)] {
-            center = FakeCenter(permission)
+            system = ScriptedNotificationSystem(permission)
             let model = await makeModel()
             let next = await model.subscribe(choice: choice)
             XCTAssertEqual(next, .finish, "\(permission), \(choice)")
-            XCTAssertEqual(center.system.asks, 0, "\(permission), \(choice)")
-            XCTAssertTrue(center.scheduled.isEmpty, "\(permission), \(choice)")
+            XCTAssertEqual(system.asks, 0, "\(permission), \(choice)")
         }
         XCTAssertEqual(reminds, 0)
     }
@@ -95,7 +93,7 @@ final class PaywallModelTests: XCTestCase {
         let model = await makeModel()
         _ = await model.subscribe(choice: .never)
         XCTAssertEqual(model.skipReminder(), .finish)
-        XCTAssertEqual(center.system.asks, 0)
+        XCTAssertEqual(system.asks, 0)
     }
 
     func testBackFromTheReminderShowsThePaywall() async {
@@ -115,7 +113,6 @@ final class PaywallModelTests: XCTestCase {
         XCTAssertEqual(next, .finish)
         XCTAssertEqual(backend.bought, [.monthly])
         XCTAssertEqual(recorded, [active])
-        XCTAssertTrue(center.scheduled.isEmpty)
     }
 
     func testCancellingStaysQuietly() async {
@@ -152,7 +149,6 @@ final class PaywallModelTests: XCTestCase {
         let approved = await model.stateChanged(trial, choice: .bigMoments)
         XCTAssertEqual(approved, .finish)
         XCTAssertNil(model.message)
-        XCTAssertTrue(center.scheduled.isEmpty, "The service schedules the approved trial's reminder")
     }
 
     func testAnApprovedTrialAsksForTheReminderAfterNever() async {
@@ -199,8 +195,7 @@ final class PaywallModelTests: XCTestCase {
         let after = await model.stateChanged(trial, choice: .never)
         XCTAssertEqual(after, .stay)
         XCTAssertFalse(model.isAskingForReminder)
-        XCTAssertTrue(center.scheduled.isEmpty)
-        XCTAssertEqual(center.system.asks, 0)
+        XCTAssertEqual(system.asks, 0)
         XCTAssertEqual(recorded, [trial])
     }
 
@@ -280,7 +275,7 @@ final class PaywallModelTests: XCTestCase {
         let after = await model.followApproval { .never }
         XCTAssertEqual(after, .stay)
         XCTAssertFalse(model.isAskingForReminder)
-        XCTAssertEqual(center.system.asks, 0)
+        XCTAssertEqual(system.asks, 0)
     }
 
     func testStateChangesWithoutAPendingPurchaseDoNothing() async {
@@ -329,7 +324,7 @@ final class PaywallModelTests: XCTestCase {
 
     func testPlansLoadedBeforeShowAtOnce() {
         backend.loadedOffers = FakeBackend.offers
-        let model = PaywallModel(backend: backend, reminder: center.reminder, record: { _ in }, remind: {})
+        let model = PaywallModel(backend: backend, notifications: notifications(), record: { _ in }, remind: {})
         XCTAssertEqual(model.loading, .ready)
         XCTAssertEqual(model.offers, FakeBackend.offers)
     }
@@ -397,25 +392,5 @@ private final class FakeBackend: PurchaseBackend {
 
     func report(_ state: SubscriptionState) {
         changes?.yield(state)
-    }
-}
-
-/// Stands in for the notification center: what iOS allows, scripted, and
-/// what was scheduled.
-@MainActor
-private final class FakeCenter {
-    let system: ScriptedNotificationSystem
-    private(set) var scheduled: [(date: Date, body: String)] = []
-
-    init(_ permission: NotificationPermission = .notAsked, answer: Bool = true) {
-        system = ScriptedNotificationSystem(permission, answer: answer)
-    }
-
-    var reminder: TrialReminder {
-        TrialReminder(
-            permission: { [system] in await system.permission() },
-            add: { [unowned self] date, body in self.scheduled.append((date, body)) },
-            cancel: {}
-        )
     }
 }

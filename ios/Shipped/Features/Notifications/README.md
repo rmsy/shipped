@@ -31,7 +31,7 @@ and call it; it never keeps anything between calls.
   stays on Never and gets only that reminder. `PaywallModel.allowReminder`
   calls it for the reminder's step (12c), on the paywall and on
   "Subscription ended" (#429); `TrialReminder` itself only reads the
-  permission.
+  permission, for the subscription service.
 - **Onboarding's step 11** turns this device's switch on, then calls
   `choose(_:)` (`chooseInOnboarding(_:)`, #313), so a decline there keeps
   the picked style too. Nothing else in the app asks iOS for notification
@@ -61,7 +61,9 @@ and call it; it never keeps anything between calls.
 
 On fixture data `AppModel.notificationSystem` is a `FakeNotificationSystem`
 that never asks iOS. It starts from a permission, asks once like iOS, and
-draws a demo prompt (`.notificationPrompts(_:)`). The scenes start it from
+draws a demo prompt (`.notificationPrompts(_:)`).
+It starts from allowed, or from what the launch argument `-notifications allowed|notAsked|denied` says; onboarding's step 11 always starts from not asked.
+The scenes start it from
 each permission: `notifications` (allowed), `notificationsNotAsked` and
 `notificationsOff`, through the `notificationSystem` environment value.
 

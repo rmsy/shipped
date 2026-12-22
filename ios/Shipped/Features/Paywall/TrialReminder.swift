@@ -5,9 +5,9 @@ import Foundation
 import UserNotifications
 
 /// Schedules and cancels the trial reminder, and reads whether iOS lets it
-/// show. Nothing here asks iOS: `PaywallModel.allowReminder(asking:)` does.
-/// Its parts are closures so tests and fixtures can stand in for the
-/// notification center.
+/// show. Nothing here asks iOS: `PaywallModel.allowReminder()` does.
+/// Its parts are closures so tests can stand in for the notification
+/// center.
 struct TrialReminder: Sendable {
     typealias Permission = NotificationPermission
 
@@ -40,9 +40,9 @@ struct TrialReminder: Sendable {
 }
 
 extension TrialReminder {
-    /// Through the notification center, reading the permission from the
-    /// notification service's system.
-    static let live = TrialReminder(
+    /// The subscription service's: through the notification center, reading
+    /// the permission from the notification service's system.
+    static let current = TrialReminder(
         permission: { await LiveNotificationSystem.shared.permission() },
         add: { date, body in
             let content = UNMutableNotificationContent()
@@ -58,32 +58,4 @@ extension TrialReminder {
             UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [TrialReminder.identifier])
         }
     )
-
-    /// The live reminder, or in a debug build launched with
-    /// `-notifications allowed|notAsked|denied`, one that answers that and
-    /// touches nothing, so UI tests and screenshots don't depend on what the
-    /// simulator was asked before.
-    static var current: TrialReminder {
-        #if DEBUG
-        let arguments = ProcessInfo.processInfo.arguments
-        if let index = arguments.firstIndex(of: "-notifications"), arguments.indices.contains(index + 1),
-           !arguments[index + 1].hasPrefix("-") {
-            let permission: Permission
-            switch arguments[index + 1] {
-            case "allowed": permission = .allowed
-            case "denied": permission = .denied
-            default: permission = .notAsked
-            }
-            return .fixed(permission)
-        }
-        #endif
-        return .live
-    }
-
-    #if DEBUG
-    /// Answers `permission` and schedules nothing.
-    static func fixed(_ permission: Permission) -> TrialReminder {
-        TrialReminder(permission: { permission }, add: { _, _ in }, cancel: {})
-    }
-    #endif
 }

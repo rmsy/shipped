@@ -11,12 +11,25 @@ import SharedKit
 /// or restored. Opened as a route, it has Close.
 struct PaywallScreen: View {
     @Environment(AppModel.self) private var app
+
+    var body: some View { PaywallPage(app: app) }
+}
+
+/// The paywall over a model made from `app`, which a view's own
+/// environment can't give its initial state.
+private struct PaywallPage: View {
+    let app: AppModel
     @Environment(Router.self) private var router
     @Environment(\.onboarding) private var onboarding
     @Environment(\.onboardingStep) private var onboardingStep
-    @State private var model = PaywallModel.current()
+    @State private var model: PaywallModel
     /// Set once the step is done; UI tests read it outside onboarding.
     @State private var isDone = false
+
+    init(app: AppModel) {
+        self.app = app
+        _model = State(initialValue: .current(app))
+    }
 
     private var inOnboarding: Bool { onboardingStep != nil }
 
@@ -28,7 +41,7 @@ struct PaywallScreen: View {
         Group {
             if model.isAskingForReminder {
                 TrialReminderStep(
-                    allow: { act { await model.allowReminder(asking: NotificationService(model: app)) } },
+                    allow: { act { await model.allowReminder() } },
                     skip: { handle(model.skipReminder()) }
                 )
                 .transition(.opacity)
@@ -39,6 +52,7 @@ struct PaywallScreen: View {
             }
         }
         .shippedAnimation(Motion.fade, value: model.isAskingForReminder)
+        .notificationPrompts(app.notificationSystem)
         .onboardingBack(isActive: model.isAskingForReminder) { model.backFromReminder() }
         .environment(\.onboardingSurface, .brand)
         // A close button of its own rather than a toolbar item, which

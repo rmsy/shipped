@@ -125,14 +125,28 @@ struct NotificationService {
 
 extension AppModel {
     /// The system notifications go through: a fake on fixture data, so
-    /// previews, UI tests and the scene launcher never ask iOS.
+    /// previews, UI tests and the scene launcher never ask iOS. It starts
+    /// from allowed, or from what `-notifications` says.
     var notificationSystem: NotificationSystem {
         #if DEBUG
-        if runsOnFixture { return FakeNotificationSystem.starting(.allowed) }
+        if runsOnFixture { return FakeNotificationSystem.starting(.launched()) }
         #endif
         return LiveNotificationSystem.shared
     }
 }
+
+#if DEBUG
+extension NotificationPermission {
+    /// What `-notifications allowed|notAsked|denied` says iOS starts from in
+    /// a launch on a fixture; allowed without it.
+    static func launched(_ arguments: [String] = ProcessInfo.processInfo.arguments) -> NotificationPermission {
+        guard let index = arguments.firstIndex(of: "-notifications"), arguments.indices.contains(index + 1) else {
+            return .allowed
+        }
+        return NotificationPermission(rawValue: arguments[index + 1]) ?? .allowed
+    }
+}
+#endif
 
 extension EnvironmentValues {
     /// Stands in for the model's notification system, for a scene that

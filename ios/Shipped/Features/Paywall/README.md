@@ -84,11 +84,11 @@ one after another, so a removal never lands before an add already under way.
 It is scheduled only with notifications allowed, and scheduling never asks:
 with permission not granted nothing is scheduled. The service tries again
 each time the app becomes active (notifications allowed in Settings) and
-when the reminder's step (12c) gets permission. That step, here and on
-"Subscription ended", calls `PaywallModel.allowReminder(asking:)`, which
-asks through `NotificationService.askForTrialReminder()` (#429) and so
-never changes the notification choice; `TrialReminder` only reads what iOS
-allows. A new launch on the same trial schedules it once more, replacing
+when the reminder's step (12c) gets permission.
+`PaywallModel` is made with the app's `NotificationService`, and both reads whether iOS was asked and asks it through that (#489), here and on "Subscription ended".
+Asking (`allowReminder()`) never changes the notification choice.
+`TrialReminder` is the subscription service's alone: it schedules, cancels and reads what iOS allows.
+A new launch on the same trial schedules it once more, replacing
 the one before (same identifier).
 
 ## The paywall
@@ -127,8 +127,8 @@ can still have it included). Yearly is selected to start.
 On fixtures (previews, render tests, `-scene paywall`), `FixtureBackend`
 sells the plans at their US prices at once, and nothing is recorded.
 `-storeKit` sells them through StoreKit and the scheme's
-`ShippedUITests/Shipped.storekit` instead; `-notifications
-allowed|notAsked|denied` fixes what iOS says about notifications.
+`ShippedUITests/Shipped.storekit` instead.
+`-notifications allowed|notAsked|denied` sets what iOS says about notifications to start with (allowed without it), for reading and asking alike; from `notAsked`, "Allow notifications" on 12c shows a demo prompt that can be declined.
 `ShippedUITests/Paywall/` buys, cancels, fails, waits for Ask to Buy and
 restores with an `SKTestSession` on that file. `-scene trialReminder` opens
 board 12c alone.
