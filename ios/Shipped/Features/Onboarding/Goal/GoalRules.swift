@@ -93,6 +93,13 @@ enum GoalDialMath {
         64 * distance + 97 * tanh(1.97 * distance)
     }
 
+    /// Where a tap takes `goal`: to the neighbour under it, `x` points from
+    /// the middle, or nowhere on the goal itself.
+    static func goal(tappedAt x: CGFloat, from goal: Int, scale: CGFloat) -> Int {
+        guard abs(x) > lens(0.5) * scale else { return goal }
+        return self.goal(at: Double(x < 0 ? goal - 1 : goal + 1))
+    }
+
     /// Eases from 0 to 1.
     static func ease(_ value: Double) -> Double {
         let t = min(max(value, 0), 1)
@@ -130,10 +137,12 @@ struct GoalChartScale: Equatable {
         Self.emptyBar + (CGFloat(min(goal, Double(top + 1))) - 0.5) * stride
     }
 
-    /// Where dragging the line up by `points` takes it from `start`.
+    /// Where dragging the line up by `points` takes it from `start`. The
+    /// line stops above the tallest bar, so a goal already past it only
+    /// changes once the line comes down.
     func position(from start: Double, raisedBy points: CGFloat) -> Double {
-        guard stride > 0 else { return start }
         let highest = Double(top + 1)
+        guard stride > 0, start <= highest || points < 0 else { return start }
         return GoalDialMath.clamped(min(min(start, highest) + Double(points / stride), highest))
     }
 }

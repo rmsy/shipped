@@ -51,6 +51,15 @@ final class GoalStepTests: XCTestCase {
         XCTAssertEqual(GoalDialMath.landing(from: 99, velocity: -100_000, scale: 1), 100)
     }
 
+    func testATapGoesToTheNeighbourItIsOn() {
+        XCTAssertEqual(GoalDialMath.goal(tappedAt: 0, from: 5, scale: 1), 5)
+        XCTAssertEqual(GoalDialMath.goal(tappedAt: 100, from: 5, scale: 1), 5)
+        XCTAssertEqual(GoalDialMath.goal(tappedAt: 110, from: 5, scale: 1), 6)
+        XCTAssertEqual(GoalDialMath.goal(tappedAt: -110, from: 5, scale: 1), 4)
+        XCTAssertEqual(GoalDialMath.goal(tappedAt: -110, from: 1, scale: 1), 1)
+        XCTAssertEqual(GoalDialMath.goal(tappedAt: 110, from: 100, scale: 1), 100)
+    }
+
     /// Every goal has an outline, so none draws as an empty space.
     func testEveryGoalHasAnOutline() {
         for goal in [1, 5, 9, 10, 57, 100] {
@@ -87,6 +96,10 @@ final class GoalStepTests: XCTestCase {
         XCTAssertEqual(chart.position(from: 5, raisedBy: 20), 7, accuracy: 1e-9)
         XCTAssertEqual(chart.position(from: 5, raisedBy: -500), 1, accuracy: 1e-9)
         XCTAssertEqual(chart.position(from: 5, raisedBy: 500), 11, accuracy: 1e-9)
+        // Past the chart's top, only bringing the line down changes it.
+        XCTAssertEqual(chart.position(from: 57, raisedBy: 0), 57, accuracy: 1e-9)
+        XCTAssertEqual(chart.position(from: 57, raisedBy: 30), 57, accuracy: 1e-9)
+        XCTAssertEqual(chart.position(from: 57, raisedBy: -20), 9, accuracy: 1e-9)
     }
 
     @MainActor

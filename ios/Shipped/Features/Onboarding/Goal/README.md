@@ -17,8 +17,9 @@ Paths are from `ios/`. Built in #110, from the boards Onboard05 to Onboard08.
   goal too, except at accessibility text sizes, where the page scrolls.
 - **The promise** (`PromiseStep`): the goal in words, signed with a finger or
   with typed initials; "I promise" waits for either. The pad's own action
-  signs for VoiceOver, Switch Control and a keyboard. The signature lives in
-  the view's state only: nothing saves, sends or logs it. Once promised, the
+  signs for VoiceOver, Switch Control and a keyboard. At accessibility text
+  sizes the page scrolls, so only a finger moving sideways writes. The
+  signature lives in the view's state only: nothing saves, sends or logs it. Once promised, the
   page turns orange for 0.9 seconds, then the step finishes.
 - **Which days count** (`CountingDaysStep`): Monday to Friday to start. Tap a
   day or swipe across several; the last day on can't be turned off. At

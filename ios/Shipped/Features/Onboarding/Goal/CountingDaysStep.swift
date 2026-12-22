@@ -24,7 +24,8 @@ struct CountingDaysStep: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, Spacing.m)
             Spacer(minLength: Spacing.l)
-            WeekPicker(counting: Binding(get: { days }, set: { picked = $0 }), width: size.width - 2 * Spacing.screen)
+            WeekPicker(counting: Binding(get: { days }, set: { picked = $0 }),
+                       width: min(size.width - 2 * Spacing.screen, WeekPicker.widest))
             Spacer(minLength: Spacing.l)
             WeekSummary(count: days.days.count)
         } buttons: {
@@ -67,6 +68,9 @@ private struct WeekPicker: View {
     /// takes the swipe over too.
     @GestureState private var isSwiping = false
 
+    /// As wide as the largest iPhone has room for, so on an iPad the dots
+    /// leave the buttons on the page.
+    static let widest: CGFloat = 400
     /// Four to a row fit on the narrowest iPhone.
     private static let largeButton: CGFloat = 64
 
@@ -100,6 +104,7 @@ private struct WeekPicker: View {
                 if !isSwiping { Task { @MainActor in swipe = nil } }
             }
         }
+        .frame(width: width)
     }
 
     /// The dots, scaled so each bar stands over its button.

@@ -96,7 +96,9 @@ private struct GoalDial: View {
             GoalDialNumbers(position: position, scale: scale)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                 .contentShape(Rectangle())
-                .onTapGesture(coordinateSpace: .local) { tapped(at: $0.x) }
+                .onTapGesture(coordinateSpace: .local) {
+                    move(to: GoalDialMath.goal(tappedAt: $0.x - width / 2, from: goal, scale: scale))
+                }
                 .simultaneousGesture(dragging)
                 // The neighbours reach the screen's edges.
                 .padding(.horizontal, -Spacing.screen)
@@ -151,15 +153,6 @@ private struct GoalDial: View {
                 guard drag?.isSideways == true else { return }
                 move(to: GoalDialMath.landing(from: position, velocity: value.velocity.width, scale: scale))
             }
-    }
-
-    /// The outer quarter on each side holds a neighbour.
-    private func tapped(at x: CGFloat) {
-        if x < width / 4 {
-            move(to: goal - 1)
-        } else if x > width * 3 / 4 {
-            move(to: goal + 1)
-        }
     }
 
     private func move(to goal: Int) {
@@ -228,8 +221,9 @@ private struct GoalHistoryView: View {
     let scale: CGFloat
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    /// Where the goal was when the line was picked up.
-    @State private var drag: (origin: CGPoint, start: Double)?
+    /// Where the goal was when the line was picked up, and whether the
+    /// finger set off up or down.
+    @State private var drag: (origin: CGPoint, start: Double, isUpright: Bool)?
     @GestureState private var isDragging = false
 
     private static let chartHeight: CGFloat = 116
@@ -286,8 +280,11 @@ private struct GoalHistoryView: View {
         DragGesture(minimumDistance: 4)
             .updating($isDragging) { _, isDragging, _ in isDragging = true }
             .onChanged { value in
-                if drag?.origin != value.startLocation { drag = (value.startLocation, position) }
-                guard let drag else { return }
+                if drag?.origin != value.startLocation {
+                    let upright = abs(value.translation.height) > abs(value.translation.width)
+                    drag = (value.startLocation, position, upright)
+                }
+                guard let drag, drag.isUpright else { return }
                 position = chart.position(from: drag.start, raisedBy: -value.translation.height)
             }
             .onEnded { _ in drag = nil }
