@@ -19,14 +19,13 @@ import type { Env } from "../src/env";
 import type { WranglerEnvironment } from "./env";
 import { resetDb } from "./helpers";
 
-const VERSION = "0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0";
+const VERSION = env.CF_VERSION_METADATA.id;
 const PRODUCTION = "https://shipped.rmsy.workers.dev";
 const STAGING = "https://shipped-staging.rmsy.workers.dev";
 const NEWEST = env.TEST_MIGRATIONS.at(-1)?.name ?? "";
 
 const workerEnv: Env = {
   ...env,
-  CF_VERSION_METADATA: { id: VERSION, tag: "", timestamp: "" },
   EMAIL_HASH_KEY: "an-email-hash-key-for-tests-only-0123456789",
 };
 
