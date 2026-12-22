@@ -18,6 +18,33 @@ final class LaunchOptionsTests: XCTestCase {
         XCTAssertEqual(LaunchOptions.parse(["Shipped", "-scene"]), .normal)
         XCTAssertEqual(LaunchOptions.parse(["Shipped", "-scene", "-fixture", "goalMet"]), .fixture("goalMet"))
     }
+
+    func testReadsEveryRemoteFlag() {
+        XCTAssertEqual(remoteFlags("-scene", "today"), [:])
+        XCTAssertEqual(remoteFlags("-remoteFlag", "github_outage", "true", "-scene", "today"), ["github_outage": "true"])
+        XCTAssertEqual(
+            remoteFlags("-remoteFlag", "github_outage", "true", "-fixture", "goalMet", "-remoteFlag", "message", ""),
+            ["github_outage": "true", "message": ""]
+        )
+        XCTAssertEqual(remoteFlags("-remoteFlag", "message", "a", "-remoteFlag", "message", "b"), ["message": "b"])
+    }
+
+    func testARemoteFlagWithNoValueIsIgnored() {
+        XCTAssertEqual(remoteFlags("-remoteFlag"), [:])
+        XCTAssertEqual(remoteFlags("-remoteFlag", "message"), [:])
+        XCTAssertEqual(remoteFlags("-remoteFlag", "message", "-scene", "today"), [:])
+        XCTAssertEqual(remoteFlags("-remoteFlag", "message", "-remoteFlag", "github_outage", "true"),
+                       ["github_outage": "true"])
+    }
+
+    func testAReleaseBuildIgnoresRemoteFlags() {
+        let arguments = ["Shipped", "-scene", "today", "-remoteFlag", "github_outage", "true"]
+        XCTAssertEqual(LaunchOptions.remoteFlags(from: arguments, debug: false), [:])
+    }
+
+    private func remoteFlags(_ arguments: String...) -> [String: String] {
+        LaunchOptions.remoteFlags(from: ["Shipped"] + arguments, debug: true)
+    }
 }
 
 @MainActor

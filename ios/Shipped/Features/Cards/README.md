@@ -66,7 +66,9 @@ but `true` or `false`.
 ## Trying them
 
 `-scene cards -fixture commitsDidntCount` shows every card Today could pick
-from at once. It reads Remote Config from `-remoteFlag <key> <value>` launch
-arguments, or, with none, a sample with the outage banner and a message on.
-`-scene today -fixture commitsDidntCount` shows the card in Today's slot. UI
-tests are in `ShippedUITests/Cards/`, unit tests in `ShippedTests/Cards/`.
+from at once, with a sample outage banner and message unless `-remoteFlag`
+launch arguments set Remote Config (see [App](../../App/README.md)).
+`-scene today -fixture commitsDidntCount` shows the card in Today's slot, and
+`-scene today -fixture threeOfFive -remoteFlag github_outage true` the outage
+banner there. UI tests are in `ShippedUITests/Cards/`, unit tests in
+`ShippedTests/Cards/`.

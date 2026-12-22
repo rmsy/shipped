@@ -40,7 +40,8 @@ struct SceneHost: View {
 }
 
 /// Any view on a fixture, with the model, router and flags a screen
-/// expects, and nothing from the network. Previews use it through
+/// expects, and nothing from the network: Remote Config holds only what
+/// `-remoteFlag` launch arguments set. Previews use it through
 /// `.onFixture(_:)`. It follows the fixture's changes while it shows, as
 /// `RootView` does, so "Simulate commit" works on a lone screen.
 struct FixtureHost<Content: View>: View {
@@ -48,7 +49,7 @@ struct FixtureHost<Content: View>: View {
     let content: Content
     @State private var model: AppModel
     @State private var router = Router()
-    @State private var flags = RemoteFlags.fixed()
+    @State private var flags = RemoteFlags.fixed(LaunchOptions.remoteFlags)
 
     init(_ fixture: Fixture, inNavigationStack: Bool = true, @ViewBuilder content: () -> Content) {
         self.inNavigationStack = inNavigationStack
@@ -99,7 +100,7 @@ struct FixtureRoot: View {
 /// itself, and a second watcher would run a second clock.
 private struct FixtureApp: View {
     @State private var model: AppModel
-    @State private var flags = RemoteFlags.fixed()
+    @State private var flags = RemoteFlags.fixed(LaunchOptions.remoteFlags)
 
     init(fixture: Fixture) {
         _model = State(initialValue: AppModel(source: FakeStore(fixture)))
