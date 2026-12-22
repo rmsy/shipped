@@ -139,6 +139,12 @@ the token is tried again next time. `needsReconnect` or `appNotInstalled` marks 
 account with that state. An account marked `appNotInstalled` is still refreshed, so
 installing the App again makes it work without connecting again.
 
+GitHub refuses a refresh token used twice, so an account's token is renewed by one
+caller at a time (#404): `GitHubTokenStore.manager(for:client:)` gives the whole app
+one `TokenManager` per account, and whoever needs a renewal while one is running
+waits for that one. A caller that is cancelled stops waiting, but the renewal goes
+on, so the new refresh token is always saved.
+
 ## The Worker client
 
 `WorkerClient` (in `Shared/Backend/`) sends every call with App Check, carries link

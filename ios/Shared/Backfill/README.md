@@ -101,9 +101,9 @@ the repo list then wait until the time GitHub gave, or a minute when it gave non
 ## Tokens
 
 Each account's token is renewed through the Worker when it is close to expiring
-(`TokenManager`). A refused renewal is asked once more, since another renewal in
-the app (the account refresh, or another run) may have just replaced the token and
-GitHub refuses a refresh token used twice. Refused again, or a 401 from GitHub,
+(`TokenManager`), and callers that need one at the same moment share it (see
+[Accounts](../Accounts/README.md#refreshing)). A refused renewal is still asked once
+more, since the user may have signed in again meanwhile. Refused again, or a 401 from GitHub,
 and the token has stopped: that account is left alone, quietly, for the rest of the
 run. The next run asks again, so reauthorizing on this device is all it takes.
 
