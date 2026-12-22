@@ -26,6 +26,9 @@ public struct WidgetModel: Equatable, Sendable {
     public var state: State
     /// Whether today's goal is met on a counting day, by `DayProgress`.
     public var isGoalMet: Bool
+    /// Whether the apps are open before the goal is met, on a counting day,
+    /// as during an emergency pass: then meeting it unlocks nothing.
+    public var appsAlreadyOpen: Bool
     /// The current streak in days, today included once its goal is met; 0
     /// when there is none.
     public var streak: Int
@@ -41,10 +44,11 @@ public struct WidgetModel: Equatable, Sendable {
     /// widget's rows.
     public static let recentLimit = 3
 
-    public init(state: State, isGoalMet: Bool = false, streak: Int, day: DayKey, dayEnds: Date,
-                recent: [WidgetCommit] = []) {
+    public init(state: State, isGoalMet: Bool = false, appsAlreadyOpen: Bool = false, streak: Int, day: DayKey,
+                dayEnds: Date, recent: [WidgetCommit] = []) {
         self.state = state
         self.isGoalMet = isGoalMet
+        self.appsAlreadyOpen = appsAlreadyOpen
         self.streak = streak
         self.day = day
         self.dayEnds = dayEnds
@@ -139,9 +143,10 @@ extension WidgetModel {
     public static func make(_ input: WidgetInput, at now: Date, timeZone: TimeZone) throws -> WidgetModel {
         let settings = input.settings
         let interval = try DayBoundary.day(containing: now, dayEnd: settings.dayEnd.value, timeZone: timeZone)
-        func model(_ state: State, met: Bool = false, streak: Int = 0, recent: [WidgetCommit] = []) -> WidgetModel {
-            WidgetModel(state: state, isGoalMet: met, streak: streak, day: interval.day, dayEnds: interval.end,
-                        recent: recent)
+        func model(_ state: State, met: Bool = false, open: Bool = false, streak: Int = 0,
+                   recent: [WidgetCommit] = []) -> WidgetModel {
+            WidgetModel(state: state, isGoalMet: met, appsAlreadyOpen: open, streak: streak, day: interval.day,
+                        dayEnds: interval.end, recent: recent)
         }
 
         switch input.lastLock?.reason {
@@ -168,15 +173,19 @@ extension WidgetModel {
             // A day already closed keeps the goal it closed with, as its
             // count and "met" do.
             let goal = record.close?.goal ?? settings.goal.value
-            return model(.counting(counted: counted, goal: goal), met: met, streak: streak, recent: recent)
+            // Only while the goal waits: a change no widget shows would
+            // reload them for nothing.
+            let open = !met && (input.lastLock?.appsAlreadyOpen(at: now) ?? false)
+            return model(.counting(counted: counted, goal: goal), met: met, open: open, streak: streak, recent: recent)
         }
         return model(.dayOff(counted: counted), streak: streak, recent: recent)
     }
 
     /// The models from `now` to the end of the next day: what a widget's
-    /// timeline holds. The second starts when today ends, with today closed
-    /// as the day end will close it, so the streak carries over or ends on
-    /// time even if nothing runs then.
+    /// timeline holds. One starts when today ends, with today closed as the
+    /// day end will close it, so the streak carries over or ends on time
+    /// even if nothing runs then. While an emergency pass runs, another
+    /// starts when it ends, for the same reason.
     public static func timeline(_ input: WidgetInput, from now: Date,
                                 timeZone: TimeZone) throws -> [WidgetModelEntry] {
         let today = try make(input, at: now, timeZone: timeZone)
@@ -187,8 +196,15 @@ extension WidgetModel {
                                                         timeZone: timeZone, closedAt: today.dayEnds,
                                                         subscriptionLapsed: lapsed)
         }
-        let tomorrow = try make(next, at: today.dayEnds, timeZone: timeZone)
-        return [WidgetModelEntry(date: now, model: today), WidgetModelEntry(date: today.dayEnds, model: tomorrow)]
+        // The lock's last decision ends at the day end too, except a running
+        // pass, which ends sooner or can outlast the day it was used on.
+        var changes: Set<Date> = [today.dayEnds]
+        if let until = input.lastLock?.until, until > now { changes.insert(until) }
+        let later = try changes.sorted().map { date in
+            WidgetModelEntry(date: date, model: try make(date < today.dayEnds ? input : next, at: date,
+                                                         timeZone: timeZone))
+        }
+        return [WidgetModelEntry(date: now, model: today)] + later
     }
 }
 
