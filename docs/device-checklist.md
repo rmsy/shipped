@@ -75,20 +75,21 @@ Each failure gets its own issue.
 1. **An app, a category, a website.**
    Open the picked app, an app in the picked category, and the picked website in Safari.
    - Should happen: all three are shielded, and Shipped itself opens.
-   - What the shield says: waits (#100).
+   - What the shield says, on black in light and dark alike: the commits left, today's count of the goal, and Close.
 
 2. **Other browsers.**
    Open the website in Chrome, in Firefox and in a link inside another app.
    - Open (#81).
 
 3. **The shield's button, goal not met.**
-   - Should happen: the app stays locked and nothing says it checked.
-     Waits (#100).
+   - Should happen: the app closes, it is still shielded when opened again, and nothing says it checked.
+     The same in Airplane Mode, at once.
 
 4. **The shield's button, goal met but the phone not told.**
    Swipe Shipped away, push the commit that meets the goal, wait a minute, then press the button.
    - Should happen: the app opens.
-     Open (#81), and waits (#100): on `main` the shield's extension never asks the Worker, so the button only knows what the phone already has.
+     Open (#81).
+     The button asks the Worker only while the App Check token Shipped last saved still lasts, so press it within that time of last opening Shipped (see "App Check for the shield's button" in [`ios/Shared/Backend/README.md`](../ios/Shared/Backend/README.md)).
 
 5. **VoiceOver.**
    Turn it on and go through the shield and each widget.
@@ -156,8 +157,9 @@ Start with the goal not met.
    With the goal not met, on github.com, under Settings › Applications › Authorized GitHub Apps, revoke Shipped.
    - Should happen: the app stays locked and Shipped says "Reconnect GitHub."
      The button there brings the tabs back.
-   - The shield's own button should open Shipped.
-     Open (#80), and waits (#100).
+   - On iOS 26.5 and later the shield's own button says "Reconnect GitHub" and should open Shipped.
+     On older iOS it says "Close" and closes the app.
+     Open (#80).
 
 ## 5. The emergency pass (2 minutes, then an hour)
 
@@ -213,7 +215,7 @@ When one closes, put its answer in the items above and its limit under "Known li
 | Check                                              | What it decides                                                                                            | Known so far                                                                                                                      |
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | [#78](https://github.com/rmsy/shipped/issues/78)   | Whether a visible notification can unlock while Shipped is swiped away, and how often silent pushes arrive | Nothing measured                                                                                                                  |
-| [#80](https://github.com/rmsy/shipped/issues/80)   | How the reconnect shield's button opens Shipped                                                            | Duolingo's opens it directly. The likely route needs iOS 26.5, so older iOS needs another ([findings](findings/shield-button.md)) |
+| [#80](https://github.com/rmsy/shipped/issues/80)   | How the reconnect shield's button opens Shipped                                                            | Built on the response iOS 26.5 added, unchecked on a phone. Older iOS only closes the app ([findings](findings/shield-button.md)) |
 | [#81](https://github.com/rmsy/shipped/issues/81)   | The day end's timing, the shield's button on a TestFlight build, and which browsers honour website shields | Nothing measured                                                                                                                  |
 | [#131](https://github.com/rmsy/shipped/issues/131) | Two devices on one iCloud account                                                                          | Nothing run. It keeps its own list, so no two-device step is here                                                                 |
 
@@ -242,5 +244,6 @@ Only Isaac does these, in this order, before running the list.
 4. **Check App Check.**
    The Worker already refuses app calls without it, and the smoke script proves that.
    In the Firebase console, check that the app uses App Attest, and delete the debug tokens nobody uses: they work on production too.
+   Its token time to live is also how long after Shipped last ran the shield's button can still check for commits ([`ios/Shared/Backend/README.md`](../ios/Shared/Backend/README.md)).
 
 5. **Check the subscription** ([#51](https://github.com/rmsy/shipped/issues/51)): both products, the yearly trial and the billing grace period are on in App Store Connect, and RevenueCat's public key is in the app, or left out on purpose.
