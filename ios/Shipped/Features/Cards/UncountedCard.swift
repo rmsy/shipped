@@ -29,43 +29,31 @@ struct UncountedCard: View {
     static let emailSettings = URL(string: "https://github.com/settings/emails")
 
     var body: some View {
-        ShippedCard {
-            VStack(alignment: .leading, spacing: 0) {
-                title
-                    .shippedFont(.emphasis)
-                    .foregroundStyle(.textPrimary)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("cards.uncounted.title")
-                explanation
-                    .shippedFont(.message)
-                    .foregroundStyle(.textSecondary)
-                    .padding(.top, Spacing.xs)
-                if let settings = Self.emailSettings {
-                    CardLink(destination: settings, id: "cards.uncounted.openSettings") {
-                        Text("Open GitHub email settings", tableName: "Cards",
-                             comment: "Commits didn't count card: the link to the page on GitHub where the user adds an email to their account.")
-                    }
+        MessageCard(id: "cards.uncounted", title, message: explanation) {
+            if let settings = Self.emailSettings {
+                Link(destination: settings) {
+                    Text("Open GitHub email settings", tableName: "Cards",
+                         comment: "Commits didn't count card: the link to the page on GitHub where the user adds an email to their account.")
                 }
-                CardActions {
-                    CardActionButton(id: "cards.uncounted.notMine", action: notMine) {
-                        if content.emails.count == 1 {
-                            Text("Not my email", tableName: "Cards",
-                                 comment: "Commits didn't count card: hides the card for the email it names, for good.")
-                        } else {
-                            Text("Not my emails", tableName: "Cards",
-                                 comment: "Commits didn't count card, naming two or three emails: hides it for those emails, for good.")
-                        }
-                    }
-                    CardActionButton(id: "cards.uncounted.off", action: turnOff) {
-                        Text("Don’t show again", tableName: "Cards",
-                             comment: "Commits didn't count card: turns the card off for good.")
-                    }
+                .accessibilityIdentifier("cards.uncounted.openSettings")
+            }
+        } actions: {
+            Button(action: notMine) {
+                if content.emails.count == 1 {
+                    Text("Not my email", tableName: "Cards",
+                         comment: "Commits didn't count card: hides the card for the email it names, for good.")
+                } else {
+                    Text("Not my emails", tableName: "Cards",
+                         comment: "Commits didn't count card, naming two or three emails: hides it for those emails, for good.")
                 }
             }
-            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("cards.uncounted.notMine")
+            Button(action: turnOff) {
+                Text("Don’t show again", tableName: "Cards",
+                     comment: "Commits didn't count card: turns the card off for good.")
+            }
+            .accessibilityIdentifier("cards.uncounted.off")
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("cards.uncounted")
     }
 
     private var title: Text {

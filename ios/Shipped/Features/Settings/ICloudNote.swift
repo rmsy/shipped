@@ -72,14 +72,8 @@ struct ICloudNoteView: View {
                 act()
             } label: {
                 button
-                    .shippedFont(.footnote)
-                    .foregroundStyle(.textPrimary)
-                    .underline()
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(minHeight: Size.minimumHitTarget, alignment: .leading)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.shippedSmallLink)
             .accessibilityIdentifier(buttonID)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

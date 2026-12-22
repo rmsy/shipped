@@ -61,30 +61,18 @@ struct MessageBannerCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ShippedCard {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(verbatim: message.title)
-                    .shippedFont(.emphasis)
-                    .foregroundStyle(.textPrimary)
-                    .accessibilityAddTraits(.isHeader)
-                Text(verbatim: message.text)
-                    .shippedFont(.message)
-                    .foregroundStyle(.textSecondary)
-                    .padding(.top, Spacing.xs)
-                if let link = message.link {
-                    CardLink(destination: link, id: "cards.message.link") { linkTitle }
-                }
-                CardActions {
-                    CardActionButton(id: "cards.message.dismiss", action: dismiss) {
-                        Text("Dismiss", tableName: "Cards",
-                             comment: "A message for every user on Today: hides it for good, on every device.")
-                    }
-                }
+        MessageCard(id: "cards.message", Text(verbatim: message.title), message: Text(verbatim: message.text)) {
+            if let link = message.link {
+                Link(destination: link) { linkTitle }
+                    .accessibilityIdentifier("cards.message.link")
             }
-            .fixedSize(horizontal: false, vertical: true)
+        } actions: {
+            Button(action: dismiss) {
+                Text("Dismiss", tableName: "Cards",
+                     comment: "A message for every user on Today: hides it for good, on every device.")
+            }
+            .accessibilityIdentifier("cards.message.dismiss")
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("cards.message")
     }
 
     private var linkTitle: Text {

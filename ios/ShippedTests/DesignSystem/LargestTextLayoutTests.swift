@@ -254,6 +254,44 @@ final class LargestTextLayoutTests: XCTestCase {
         assertFits(size, atLeast: text)
     }
 
+    func testMessageCardWithALinkAndActions() {
+        // The choices stack, so each has the card's whole width.
+        let textWidth = width - 2 * Spacing.card
+        let size = fittedSize(MessageCard(id: "card", Text(verbatim: longTitle), message: Text(verbatim: longMessage)) {
+            Button {} label: { Text(verbatim: longTitle) }
+        } actions: {
+            Button {} label: { Text(verbatim: longTitle) }
+            Button {} label: { Text(verbatim: longTitle) }
+        })
+        let text = wrappedHeight(longTitle, .emphasis, width: textWidth)
+            + wrappedHeight(longMessage, .message, width: textWidth)
+            + wrappedHeight(longTitle, .button, width: textWidth)
+            + 2 * wrappedHeight(longTitle, .footnote, width: textWidth)
+        assertFits(size, atLeast: text + 2 * Spacing.card)
+    }
+
+    func testTextButtonsWrap() {
+        for kind in ShippedTextButtonKind.allCases {
+            assertWraps(longTitle, kind.textStyle, width: width)
+            let size = fittedSize(Button {} label: { Text(verbatim: longTitle) }
+                .buttonStyle(ShippedTextButtonStyle(kind: kind)))
+            assertFits(size, atLeast: wrappedHeight(longTitle, kind.textStyle, width: width))
+        }
+    }
+
+    func testTextButtonsTakeTapsOn44PointsAtTheSmallestSize() {
+        for kind in ShippedTextButtonKind.allCases {
+            let button = Button {} label: { Text(verbatim: "Go") }
+                .buttonStyle(ShippedTextButtonStyle(kind: kind))
+                .environment(\.dynamicTypeSize, .xSmall)
+                .fixedSize()
+            let size = UIHostingController(rootView: button)
+                .sizeThatFits(in: CGSize(width: 1_000, height: 1_000))
+            XCTAssertGreaterThanOrEqual(size.width, Size.minimumHitTarget, "\(kind)")
+            XCTAssertGreaterThanOrEqual(size.height, Size.minimumHitTarget, "\(kind)")
+        }
+    }
+
     func testBigCount() {
         // The unit moves under the number at accessibility sizes; the
         // number shrinks to fit rather than truncating.
