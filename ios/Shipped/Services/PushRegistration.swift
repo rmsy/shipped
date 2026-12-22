@@ -11,7 +11,8 @@ import SharedKit
 /// once a day; a failure is tried again with backoff and shows in
 /// `status`. With each check it also finishes on the Worker the removals
 /// that arrived through iCloud for accounts it holds keys for
-/// (`AccountRemoval.finish`).
+/// (`AccountRemoval.finish`). When the app opens or comes back it then
+/// runs the daily GitHub backfill (`Backfill.runDaily`).
 ///
 /// What it last sent, when it refreshed and the removals it has seen are
 /// kept on this device, in the app's own defaults.
@@ -34,10 +35,12 @@ final class PushRegistration {
     private(set) var status = Status()
 
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let refresh: (@MainActor () async -> Void)?
+    @ObservationIgnored private let backfill: @MainActor () async -> Void
     @ObservationIgnored private var client: WorkerClient?
     @ObservationIgnored private var running = false
     @ObservationIgnored private var queued: DeviceRegistration.Trigger?
-    @ObservationIgnored private var refreshing = false
+    @ObservationIgnored private var refreshing: Task<Void, Never>?
     @ObservationIgnored private var finishing = false
     @ObservationIgnored private var wake: Task<Void, Never>?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
@@ -46,8 +49,17 @@ final class PushRegistration {
     private static let refreshKey = "accountRefresh.state"
     private static let removalKey = "accountRemoval.state"
 
-    init(defaults: UserDefaults = .standard) {
+    /// How long the catch-up that runs as the app opens gets to answer
+    /// before the backfill asks for one itself.
+    private static let catchUpHeadStart: Duration = .seconds(3)
+
+    /// Tests pass their own `refresh`, in place of the account refresh, and
+    /// `backfill`, in place of the daily GitHub run.
+    init(defaults: UserDefaults = .standard, refresh: (@MainActor () async -> Void)? = nil,
+         backfill: @escaping @MainActor () async -> Void = { await PushRegistration.runBackfill() }) {
         self.defaults = defaults
+        self.refresh = refresh
+        self.backfill = backfill
     }
 
     /// Starts with the app's Worker client: registers and refreshes now if
@@ -99,10 +111,25 @@ final class PushRegistration {
         await register(.userAsked)
     }
 
-    private func check(_ trigger: DeviceRegistration.Trigger) async {
+    func check(_ trigger: DeviceRegistration.Trigger) async {
         await register(trigger)
         await finishRemovals()
         await refreshAccounts()
+        if trigger == .appOpen { await backfill() }
+    }
+
+    /// Reads the repo list if it's due and fills holes in the history, once
+    /// the Worker's log has answered: a hole shows in the log's newest
+    /// answer. The open's own catch-up usually has by now, and then this one
+    /// is skipped. Not in the background: a push may have launched the app,
+    /// and `BackgroundRefresh` runs the backfill there. The app still counts
+    /// as in the background as it starts to come back, so that is read after
+    /// the wait.
+    private static func runBackfill() async {
+        try? await Task.sleep(for: catchUpHeadStart)
+        guard UIApplication.shared.applicationState != .background else { return }
+        _ = try? await CatchUp.run()
+        await Backfill.runDaily()
     }
 
     /// Registers if due. Runs one at a time; a trigger that comes in
@@ -145,11 +172,20 @@ final class PushRegistration {
         }
     }
 
-    /// Refreshes the accounts that are due, with this device's tokens.
+    /// Refreshes the accounts that are due. Runs one at a time; a call that
+    /// comes in meanwhile waits for that run.
     private func refreshAccounts() async {
-        guard let client, !refreshing, let store = try? SharedStore.open() else { return }
-        refreshing = true
-        defer { refreshing = false }
+        if let refreshing { return await refreshing.value }
+        let run = Task {
+            if let refresh { await refresh() } else { await refreshDueAccounts() }
+        }
+        refreshing = run
+        await run.value
+        refreshing = nil
+    }
+
+    private func refreshDueAccounts() async {
+        guard let client, let store = try? SharedStore.open() else { return }
         var state = load(RefreshState.self, Self.refreshKey) ?? RefreshState()
         await AccountRefresh(client: client, store: store).run(state: &state, now: Date())
         save(state, Self.refreshKey)
