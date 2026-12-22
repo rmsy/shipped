@@ -56,8 +56,9 @@ shield up or takes it down. It runs in the app and in the
   question without saving anything, for a screen that says first what a
   change would do (Settings' warning, "Subscription ended"): it files recent
   days again as the run would when the change moves the day end.
-- **The picks** are read back only through `LockPicks`: a
-  `FamilyActivitySelection` as JSON, read as picked, empty or unreadable.
+- **The picks** are read back by `LockPicks`, for the shield and for
+  Settings: a `FamilyActivitySelection` as JSON, read as picked, empty or
+  unreadable.
   Empty picks are no picks (not set up).
 - **The shield** (`LockShield`, `ManagedSettingsShield`) shields the picked
   apps, categories, web domains and web categories in the store named

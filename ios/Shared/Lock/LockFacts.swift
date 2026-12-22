@@ -6,15 +6,16 @@ import Foundation
 /// what goes into the decision, for the run that acts (`LockEnforcer`) and
 /// for a screen asking first what a change would do (`outcome`). Pure.
 public struct LockFacts: Sendable {
+    /// A screen changes these to ask about settings not saved yet.
     public var settings: UserSettings
-    public var subscription: SubscriptionState?
+    let subscription: SubscriptionState?
     /// This device's setup. Its picks are `nil` when they read back empty.
-    public let device: DeviceSetup
+    let device: DeviceSetup
     /// Whether the picks could be read back.
-    public let appsReadable: Bool
-    public var passUses: [PassUse]
+    let appsReadable: Bool
+    let passUses: [PassUse]
     /// Whether onboarding finished on this device.
-    public var setupFinished: Bool
+    let setupFinished: Bool
 
     /// - Parameter readPicks: Reads back `DeviceSetup.appSelection`
     ///   (`LockPicks.read`).
@@ -34,7 +35,7 @@ public struct LockFacts: Sendable {
 
     /// What the decision reads at `now`. `day` gives a day's record, filed
     /// by the current day end and time zone.
-    public func input(now: Date, timeZone: TimeZone, day: (DayKey) throws -> DayRecord?) throws -> LockInput {
+    func input(now: Date, timeZone: TimeZone, day: (DayKey) throws -> DayRecord?) throws -> LockInput {
         let today = try DayBoundary.day(containing: now, dayEnd: settings.dayEnd.value, timeZone: timeZone).day
         return LockInput(now: now, timeZone: timeZone, device: device, appsReadable: appsReadable,
                          settings: settings, today: try day(today), subscription: subscription, passUses: passUses)

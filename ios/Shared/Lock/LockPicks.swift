@@ -16,8 +16,9 @@ public enum PicksReading: Equatable, Sendable {
 
 #if canImport(FamilyControls)
 /// The picks as `DeviceSetup.appSelection` keeps them: a
-/// `FamilyActivitySelection` encoded as JSON. The one place that knows the
-/// format and what counts as nothing picked, for the shield and the app.
+/// `FamilyActivitySelection` encoded as JSON. The one reading of them, and
+/// of what counts as nothing picked, for the shield and Settings.
+/// Onboarding still has its own copy (`AppPicks`).
 public enum LockPicks {
     public static func read(_ picks: Data) -> PicksReading {
         guard let selection = selection(from: picks) else { return .unreadable }

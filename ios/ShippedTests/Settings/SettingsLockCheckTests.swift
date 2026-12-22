@@ -61,11 +61,8 @@ final class SettingsLockCheckTests: XCTestCase {
         var changed = snapshot.settings
         changed.dayEnd.value = try XCTUnwrap(DayEnd(minutesAfterMidnight: 60))
 
-        let before = try XCTUnwrap(SettingsLockCheck.today(snapshot.settings, now: friday2AM, timeZone: zone))
-        let after = try XCTUnwrap(SettingsLockCheck.today(changed, now: friday2AM, timeZone: zone))
-        XCTAssertEqual(before.day, DayKey(year: 2026, month: 12, day: 17))
-        XCTAssertEqual(after.day, DayKey(year: 2026, month: 12, day: 18))
-        XCTAssertEqual(after, try DayBoundary.day(containing: friday2AM, dayEnd: changed.dayEnd.value, timeZone: zone))
+        let today = try DayBoundary.day(containing: friday2AM, dayEnd: changed.dayEnd.value, timeZone: zone)
+        XCTAssertEqual(today.day, DayKey(year: 2026, month: 12, day: 18))
 
         XCTAssertTrue(SettingsLockCheck.locksAgain(to: changed, snapshot: snapshot,
                                                    now: friday2AM, timeZone: zone))

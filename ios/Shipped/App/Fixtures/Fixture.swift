@@ -121,14 +121,15 @@ private struct FixtureBuilder {
     /// One app category, so the lock has something to lock. Screen Time's
     /// picker gives real tokens; this one stands for no category, but reads
     /// back as one.
-    private static let picks: Data? = {
-        let token = Data(#"{"data":"c2hpcHBlZA=="}"#.utf8)
-        guard let category = try? JSONDecoder().decode(ActivityCategoryToken.self, from: token) else {
-            preconditionFailure("A fixture category token doesn't decode")
+    private static let picks: Data = {
+        do {
+            let token = Data(#"{"data":"c2hpcHBlZA=="}"#.utf8)
+            var selection = FamilyActivitySelection()
+            selection.categoryTokens = [try JSONDecoder().decode(ActivityCategoryToken.self, from: token)]
+            return try LockPicks.data(from: selection)
+        } catch {
+            preconditionFailure("The fixtures' picks can't be made: \(error)")
         }
-        var selection = FamilyActivitySelection()
-        selection.categoryTokens = [category]
-        return try? LockPicks.data(from: selection)
     }()
 
     func snapshot(for fixture: Fixture) -> AppSnapshot {
