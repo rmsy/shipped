@@ -9,6 +9,8 @@ import Foundation
 /// - Every write is a read-change-write under a lock that holds across
 ///   processes (`write`, `update`), so two processes changing the same day
 ///   both keep their change.
+/// - A write of several files lands whole or not at all, even if the process
+///   is killed partway.
 /// - Day records are add-only: a write can add commits or raise a weight,
 ///   never drop a commit or lower a weight.
 /// - Each change is announced with `didChange`, in the process that wrote
@@ -35,7 +37,8 @@ public final class SharedStore: @unchecked Sendable {
     static let problemsKept = 50
 
     public let directory: URL
-    let files: StoreFiles
+    /// Changed only by tests, to stop a save partway (`beforeStep`).
+    var files: StoreFiles
     let lock: FileLock
     private let clock: @Sendable () -> Date
     private let state: Locked<State>
@@ -174,7 +177,18 @@ public final class SharedStore: @unchecked Sendable {
     @discardableResult
     public func write<R>(_ body: (StoreTransaction) throws -> R) throws -> R {
         guard currentTransaction == nil else { throw SharedStoreError.nestedWrite }
+        var finishedSave = false
+        defer {
+            // The process that made it was killed before it could say so, and
+            // which files it wrote isn't known. `missed` tells this process.
+            if finishedSave { passOn(Change(origin: .otherProcess, domains: Set(StoreDomain.allCases))) }
+        }
         let (outcome, change, missed) = try lock.withLock { counts in
+            if files.hasPendingSave {
+                try files.finishSave()
+                finishedSave = true
+                _ = try counts.bump(Set(StoreDomain.allCases))
+            }
             let transaction = StoreTransaction(store: self)
             Thread.current.threadDictionary[writingKey] = transaction
             defer { Thread.current.threadDictionary[writingKey] = nil }
@@ -209,13 +223,15 @@ public final class SharedStore: @unchecked Sendable {
     /// seen yet.
     private func commit(_ transaction: StoreTransaction,
                         counts: FileLock.Counts) throws -> (Change?, Set<StoreDomain>) {
-        guard !transaction.staged.isEmpty else { return (nil, []) }
-        for (path, staged) in transaction.staged.sorted(by: { $0.key < $1.key }) {
-            try files.write(staged.data, to: path)
+        guard !transaction.staged.isEmpty else {
+            return (nil, state.withLock { $0.catchUp(to: counts.read()) })
         }
+        try files.save(transaction.staged.mapValues(\.data))
         let staged = transaction.staged.values
         let domains = Set(staged.map(\.domain))
         let (before, after) = try counts.bump(domains)
+        // Saved by now: what this can't move into place, the next write does.
+        if files.hasPendingSave { try? files.finishSave() }
         let missed = state.withLock { state in
             let missed = state.catchUp(to: before)
             for domain in domains { state.seenCounts[domain] = after[domain] }
@@ -237,6 +253,11 @@ public final class SharedStore: @unchecked Sendable {
 
     private func announce(_ change: Change) {
         post(change)
+        passOn(change)
+    }
+
+    /// Tells the other processes and runs the after-write hooks.
+    private func passOn(_ change: Change) {
         crossProcess?.post()
         for hook in state.withLock({ $0.afterWriteHooks }) { hook(change) }
     }

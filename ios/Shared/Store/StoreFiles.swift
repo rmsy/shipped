@@ -21,6 +21,9 @@ enum Loaded<Value> {
 /// without the lock never sees half a file.
 struct StoreFiles {
     let root: URL
+    /// Runs before each step that changes the disk. A test throws from it to
+    /// stop there, as a killed process does.
+    var beforeStep: @Sendable () throws -> Void = {}
 
     private struct Envelope<Value: Codable>: Codable {
         let format: Int
@@ -50,11 +53,15 @@ struct StoreFiles {
 
     /// Makes the store's folders, protected until first unlock.
     func prepare() throws {
-        let manager = FileManager.default
-        for folder in [url(StoreDomain.device.rawValue), url(DayFiles.path)] {
+        try makeFolders(in: root)
+    }
+
+    private func makeFolders(in parent: URL) throws {
+        for path in [StoreDomain.device.rawValue, DayFiles.path] {
+            let folder = parent.appendingPathComponent(path)
             do {
-                try manager.createDirectory(at: folder, withIntermediateDirectories: true,
-                                            attributes: Self.protection)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                                                        attributes: Self.protection)
             } catch {
                 throw SharedStoreError.io("can't create \(folder.path): \(error)")
             }
@@ -63,13 +70,7 @@ struct StoreFiles {
 
     /// Reads one value.
     func load<Value>(_ key: StoreKey<Value>) throws -> Loaded<Value> {
-        let data: Data
-        do {
-            data = try Data(contentsOf: url(key.path))
-        } catch {
-            if Self.isMissing(error) { return .missing }
-            throw SharedStoreError.io("can't read \(key.path): \(error)")
-        }
+        guard let data = try data(key.path) else { return .missing }
         do {
             return .value(try ContractCoding.decoder().decode(Envelope<Value>.self, from: data).value)
         } catch let newer as Newer {
@@ -79,16 +80,88 @@ struct StoreFiles {
         }
     }
 
+    /// The file's contents, or `nil` if there is none. The pending save comes
+    /// first: a file no longer there has landed, so this needs no lock.
+    private func data(_ path: String) throws -> Data? {
+        for path in (hasPendingSave ? ["\(Self.pending)/\(path)"] : []) + [path] {
+            do {
+                return try Data(contentsOf: url(path))
+            } catch {
+                guard Self.isMissing(error) else { throw SharedStoreError.io("can't read \(path): \(error)") }
+            }
+        }
+        return nil
+    }
+
     func encode<Value: Codable>(_ value: Value) throws -> Data {
         try ContractCoding.modelEncoder().encode(Envelope(value: value))
     }
 
     /// Replaces a file whole: written beside it, then renamed over it.
     func write(_ data: Data, to path: String) throws {
+        try beforeStep()
         do {
             try data.write(to: url(path), options: Self.writeOptions)
         } catch {
             throw SharedStoreError.io("can't write \(path): \(error)")
+        }
+    }
+
+    /// Where a save of several files is written before any of it counts.
+    private static let staging = "staging"
+    /// A whole save, on its way into place. The files still in this folder are the store's
+    /// current ones, and reads look here first.
+    private static let pending = "pending"
+
+    /// Replaces several files, all of them or none even if the process is
+    /// killed partway: written to `staging`, then made the pending save by
+    /// one rename, from when every read sees them. `finishSave` moves them
+    /// into place. Needs the lock, and no save pending.
+    func save(_ files: [String: Data]) throws {
+        if files.count == 1, let (path, data) = files.first { return try write(data, to: path) }
+        // What a process killed before the rename left.
+        try remove(Self.staging)
+        try makeFolders(in: url(Self.staging))
+        for (path, data) in files {
+            try write(data, to: "\(Self.staging)/\(path)")
+        }
+        try move(Self.staging, to: Self.pending)
+    }
+
+    /// Whether a save is pending: one being made now, or one a killed
+    /// process left.
+    var hasPendingSave: Bool { FileManager.default.fileExists(atPath: url(Self.pending).path) }
+
+    /// Moves what is left of the pending save into place, and removes its
+    /// folder (if that fails, the next write tries again). Needs the lock.
+    func finishSave() throws {
+        let left: [String]
+        do {
+            left = try FileManager.default.subpathsOfDirectory(atPath: url(Self.pending).path)
+        } catch {
+            throw SharedStoreError.io("can't list the pending save: \(error)")
+        }
+        for path in left where path.hasSuffix(".json") {
+            try move("\(Self.pending)/\(path)", to: path)
+        }
+        try? remove(Self.pending)
+    }
+
+    /// Renames a folder, or a file over the one already there.
+    private func move(_ path: String, to newPath: String) throws {
+        try beforeStep()
+        guard rename(url(path).path, url(newPath).path) == 0 else {
+            throw SharedStoreError.io("can't move \(path) to \(newPath): errno \(errno)")
+        }
+    }
+
+    private func remove(_ path: String) throws {
+        try beforeStep()
+        do {
+            try FileManager.default.removeItem(at: url(path))
+        } catch {
+            if Self.isMissing(error) { return }
+            throw SharedStoreError.io("can't remove \(path): \(error)")
         }
     }
 
@@ -112,14 +185,17 @@ struct StoreFiles {
 
     /// The days with a record on disk, oldest first.
     func dayKeys() throws -> [DayKey] {
-        let names: [String]
+        let pending = hasPendingSave ? try fileNames(in: "\(Self.pending)/\(DayFiles.path)") : []
+        return Set((pending + (try fileNames(in: DayFiles.path))).compactMap(DayFiles.day)).sorted()
+    }
+
+    private func fileNames(in folder: String) throws -> [String] {
         do {
-            names = try FileManager.default.contentsOfDirectory(atPath: url(DayFiles.path).path)
+            return try FileManager.default.contentsOfDirectory(atPath: url(folder).path)
         } catch {
             if Self.isMissing(error) { return [] }
-            throw SharedStoreError.io("can't list days: \(error)")
+            throw SharedStoreError.io("can't list \(folder): \(error)")
         }
-        return names.compactMap(DayFiles.day).sorted()
     }
 
     private static func isMissing(_ error: Error) -> Bool {

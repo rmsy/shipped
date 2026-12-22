@@ -50,4 +50,58 @@ class StoreTestCase: XCTestCase {
     func fileURL<Value>(_ key: StoreKey<Value>) -> URL {
         directory.appendingPathComponent(key.path)
     }
+
+    /// Kills a process at one of its steps on disk: that step and every
+    /// later one fail.
+    final class Kill: Sendable {
+        struct Killed: Error {}
+
+        private let left: Locked<Int>
+        var happened: Bool { left.withLock { $0 <= 0 } }
+
+        /// Before the `step`th step from now, counting from 1.
+        init(beforeStep step: Int) {
+            left = Locked(step)
+        }
+
+        func step() throws {
+            try left.withLock { left in
+                left -= 1
+                if left <= 0 { throw Killed() }
+            }
+        }
+    }
+
+    /// A store in a process that `kill` kills.
+    func makeStore(_ kill: Kill) throws -> SharedStore {
+        let dying = try makeStore()
+        dying.files.beforeStep = { try kill.step() }
+        return dying
+    }
+
+    /// Runs `save` in a process that is killed before its first step on
+    /// disk, then again from the same start in one killed before its second,
+    /// and so on until one finishes. `check` runs after each, with the store
+    /// as the next process opens it. `directory` is that process's folder
+    /// meanwhile.
+    func killedAtEachStep(_ save: (SharedStore) async throws -> Void,
+                          check: (_ next: SharedStore, _ step: Int) async throws -> Void) async throws {
+        let start = try XCTUnwrap(directory)
+        defer { directory = start }
+        for step in 1...100 {
+            directory = start.appendingPathExtension("step-\(step)")
+            defer { try? FileManager.default.removeItem(at: directory) }
+            try FileManager.default.copyItem(at: start, to: directory)
+
+            let kill = Kill(beforeStep: step)
+            // A save already committed when the kill comes doesn't throw.
+            do { try await save(makeStore(kill)) } catch is Kill.Killed {}
+            try await check(makeStore(), step)
+            if !kill.happened {
+                XCTAssertGreaterThan(step, 2, "a save of one step has nothing to cut in two")
+                return
+            }
+        }
+        XCTFail("the save never finished")
+    }
 }
