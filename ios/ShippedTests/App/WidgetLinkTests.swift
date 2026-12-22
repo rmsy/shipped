@@ -35,7 +35,7 @@ final class WidgetLinkOpeningTests: XCTestCase {
         router.show(.share(.streak))
         router.show(.help)
 
-        router.open(today, screen: .tabs, problem: nil, subscriptionEnded: false)
+        router.open(today, screen: .tabs, inPlaceOfTabs: nil)
 
         XCTAssertEqual(router.tab, .today)
         XCTAssertTrue(router.layers.isEmpty)
@@ -50,7 +50,7 @@ final class WidgetLinkOpeningTests: XCTestCase {
         router.tab = .today
         router.show(.paywall)
 
-        router.open(history, screen: .tabs, problem: nil, subscriptionEnded: false)
+        router.open(history, screen: .tabs, inPlaceOfTabs: nil)
 
         XCTAssertEqual(router.tab, .history)
         XCTAssertTrue(router.layers.isEmpty)
@@ -63,7 +63,7 @@ final class WidgetLinkOpeningTests: XCTestCase {
             router.show(moment)
             router.show(.share(.streak))
 
-            router.open(history, screen: .tabs, problem: nil, subscriptionEnded: false)
+            router.open(history, screen: .tabs, inPlaceOfTabs: nil)
 
             XCTAssertEqual(router.tab, .history)
             XCTAssertEqual(router.layers.map(\.route), [moment])
@@ -79,7 +79,7 @@ final class WidgetLinkOpeningTests: XCTestCase {
             let router = Router(tab: .you)
             router.show(.recap)
 
-            router.open(today, screen: screen, problem: problem, subscriptionEnded: false)
+            router.open(today, screen: screen, inPlaceOfTabs: problem.map(InPlaceOfTabs.problem))
 
             XCTAssertEqual(router.tab, .you, "\(screen) \(String(describing: problem))")
             XCTAssertEqual(router.layers.map(\.route), [.recap])
@@ -90,7 +90,7 @@ final class WidgetLinkOpeningTests: XCTestCase {
         let router = Router(tab: .you)
         router.show(.paywall)
 
-        router.open(today, screen: .tabs, problem: nil, subscriptionEnded: true)
+        router.open(today, screen: .tabs, inPlaceOfTabs: .subscriptionEnded)
 
         XCTAssertEqual(router.tab, .you)
         XCTAssertEqual(router.layers.map(\.route), [.paywall])
@@ -100,7 +100,7 @@ final class WidgetLinkOpeningTests: XCTestCase {
         let router = Router(tab: .history)
         router.show(.recap)
 
-        router.open(URL(string: "shipped://you")!, screen: .tabs, problem: nil, subscriptionEnded: false)
+        router.open(URL(string: "shipped://you")!, screen: .tabs, inPlaceOfTabs: nil)
 
         XCTAssertEqual(router.tab, .history)
         XCTAssertEqual(router.layers.map(\.route), [.recap])

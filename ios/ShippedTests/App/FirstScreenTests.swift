@@ -107,3 +107,53 @@ final class ProblemTests: XCTestCase {
         XCTAssertEqual(Problem.current(data), .screenTimeOff)
     }
 }
+
+/// What shows in place of the tabs: "Subscription ended", then a problem.
+@MainActor
+final class InPlaceOfTabsTests: XCTestCase {
+    private let now = Fixture.now(in: .current)
+
+    func testAnEndedSubscriptionShowsSubscriptionEnded() {
+        XCTAssertEqual(InPlaceOfTabs.current(snapshot(.subscriptionEnded), now: now), .subscriptionEnded)
+        XCTAssertEqual(InPlaceOfTabs.current(snapshot(.billingRetry), now: now), .subscriptionEnded)
+    }
+
+    func testEachProblemShowsInTheProblemsOrder() {
+        XCTAssertEqual(InPlaceOfTabs.current(snapshot(.screenTimeOff), now: now), .problem(.screenTimeOff))
+        XCTAssertEqual(InPlaceOfTabs.current(snapshot(.gitHubNotConnected), now: now), .problem(.gitHubNotConnected))
+        XCTAssertEqual(InPlaceOfTabs.current(snapshot(.reconnectGitHub), now: now), .problem(.reconnectGitHub))
+        for fixture in Fixture.allCases {
+            let data = snapshot(fixture)
+            guard !SubscriptionStanding(data.subscription, now: now).isEnded else { continue }
+            XCTAssertEqual(InPlaceOfTabs.current(data, now: now), Problem.current(data).map(InPlaceOfTabs.problem),
+                           "\(fixture)")
+        }
+    }
+
+    func testSubscriptionEndedComesBeforeEveryProblem() {
+        for fixture: Fixture in [.screenTimeOff, .gitHubNotConnected, .appNotInstalled, .reconnectGitHub] {
+            var data = snapshot(fixture)
+            data.subscription = snapshot(.subscriptionEnded).subscription
+            XCTAssertEqual(InPlaceOfTabs.current(data, now: now), .subscriptionEnded, "\(fixture)")
+        }
+    }
+
+    func testAPaymentProblemAndLifetimeAccessKeepTheTabs() {
+        XCTAssertNil(InPlaceOfTabs.current(snapshot(.paymentProblem), now: now))
+        XCTAssertNil(InPlaceOfTabs.current(snapshot(.lifetime), now: now))
+    }
+
+    func testSubscriptionEndedStaysWhileBuying() {
+        // The purchase already counts, but the trial reminder's step follows.
+        XCTAssertEqual(InPlaceOfTabs.current(snapshot(.threeOfFive), now: now, buying: true), .subscriptionEnded)
+        XCTAssertEqual(InPlaceOfTabs.current(snapshot(.screenTimeOff), now: now, buying: true), .subscriptionEnded)
+    }
+
+    func testNothingBeforeSetupFinishes() {
+        var data = snapshot(.subscriptionEnded)
+        data.setupFinished = false
+        XCTAssertNil(InPlaceOfTabs.current(data, now: now))
+        XCTAssertNil(InPlaceOfTabs.current(data, now: now, buying: true))
+        XCTAssertNil(InPlaceOfTabs.current(snapshot(.notSetUp), now: now))
+    }
+}

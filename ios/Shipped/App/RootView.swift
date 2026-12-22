@@ -3,15 +3,17 @@ import SwiftUI
 import SharedKit
 
 /// The app's root: onboarding, the second-device flow, or the three tabs,
-/// as `AppModel.screen` decides; a problem screen in place of the tabs while
-/// one applies, and "Subscription ended" in place of both while the
-/// subscription has ended (#124). A widget's link opens its tab
-/// (`Router.open(_:screen:problem:subscriptionEnded:)`).
+/// as `AppModel.screen` decides, with "Subscription ended" or a problem
+/// screen in their place as `InPlaceOfTabs` decides. A widget's link opens
+/// its tab (`Router.open(_:screen:inPlaceOfTabs:)`).
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(RemoteFlags.self) private var flags
     @Environment(\.scenePhase) private var scenePhase
     @State private var router = Router()
+    /// "Subscription ended" is buying, or showing the trial reminder's step
+    /// after a purchase: it stays until that's done.
+    @State private var isBuying = false
 
     var body: some View {
         content
@@ -19,8 +21,7 @@ struct RootView: View {
             .environment(router)
             .task { await model.watchChanges() }
             .onOpenURL { url in
-                router.open(url, screen: model.screen, problem: model.problem,
-                            subscriptionEnded: SubscriptionStanding(model.subscription, now: model.now).isEnded)
+                router.open(url, screen: model.screen, inPlaceOfTabs: inPlaceOfTabs)
             }
             .onChange(of: scenePhase, initial: true) { _, phase in
                 guard phase == .active else { return }
@@ -40,15 +41,29 @@ struct RootView: View {
         case .secondDevice:
             SecondDeviceFlow().testMarker("root.secondDevice")
         case .tabs:
+            let shown = inPlaceOfTabs
             Group {
-                if let problem = model.problem {
+                switch shown {
+                case .subscriptionEnded?:
+                    SubscriptionEndedScreen(isBuying: $isBuying).testMarker("root.subscriptionEnded")
+                case .problem(let problem)?:
                     ProblemScreen(problem: problem).testMarker("root.problem")
-                } else {
+                case nil:
                     MainTabs()
                 }
             }
-            .showsSubscriptionEnded()
+            // Nothing presented over the tabs stays under "Subscription
+            // ended", and once the subscription works again the tabs come
+            // back on Today. The subscription service has run the lock
+            // decision by then: it does on every change it writes.
+            .onChange(of: shown == .subscriptionEnded) {
+                router.reset(to: .today)
+            }
         }
+    }
+
+    private var inPlaceOfTabs: InPlaceOfTabs? {
+        InPlaceOfTabs.current(model.snapshot, now: model.now, buying: isBuying)
     }
 }
 

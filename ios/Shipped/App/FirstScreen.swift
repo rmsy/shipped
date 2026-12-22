@@ -37,8 +37,29 @@ enum FirstScreen: String, Equatable, Sendable {
     }
 }
 
-/// When Shipped can't do its job, the screen that says so (#123). Shown over
-/// the tabs, and gone by itself once the cause is.
+/// What shows in place of the tabs, if anything: "Subscription ended"
+/// (#124), or a problem screen (#123). The order is decided here and
+/// nowhere else; `RootView` switches on it.
+enum InPlaceOfTabs: Hashable, Sendable {
+    case subscriptionEnded
+    case problem(Problem)
+
+    /// Only once setup is finished, as the tabs are.
+    /// - "Subscription ended" first, while the subscription has ended by the
+    ///   lock's rule (`SubscriptionStanding`): nothing locks then, so no
+    ///   problem with locking matters. It also stays while `buying`, as
+    ///   through a purchase and the trial reminder's step after it, though
+    ///   the purchase already counts.
+    /// - Then a problem, in `Problem.current`'s order.
+    static func current(_ snapshot: AppSnapshot, now: Date, buying: Bool = false) -> InPlaceOfTabs? {
+        guard snapshot.setupFinished else { return nil }
+        if buying || SubscriptionStanding(snapshot.subscription, now: now).isEnded { return .subscriptionEnded }
+        return Problem.current(snapshot).map(InPlaceOfTabs.problem)
+    }
+}
+
+/// When Shipped can't do its job, the screen that says so (#123). Shown in
+/// place of the tabs (`InPlaceOfTabs`), and gone by itself once the cause is.
 enum Problem: String, CaseIterable, Hashable, Sendable {
     /// Screen Time access was turned off after setup.
     case screenTimeOff
