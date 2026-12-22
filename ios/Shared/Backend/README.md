@@ -44,4 +44,3 @@ Letting `/log` take a link key alone was turned down, because it loosens the Wor
 So the button can ask the Worker only for as long as the app's last token lasts, counted from when Shipped last ran.
 That lifetime is the token time to live (TTL), set by hand in the Firebase console, under App Check, Apps, in the Shipped app's App Attest registration: one hour unless it is raised, and seven days at most.
 How long a debug provider's token lasts was not checked.
-Without a token that still has time left, the button asks nothing and decides on what the phone already has.

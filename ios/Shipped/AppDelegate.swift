@@ -25,7 +25,7 @@ final class ShippedAppCheckProviderFactory: NSObject, AppCheckProviderFactory {
 /// outcome for an unattested client.
 private let appCheckAuthorizer: RequestAuthorizer = { req in
     if let token = try? await AppCheck.appCheck().token(forcingRefresh: false) {
-        req.setValue(token.token, forHTTPHeaderField: "X-Firebase-AppCheck")
+        req.setValue(token.token, forHTTPHeaderField: AppCheckTokenShare.header)
         // Lent to the shield's button, which can't mint one (#553).
         AppCheckTokenShare.shared.save(token.token, expiresAt: token.expirationDate)
     }

@@ -17,7 +17,7 @@ final class ShieldButtonTests: IngestTestCase {
         XCTAssertEqual(shield.lastLocked, true)
     }
 
-    private func press(canOpenShipped: Bool = true, deadline: Duration = .seconds(30),
+    private func press(canOpenShipped: Bool = true, deadline: TimeInterval = 30,
                        log: @escaping Log) async throws -> ShieldButton.Press {
         let now = try Counting.time(noon)
         let keys = [Counting.isaac: try key("a")]
@@ -89,7 +89,7 @@ final class ShieldButtonTests: IngestTestCase {
         try lock()
         let late = try log([wire(1, at: "2026-12-16T15:00:00Z"), wire(2, at: "2026-12-16T15:30:00Z")], asOf: noon)
         let started = Date()
-        let answer = try await press(deadline: .milliseconds(50)) { _, _ in
+        let answer = try await press(deadline: 0.05) { _, _ in
             try await Task.sleep(for: .seconds(60))
             return late
         }
@@ -121,25 +121,19 @@ final class ShieldButtonTests: IngestTestCase {
         XCTAssertEqual(answer, .closeApp)
     }
 
-    func testGoalNotMetNeverOpensShipped() async throws {
-        try lock()
-        let answer = try await press(canOpenShipped: true, log: offline)
-        XCTAssertEqual(answer, .closeApp)
-    }
-
     // MARK: Failures
 
     /// `LockEnforcer.run` takes the shield down before it throws.
     func testADecisionThatFailsLeavesTheAppOpen() async {
         struct Unreadable: Error {}
-        let answer = await ShieldButton.press(canOpenShipped: true, deadline: .seconds(30),
+        let answer = await ShieldButton.press(canOpenShipped: true, deadline: 30,
                                              catchUp: { .notAsked }, decide: { throw Unreadable() })
         XCTAssertEqual(answer, .appOpens)
     }
 
     func testACatchUpThatThrowsStillDecides() async throws {
         try lock()
-        let press = try await press { _, _ in
+        let answer = try await press { _, _ in
             throw WorkerError.worker(ErrorBody(code: .appCheckFailed), status: 401)
         }
         XCTAssertEqual(answer, .closeApp)

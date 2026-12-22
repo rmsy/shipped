@@ -90,8 +90,7 @@ final class AppCheckTokenShareTests: XCTestCase {
     // MARK: The keychain item
 
     func testTheTokenIsKeptOnThisDeviceOnlyInTheSharedGroup() {
-        let attributes = AppCheckTokenShare.items(accessGroup: KeychainItems.sharedAccessGroup)
-            .addAttributes(account: AppCheckTokenShare.account)
+        let attributes = AppCheckTokenShare.items.addAttributes(account: AppCheckTokenShare.account)
         XCTAssertEqual(attributes[kSecAttrService as String] as? String, "me.isaacmoore.shipped.app-check")
         XCTAssertEqual(attributes[kSecAttrAccessGroup as String] as? String, KeychainItems.sharedAccessGroup)
         XCTAssertEqual(attributes[kSecAttrAccessible as String] as? String,

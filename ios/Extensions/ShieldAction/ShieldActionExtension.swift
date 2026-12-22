@@ -39,12 +39,7 @@ final class ShieldActionExtension: ShieldActionDelegate {
         case .closeApp:
             return .close
         case .openShipped:
-            // `ShieldButton.canOpenShipped` answers by the same two checks,
-            // so this is reached only where the response exists.
-            #if compiler(>=6.4)
-            if #available(iOS 26.5, *) { return .openParentalControlsApp }
-            #endif
-            return .close
+            return ShieldButton.openShippedResponse ?? .close
         }
     }
 }

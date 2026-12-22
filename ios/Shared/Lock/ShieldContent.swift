@@ -1,76 +1,38 @@
 // ShieldContent.swift
 import Foundation
+#if canImport(ManagedSettings)
+import ManagedSettings
+#endif
 
 /// What a shield says, for the `ShieldConfig` extension to draw (#100). The
 /// same shield covers picked apps, categories and websites.
-///
-/// Pure: the settings, today's record and the last lock decision come in,
-/// with the time and zone. Today is judged by its commits, as the lock
-/// judges it, so the shield never disagrees with the decision its button
-/// runs.
-public struct ShieldContent: Equatable, Sendable {
-    public enum Message: Equatable, Sendable {
-        /// Today's goal isn't met: how many commits are left, of today's
-        /// count and the goal.
-        case commitsLeft(left: Int, counted: Int, goal: Int)
-        /// No linked account works: the lock's reason is `reconnect`.
-        case reconnect
-        /// Today's goal is met and the shield is still up: a process that
-        /// can't lift it counted the last commit, as the notification
-        /// extension does. The button lifts it.
-        case goalMet(counted: Int, goal: Int)
-        /// The store couldn't be read: there is nothing to say but the
-        /// app's name. The button decides, as on every shield.
-        case unreadable
+public enum ShieldContent: Equatable, Sendable {
+    /// Today's goal isn't met: today's count, of the goal.
+    case commitsLeft(counted: Int, goal: Int)
+    /// No linked account works: the lock's reason is `reconnect`. Where the
+    /// button can't open Shipped (`ShieldButton.canOpenShipped`) it says
+    /// Close: it never promises what it can't do.
+    case reconnect(opensShipped: Bool)
+    /// Today's goal is met and the shield is still up: a process that
+    /// can't lift it counted the last commit, as the notification
+    /// extension does. The button lifts it.
+    case goalMet(counted: Int, goal: Int)
+    /// The store couldn't be read: there is nothing to say but the app's
+    /// name. The button decides, as on every shield.
+    case unreadable
+
+    /// The shield for today's count, the goal and the last lock decision
+    /// (`DeviceMarkers.lastLock`).
+    static func make(counted: Int, goal: Int, lastLock: LockOutcome?, canOpenShipped: Bool) -> ShieldContent {
+        if counted >= goal { return .goalMet(counted: counted, goal: goal) }
+        if lastLock?.reason == .reconnect { return .reconnect(opensShipped: canOpenShipped) }
+        return .commitsLeft(counted: counted, goal: goal)
     }
 
-    /// What the one button says. What it does is `ShieldButton`'s, decided
-    /// when it is pressed.
-    public enum Button: Equatable, Sendable {
-        case close
-        /// Opens Shipped, which shows its Reconnect GitHub screen.
-        case reconnect
-        case `continue`
-    }
-
-    public var message: Message
-    public var button: Button
-
-    public init(message: Message, button: Button) {
-        self.message = message
-        self.button = button
-    }
-
-    /// The shield at `now`.
-    ///
-    /// - Parameters:
-    ///   - today: Today's record, if anything was counted yet. One for
-    ///     another day says nothing about today.
-    ///   - lastLock: The last lock decision (`DeviceMarkers.lastLock`).
-    ///   - canOpenShipped: Whether the button can open Shipped
-    ///     (`ShieldButton.canOpenShipped`). Where it can't, the reconnect
-    ///     shield's button says Close: it never promises what it can't do.
-    public static func make(settings: UserSettings, today: DayRecord?, lastLock: LockOutcome?, at now: Date,
-                            timeZone: TimeZone, canOpenShipped: Bool) throws -> ShieldContent {
-        let day = try DayBoundary.day(containing: now, dayEnd: settings.dayEnd.value, timeZone: timeZone).day
-        // As `LockDecision` reads it: today is still open even if its
-        // record was closed.
-        var record = today.flatMap { $0.day == day ? $0 : nil } ?? DayRecord(day: day)
-        record.close = nil
-        let counted = try DayProgress.counted(record, settings: settings, timeZone: timeZone)
-        let goal = settings.goal.value
-        if counted >= goal {
-            return ShieldContent(message: .goalMet(counted: counted, goal: goal), button: .continue)
-        }
-        if lastLock?.reason == .reconnect {
-            return ShieldContent(message: .reconnect, button: canOpenShipped ? .reconnect : .close)
-        }
-        return ShieldContent(message: .commitsLeft(left: goal - counted, counted: counted, goal: goal),
-                             button: .close)
-    }
-
-    /// The shield now, from the store. A store that can't be read gives
-    /// `unreadable` rather than no shield.
+    /// The shield now, from the store. Today is judged by its commits, as
+    /// the lock judges it, so the shield never disagrees with the decision
+    /// its button runs. A store that can't be read gives `unreadable`
+    /// rather than no shield.
     public static func read(from store: () throws -> SharedStore = { try SharedStore.open() }, at now: Date = Date(),
                             timeZone: TimeZone = .current,
                             canOpenShipped: Bool = ShieldButton.canOpenShipped) -> ShieldContent {
@@ -78,12 +40,15 @@ public struct ShieldContent: Equatable, Sendable {
             let store = try store()
             let settings: UserSettings = try store.read(.settings)
             let day = try DayBoundary.day(containing: now, dayEnd: settings.dayEnd.value, timeZone: timeZone).day
-            let today: DayRecord = try store.read(.day(day))
+            // As `LockDecision` reads it: today is still open even if its
+            // record was closed.
+            var today: DayRecord = try store.read(.day(day))
+            today.close = nil
             let markers: DeviceMarkers = try store.read(.deviceMarkers)
-            return try make(settings: settings, today: today, lastLock: markers.lastLock, at: now,
-                            timeZone: timeZone, canOpenShipped: canOpenShipped)
+            return make(counted: try DayProgress.counted(today, settings: settings, timeZone: timeZone),
+                        goal: settings.goal.value, lastLock: markers.lastLock, canOpenShipped: canOpenShipped)
         } catch {
-            return ShieldContent(message: .unreadable, button: .close)
+            return .unreadable
         }
     }
 }
@@ -96,9 +61,9 @@ extension ShieldContent {
     private static let table = "ShieldContent"
 
     public var title: String {
-        switch message {
-        case .commitsLeft(let left, _, _):
-            return String(localized: "\(left) more commits", table: Self.table, bundle: .sharedKit,
+        switch self {
+        case .commitsLeft(let counted, let goal):
+            return String(localized: "\(goal - counted) more commits", table: Self.table, bundle: .sharedKit,
                           comment: "Shield, title: commits left before today's goal is met, as '2 more commits'.")
         case .reconnect:
             return Self.reconnectGitHub
@@ -112,8 +77,8 @@ extension ShieldContent {
     }
 
     public var subtitle: String? {
-        switch message {
-        case .commitsLeft(_, let counted, let goal):
+        switch self {
+        case .commitsLeft(let counted, let goal):
             return String(localized: "\(counted) of \(goal) shipped today. Hit \(goal) to unlock.",
                           table: Self.table, bundle: .sharedKit,
                           comment: "Shield, under the title: today's commits of the goal, then the goal again, as '3 of 5 shipped today. Hit 5 to unlock.'")
@@ -130,13 +95,13 @@ extension ShieldContent {
     }
 
     public var buttonLabel: String {
-        switch button {
-        case .close:
+        switch self {
+        case .commitsLeft, .reconnect(opensShipped: false), .unreadable:
             return String(localized: "Close", table: Self.table, bundle: .sharedKit,
                           comment: "Shield, button: closes the locked app.")
-        case .reconnect:
+        case .reconnect(opensShipped: true):
             return Self.reconnectGitHub
-        case .continue:
+        case .goalMet:
             return String(localized: "Continue", table: Self.table, bundle: .sharedKit,
                           comment: "Shield, button under 'Goal met': lifts the shield and opens the app.")
         }
@@ -171,21 +136,34 @@ public enum ShieldButton {
         case openShipped
     }
 
-    /// Whether a shield's button can open Shipped. Apple's response for it
-    /// (`ShieldActionResponse.openParentalControlsApp`) is in iOS 26.5 and
-    /// later, and named only by SDKs from that version on. Those come with
-    /// a Swift 6.4 compiler or later, so a build with an older Xcode
-    /// answers `false` on every iOS, and its reconnect shield says Close.
-    public static var canOpenShipped: Bool {
+    #if canImport(ManagedSettings)
+    /// Apple's response that opens Shipped from a shield
+    /// (`ShieldActionResponse.openParentalControlsApp`), or `nil` where
+    /// there is none. It is in iOS 26.5 and later, and named only by SDKs
+    /// from that version on. Xcode 27, with the Swift 6.4 compiler, is the
+    /// first known here to have one, so a build with an older Xcode has
+    /// none on any iOS.
+    public static var openShippedResponse: ShieldActionResponse? {
         #if compiler(>=6.4)
-        if #available(iOS 26.5, *) { return true }
+        if #available(iOS 26.5, *) { return .openParentalControlsApp }
         #endif
+        return nil
+    }
+    #endif
+
+    /// Whether a shield's button can open Shipped. The reconnect shield's
+    /// button says so only where this is true.
+    public static var canOpenShipped: Bool {
+        #if canImport(ManagedSettings)
+        return openShippedResponse != nil
+        #else
         return false
+        #endif
     }
 
     /// How long a press waits for the Worker's log before it decides on
     /// what the device has: the shield shows nothing while it waits.
-    static let catchUpDeadline: Duration = .seconds(3)
+    static let catchUpDeadline: TimeInterval = 3
 
     /// A press, in the `ShieldAction` extension. It asks the Worker's log
     /// with the App Check token the app last saved (`AppCheckTokenShare`),
@@ -206,17 +184,11 @@ public enum ShieldButton {
     /// decision is made on what the device has, so offline the button
     /// answers as "not met" at once. A decision that failed took the shield
     /// down (`LockEnforcer.run`), so the app opens.
-    static func press(canOpenShipped: Bool, deadline: Duration,
+    static func press(canOpenShipped: Bool, deadline: TimeInterval,
                       catchUp: @escaping @Sendable () async throws -> CatchUp.Outcome,
                       decide: () throws -> LockOutcome) async -> Press {
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { _ = try? await catchUp() }
-            group.addTask { try? await Task.sleep(for: deadline) }
-            // Whichever ends first: the other is cancelled, and a cancelled
-            // request reads as no answer.
-            await group.next()
-            group.cancelAll()
-        }
+        // A request cut off at the deadline reads as no answer.
+        _ = await Baseline.within(deadline, catchUp)
         guard let outcome = try? decide(), outcome.isLocked else { return .appOpens }
         return outcome.reason == .reconnect && canOpenShipped ? .openShipped : .closeApp
     }
