@@ -51,6 +51,16 @@ In a worktree on Isaac's Mac, read "On Isaac's Mac" at the end before you start:
 
    - Anything visible: a cloud thread cannot run the app.
      If you ran it on the Mac through Remote Control, say in the pull request what you ran and saw.
+     Upload screenshots into the pull request itself, once it is open; never push them to a branch.
+     The cloud's `gh` cannot upload, so the Remote Control session does it on the Mac (`gh` 2.99 or newer, run outside the sandbox, where it wrongly calls the login invalid):
+
+     ```bash
+     gh pr edit <pr> --attach 'today-dark.png#Today, goal met, dark mode'
+     ```
+
+     That adds the picture to the end of the description.
+     `gh` does not rewrite a local path inside an `<img>` tag: for a table or a set width, attach first, then edit the description to use the URL it got.
+     The repo is public: only fixture data may show.
 
    - Accessibility: a pull request that adds or changes a screen passes the accessibility audit for its scenes before it is marked ready.
      The audit isn't part of the pull request's checks.
