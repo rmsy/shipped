@@ -16,6 +16,7 @@ The rules in the root `CLAUDE.md` hold at every step, above all "Rules that keep
 
 These steps are written for a cloud thread of the Claude project, where most tickets are worked.
 It runs Linux, so there is no Xcode, `xcodegen` or simulator, and it reaches GitHub only through `gh api`, on this repo's paths (`repos/rmsy/shipped/...`) and the search paths: `gh issue`, `gh pr` and `gh project` do not work there.
+A cloud thread can push only the branch it was given, so it works one ticket at a time and holds one open pull request: a second ticket at the same time needs a thread of its own.
 In a worktree on Isaac's Mac, read "On Isaac's Mac" at the end before you start: it says which steps differ.
 
 ## The steps, in order
@@ -75,6 +76,7 @@ In a worktree on Isaac's Mac, read "On Isaac's Mac" at the end before you start:
 
 6. **Review.**
    Run `/code-review` on the diff at the level "How much review" gives.
+   The diff can be uncommitted, or already committed and reviewed as `origin/main...HEAD`.
    Sort each finding into one of three:
    - a real defect in your change: fix it, then verify again;
 
@@ -141,6 +143,7 @@ In a worktree on Isaac's Mac, read "On Isaac's Mac" at the end before you start:
 ## How much review
 
 Match `/simplify` and `/code-review` to the change.
+Where the ticket names a review level, use the ticket's.
 
 - **Tiny changes** (comments, docs or other changes with no logic, under about 20 lines): skip `/simplify`, and run `/code-review low` or skip it.
 
