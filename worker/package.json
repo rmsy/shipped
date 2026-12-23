@@ -21,7 +21,7 @@
     "db:migrate:staging": "wrangler d1 migrations apply shipped-devices-staging --remote --env staging"
   },
   "dependencies": {
-    "hono": "^4.13.16",
+    "hono": "^4.13.26",
     "jose": "^6.2.2",
     "zod": "^4.6.6"
   },
